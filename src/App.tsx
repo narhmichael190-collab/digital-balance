@@ -50,10 +50,25 @@ import {
 import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAction, LimitScope, Reward, TrackerData } from './lib/types';
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
-const MODE_GUIDE: Record<AppMode, { title: string; detail: string; effect: string }> = {
-  Casual: { title: 'Casual', detail: 'A gentle guardrail for low-pressure focus.', effect: 'Protected apps stay available for 10 minutes before Liba Bilancia closes them.' },
-  Smart: { title: 'Smart', detail: 'Balanced protection for normal study sessions.', effect: 'Protected apps close automatically when Focus is active.' },
-  'Deep Focus': { title: 'Deep Focus', detail: 'The strictest focus mode.', effect: 'Protected apps are closed immediately and the session is designed for uninterrupted work.' },
+const MODE_META: Record<AppMode, { short: string; action: string; idlePhase: string; phases: Record<'dawn' | 'flow' | 'deep' | 'late' | 'finish', string> }> = {
+  Casual: {
+    short: '10 min grace',
+    action: 'Start gently',
+    idlePhase: 'READY WHEN YOU ARE',
+    phases: { dawn: 'EASE IN', flow: 'FIND YOUR RHYTHM', deep: 'STEADY FOCUS', late: 'KEEP IT GOING', finish: 'WRAP IT UP' },
+  },
+  Smart: {
+    short: 'Adaptive protection',
+    action: 'Start focus',
+    idlePhase: 'READY',
+    phases: { dawn: 'SETTLING IN', flow: 'FIND YOUR RHYTHM', deep: 'DEEP WORK', late: 'HOLD THE LINE', finish: 'FINAL STRETCH' },
+  },
+  'Deep Focus': {
+    short: 'Immediate protection',
+    action: 'Enter Deep Focus',
+    idlePhase: 'LOCK IN READY',
+    phases: { dawn: 'LOCK IN', flow: 'BUILD MOMENTUM', deep: 'DEEP WORK', late: 'STAY WITH IT', finish: 'FINAL PUSH' },
+  },
 };
 const categories: Category[] = ['Productive', 'Distracting', 'Communication', 'Media', 'Neutral'];
 const DAILY_TARGET_PRESETS = [30, 60, 90, 120, 180] as const;
@@ -475,6 +490,7 @@ export default function App() {
   const focusRestoreSizeRef = useRef<{ width: number; height: number } | null>(null);
   const focusRestoreFullscreenRef = useRef(false);
   const [focusFullscreen, setFocusFullscreen] = useState(false);
+  const modeChangeRef = useRef(0);
   const [activityRecords, setActivityRecords] = useState<ActivityRecord[]>([]);
   const [activitySession, setActivitySession] = useState<{id:string;startedAt:number;elapsed:number;step:number} | null>(null);
   const activityTimerRef = useRef<number | null>(null);
@@ -1110,8 +1126,25 @@ export default function App() {
     await setFocusProtection(true,focusApps,data.settings.mode).then(setData).catch(()=>undefined);
   }
   async function pauseFocus() { setFocusRunning(false); await setFocusProtection(false,focusApps,data?.settings.mode ?? 'Smart').catch(()=>undefined); }
-  async function changeMode(mode: AppMode) { if(!data)return; setData(await saveSettings({...data.settings,mode})); if(focusRunning){ await setFocusProtection(true,focusApps,mode).then(setData).catch(()=>undefined); } }
-  async function togglePause() { if(!data)return; setData(await setTrackingPaused(!data.tracking_paused)); }
+  async function changeMode(mode: AppMode) {
+    if(!data || data.settings.mode===mode) return;
+    if(focusRunning){
+      setNotice('Pause Focus before changing modes.');
+      return;
+    }
+    const requestId=++modeChangeRef.current;
+    const previous=data;
+    const optimistic={...data,settings:{...data.settings,mode}};
+    setData(optimistic);
+    try {
+      const saved=await saveSettings({...data.settings,mode});
+      if(requestId===modeChangeRef.current) setData(saved);
+    } catch(error) {
+      if(requestId===modeChangeRef.current) setData(previous);
+      setNotice(error instanceof Error?error.message:'Could not change Focus mode.');
+    }
+  }
+  async function togglePause() { if(!data)return; try{setData(await setTrackingPaused(!data.tracking_paused));}catch(error){setNotice(error instanceof Error?error.message:'Could not update tracking.');} }
   const activityTodayRecords = activityRecords.filter(item => dayKey(new Date(item.completedAt)) === dayKey());
   const activityPointsToday = activityTodayRecords.reduce((sum,item)=>sum+item.coins,0);
   function wellbeingErrorMessage(error: unknown, fallback = 'Couldn’t start this activity. Please try again.') {
@@ -1215,12 +1248,12 @@ export default function App() {
     <aside className="sidebar">
       <div className="brand-row"><div className="brand"><BrandMark />{!sidebarCollapsed&&<div><strong>Liba Bilancia</strong><span>Own your screen time.</span></div>}</div><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?'Show sidebar':'Hide sidebar'} aria-label={sidebarCollapsed?'Show sidebar':'Hide sidebar'}><Icon name="menu" size={17}/></button></div>
             <nav className="nav-list" style={{'--nav-active-index':Math.max(0,VIEW_ORDER.indexOf(view))} as CSSProperties}>{([['Overview','grid'],['Focus','focus'],['Insights','insights'],['Control','control'],['Wellbeing','activity'],['Challenges','target'],['Season','sparkles'],['Rewards','shop'],['Leaderboard','trophy'],['Journal','book-open'],['Settings','settings']] as [View,string][]).map(([id,icon])=>{const locked=Boolean(activitySession&&id!=='Wellbeing');return <button key={id} disabled={locked} className={`nav-item ${view===id?'active':''} ${locked?'session-locked-nav':''}`} onClick={()=>go(id)} title={locked?'Finish the current wellbeing activity first':id}><Icon name={icon}/>{!sidebarCollapsed&&<span>{id}</span>}</button>})}<span className="nav-active-indicator" aria-hidden="true"/></nav>
-      <div className="sidebar-progress" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus} / {data.settings.dailyFocusTargetMinutes} min</span><strong className="sidebar-streak">🔥 {streak}d</strong></div></div>
+      <div className="sidebar-progress" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'✓ Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met — keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">🔥 {streak}d</strong></div></div>
       <div className="sidebar-bottom"><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{data.settings.coins.toLocaleString()}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'▶':'Ⅱ'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
     </aside>
 
     <main className="main-pane">
-      <header className="topbar"><div><div className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>{view}</h1></div><div className="top-actions"><button className="command-btn" disabled={Boolean(activitySession)} onClick={()=>setPaletteOpen(true)}><span>Command</span><kbd>Ctrl K</kbd></button><div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div><span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span><div className="profile-chip"><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></div></header>
+      <header className="topbar"><div><div className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>{view}</h1></div><div className="top-actions"><button className="command-btn" disabled={Boolean(activitySession)} onClick={()=>setPaletteOpen(true)}><span>Command</span><kbd>Ctrl K</kbd></button><div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div><div className="balance-pill" title="Balance Coins"><span aria-hidden="true">◈</span><strong>{data.settings.coins.toLocaleString()}</strong><small>Balance</small></div><span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span><div className="profile-chip"><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></div></header>
       {!isOnline&&<div className="offline-banner"><strong>Offline mode</strong><span>Liba Bilancia keeps tracking locally. Sign-in, leaderboard sync, activity rewards and updates need an internet connection.</span></div>}{notice&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>×</span></button>}
       {update&&<div className={`update-banner ${updatePhase==='downloading'?'is-downloading':''}`} role="status">
         <div className="update-copy">
@@ -1243,7 +1276,7 @@ export default function App() {
       </div>}
       {quote&&<div className="motivation-toast"><div><span className="section-label">Lock In</span><strong>{quote}</strong><small>Liba Bilancia noticed a distraction pattern.</small></div><div className="motivation-actions"><button className="ghost-btn small" onClick={()=>setQuote(null)}>Dismiss</button><button className="primary-btn small" onClick={()=>{setQuote(null);void startFocus();}}>Start Focus</button></div></div>}
       {view==='Overview'&&<Overview data={data} score={score} today={today} topApps={topApps} streak={streak} onStartFocus={()=>void startFocus()} onGo={go} currentRemaining={currentRemaining} appName={appName}/>} 
-      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{setFocusMinutes(v);setFocusRemaining(v*60)}} onStart={startFocus} onPause={pauseFocus} onReset={()=>{setFocusRunning(false);setFocusRemaining(focusMinutes*60);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
+      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{setFocusRunning(false);setFocusRemaining(focusMinutes*60);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
       {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>} 
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity}/>}
@@ -1546,6 +1579,7 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
         <div className="home-date-chip"><span aria-hidden="true">▣</span><strong>{clock.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</strong></div>
         <WeatherPill/>
       </div>
+      <div className="home-visual-accent" aria-hidden="true"><span/><span/><span/><span className="active"/><span/><span/><span/></div>
     </section>
 
     <section className="home-stats-row" aria-label="Today at a glance">
@@ -1618,6 +1652,7 @@ function FocusPage({
   runningAppsError,
   onRefreshApps,
   onDuration,
+  onChangeMode,
   onStart,
   onPause,
   onReset,
@@ -1636,6 +1671,7 @@ function FocusPage({
   runningAppsError: string;
   onRefreshApps: () => Promise<void>;
   onDuration: (v: number) => void;
+  onChangeMode: (mode: AppMode) => Promise<void> | void;
   onStart: () => void;
   onPause: () => void;
   onReset: () => void;
@@ -1655,24 +1691,15 @@ function FocusPage({
     pct < 88 ? 'late' :
     'finish';
 
+  const mode = data.settings.mode;
+  const modeMeta = MODE_META[mode];
   const phaseText = running
-    ? phase === 'dawn' ? 'SETTLING IN'
-    : phase === 'flow' ? 'FIND YOUR RHYTHM'
-    : phase === 'deep' ? 'DEEP WORK'
-    : phase === 'late' ? 'HOLD THE LINE'
-    : 'FINAL STRETCH'
+    ? modeMeta.phases[phase]
     : completed
       ? 'SESSION COMPLETE'
-      : 'READY';
+      : modeMeta.idlePhase;
 
   const effect = (data.settings.equippedEffect || 'effect:clean').replace('effect:', '');
-
-  const modeDescription =
-    data.settings.mode === 'Deep Focus'
-      ? 'Hard lock-in. Protected apps close when the session takes over.'
-      : data.settings.mode === 'Smart'
-        ? 'Guided focus. Protected apps are handled automatically.'
-        : 'Low-friction focus. Selected apps get a courtesy window before enforcement.';
 
   const updateDuration = (value: number) => {
     if (!Number.isFinite(value)) return;
@@ -1682,8 +1709,9 @@ function FocusPage({
 
   return (
     <div
-      className={`focus-session-page focus-clean-page ${running ? 'is-running' : ''} effect-${effect}`}
+      className={`focus-session-page focus-clean-page mode-${mode === 'Deep Focus' ? 'deep' : mode.toLowerCase()} ${running ? 'is-running' : ''} effect-${effect}`}
       data-phase={phase}
+      data-focus-mode={mode}
     >
       <div className="focus-ambient" aria-hidden="true">
         <span className="ambient-orb orb-a" />
@@ -1701,12 +1729,16 @@ function FocusPage({
               <span className="focus-clean-mode">{data.settings.mode}</span>
             </div>
 
-            <h2>{running ? 'Stay in the zone.' : 'Focus without guessing.'}</h2>
+            <h2>
+              {running
+                ? mode === 'Deep Focus' ? 'Nothing else matters right now.' : 'Stay in the zone.'
+                : mode === 'Deep Focus' ? 'Set everything else aside.' : 'Make space for focused work.'}
+            </h2>
 
             <p>
               {running
                 ? 'Your session is active. Let Liba Bilancia handle the distractions.'
-                : modeDescription}
+                : 'Choose a Focus mode, set your time, and get started.'}
             </p>
           </div>
 
@@ -1721,18 +1753,27 @@ function FocusPage({
           </div>
         </header>
 
-        <section className="focus-mode-guide" aria-label="Focus mode guide">
-          {modes.map((mode) => {
-            const guide = MODE_GUIDE[mode];
-            const selected = data.settings.mode === mode;
-            return (
-              <div key={mode} className={`focus-mode-card ${selected ? 'selected' : ''}`}>
-                <span>{guide.title}</span>
-                <strong>{guide.detail}</strong>
-                <small>{guide.effect}</small>
-              </div>
-            );
-          })}
+        <section className="focus-mode-switch" aria-label="Focus mode">
+          <div className="focus-mode-switch-copy">
+            <span className="section-label">MODE</span>
+            <strong>{mode}</strong>
+            <small>{modeMeta.short}</small>
+          </div>
+          <div className="focus-mode-options" role="group" aria-label="Choose a Focus mode">
+            {modes.map((option) => (
+              <button
+                key={option}
+                type="button"
+                className={mode === option ? 'selected' : ''}
+                aria-pressed={mode === option}
+                onClick={() => void onChangeMode(option)}
+                disabled={running && mode === option}
+              >
+                <span className="focus-mode-option-mark" aria-hidden="true">{option === 'Casual' ? '○' : option === 'Smart' ? '◈' : '◆'}</span>
+                <span>{option}</span>
+              </button>
+            ))}
+          </div>
         </section>
 
         <section className="focus-clean-session">
@@ -1808,7 +1849,7 @@ function FocusPage({
                 className="primary-btn"
                 onClick={running ? onPause : onStart}
               >
-                {running ? 'Pause' : remaining === 0 ? 'Restart' : 'Start focus'}
+                {running ? 'Pause' : remaining === 0 ? 'Restart' : modeMeta.action}
               </button>
 
               <button className="ghost-btn" onClick={onReset}>
