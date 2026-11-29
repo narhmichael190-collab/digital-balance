@@ -1380,3 +1380,1170 @@ h1,h2,h3,.hero-title-row strong,.section-label{font-family:var(--display-font)}
 .season-emblem b{position:absolute;left:50%;top:50%;z-index:3;display:block;margin:0;padding:3px 4px;transform:translate(-50%,-50%);color:var(--text);font:900 14px/1 ui-monospace,SFMono-Regular,Consolas,monospace;letter-spacing:.08em;text-align:center;font-variant-numeric:tabular-nums}
 @media(max-width:980px){.season-emblem span{top:13px}.season-emblem b{font-size:13px}}
 @media(max-width:650px){.season-emblem span{top:8px;font-size:15px}.season-emblem i{width:28px;height:28px}.season-emblem b{top:50%;margin:0;font-size:10px;letter-spacing:.04em}}
+
+
+/* Liba Bilancia v1.12 — Calm wellness redesign */
+:root{
+  --calm-accent:#88a8ff;
+  --calm-accent-2:#8ed8ca;
+  --calm-card-radius:16px;
+  --calm-shadow:0 16px 44px rgba(2,8,23,.14);
+}
+html,body,#root{min-width:0;min-height:100vh}
+body{overflow-x:hidden;background:var(--bg)}
+.app-shell{background:radial-gradient(circle at 82% 0%,color-mix(in srgb,var(--accent) 6%,transparent),transparent 28%),var(--bg)}
+.sidebar{width:228px;padding:18px 13px 14px;background:color-mix(in srgb,var(--panel) 90%,#0b1020);backdrop-filter:blur(18px);border-right:1px solid color-mix(in srgb,var(--line) 82%,transparent);box-shadow:10px 0 35px rgba(2,8,23,.08)}
+.brand{padding:5px 8px 20px}.brand strong{font-size:14px;letter-spacing:-.01em}.brand span{font-size:10px;color:var(--muted)}
+.brand-mark{width:40px;height:40px;border-radius:14px;box-shadow:0 7px 20px rgba(2,8,23,.12)}
+.nav-list{gap:4px;margin-top:4px}.nav-item{padding:10px 11px;border-radius:12px;color:color-mix(in srgb,var(--text) 54%,var(--muted));font-size:11px;font-weight:720;transition:background .18s ease,transform .18s ease,color .18s ease}
+.nav-item:hover{background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--text);transform:translateX(1px)}
+.nav-item.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel2));color:var(--text);box-shadow:none;inset:0 0 0 1px color-mix(in srgb,var(--accent) 17%,transparent)}
+.nav-item svg{opacity:.78}.nav-item.active svg{opacity:1}
+.sidebar-bottom{border-top:1px solid var(--line);padding-top:13px}.coin-mini{padding:9px 10px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--panel2) 88%,transparent)}.coin-mini span{font-size:8px}.coin-mini strong{font-size:15px}
+.pause-btn{margin-top:8px;width:100%;border-radius:11px;background:transparent;border:1px solid var(--line);color:var(--muted);padding:8px 10px;font-size:9px}
+.pause-btn:hover{border-color:color-mix(in srgb,var(--accent) 25%,var(--line));color:var(--text);background:color-mix(in srgb,var(--accent) 5%,transparent)}
+.main-pane{margin-left:228px;width:calc(100% - 228px);padding:22px 28px 38px;max-width:1600px}
+.topbar{align-items:center;margin-bottom:18px}.topbar h1{font-size:25px;letter-spacing:-.05em}.top-actions{gap:8px}.command-btn{border-radius:11px;padding:8px 10px;background:color-mix(in srgb,var(--panel2) 90%,transparent);border:1px solid var(--line);color:var(--muted);font-size:9px}.mode-switch{padding:3px;border:1px solid var(--line);border-radius:12px;background:color-mix(in srgb,var(--panel2) 82%,transparent)}.mode-switch button{border-radius:9px;padding:7px 9px;color:var(--muted);font-size:8px}.mode-switch button.selected{background:color-mix(in srgb,var(--accent) 10%,transparent);color:var(--text)}
+.connection-pill{border-radius:999px;padding:6px 9px;font-size:8px}.profile-chip{padding:4px 5px 4px 8px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--panel2) 80%,transparent)}
+
+.panel{border:1px solid color-mix(in srgb,var(--line) 92%,transparent);border-radius:var(--calm-card-radius);background:color-mix(in srgb,var(--panel) 93%,transparent);box-shadow:var(--calm-shadow);padding:18px;backdrop-filter:blur(10px)}
+.panel-head{gap:15px}.panel-head h3{font-size:14px;letter-spacing:-.02em}.panel-head small,.muted-copy{font-size:9px;line-height:1.55;color:var(--muted)}
+.section-label,.eyebrow{letter-spacing:.04em;font-weight:760;font-size:8px;color:color-mix(in srgb,var(--muted) 92%,var(--text))}
+.primary-btn,.ghost-btn,.text-btn,.danger-btn{border-radius:11px}.primary-btn{box-shadow:none;padding:9px 13px}.ghost-btn{padding:9px 12px}
+.primary-btn:hover,.ghost-btn:hover{transform:translateY(-1px)}
+
+/* Overview becomes softer and more spacious */
+.hero-grid{gap:12px}.hero-card,.stat-card,.daily-target-card,.live-panel,.focus-goal,.momentum-strip{border-radius:var(--calm-card-radius)}
+.hero-main{padding:20px}.hero-title-row{gap:20px}.hero-title-row h2{font-size:25px;letter-spacing:-.05em}.hero-title-row p{max-width:560px;font-size:10px;line-height:1.65}.score-ring{width:98px;height:98px;box-shadow:0 0 35px color-mix(in srgb,var(--accent) 11%,transparent)}
+.stat-card{padding:15px}.stat-card strong{font-size:23px}.daily-target-card{padding:15px}.daily-target-value strong{font-size:21px}.live-grid{gap:12px}.live-panel,.focus-goal{padding:16px}
+.app-list{gap:7px}.app-row{grid-template-columns:minmax(155px,220px) minmax(100px,1fr) 62px;gap:11px;padding:4px 0}
+.app-bar{height:7px;border-radius:999px;background:color-mix(in srgb,var(--panel2) 88%,transparent)}.app-bar span{border-radius:999px}
+.momentum-strip{padding:14px 16px;background:linear-gradient(105deg,color-mix(in srgb,var(--accent) 6%,var(--panel)),color-mix(in srgb,var(--accent2) 3%,var(--panel)))}
+
+/* Focus: calm workspace rather than control-room */
+.focus-clean-page,.focus-page{gap:13px}.focus-clean-session,.focus-clean-protection,.focus-clean-completion{border-radius:16px}.focus-clean-timer-side{border-radius:14px}.focus-clean-timer{font-size:clamp(44px,7vw,76px);letter-spacing:-.06em}.focus-clean-status{font-size:9px}.focus-clean-app-grid{gap:8px}.focus-clean-app{border-radius:12px;background:color-mix(in srgb,var(--panel2) 85%,transparent)}
+
+/* Wellbeing: make the activity system friendly and visual */
+.wellbeing-page{gap:13px}.wellbeing-hero{padding:21px;background:radial-gradient(circle at 84% 42%,color-mix(in srgb,var(--calm-accent-2) 14%,transparent),transparent 33%),linear-gradient(130deg,color-mix(in srgb,var(--accent) 7%,var(--panel)),var(--panel2))}.wellbeing-hero h2{font-size:27px;letter-spacing:-.05em}.wellbeing-hero p{font-size:10px;max-width:680px}.wellbeing-score{min-width:145px;border-radius:14px;background:color-mix(in srgb,var(--panel2) 90%,transparent);box-shadow:none}.wellbeing-daily{padding:15px}.wellbeing-metrics{gap:8px}.wellbeing-metrics>div{padding:11px 13px;border-radius:13px;background:color-mix(in srgb,var(--panel2) 75%,transparent);border:1px solid var(--line)}
+.quick-wellbeing{padding:16px}.quick-wellbeing-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.quick-wellbeing-card{min-height:150px;border-radius:14px;padding:13px;background:color-mix(in srgb,var(--panel2) 76%,transparent)}.quick-wellbeing-card h4{font-size:11px;margin-top:8px}.quick-wellbeing-card p{font-size:9px;line-height:1.55}
+.wellbeing-group{padding:2px 0}.wellbeing-group-head{padding:3px 1px 8px}.wellbeing-group-title{display:flex;align-items:center;gap:10px;min-width:0}.wellbeing-group-emoji{width:34px;height:34px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--accent) 8%,var(--panel2));border:1px solid color-mix(in srgb,var(--accent) 14%,var(--line));font-size:17px}.wellbeing-group-title h3{font-size:11px;font-weight:600;color:var(--muted);line-height:1.45;max-width:680px}
+.activity-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.activity-card{min-height:190px;padding:15px;border-radius:15px;background:color-mix(in srgb,var(--panel) 91%,transparent)}.activity-card:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}.activity-card-top{align-items:center}.activity-duration{font-size:8px;background:color-mix(in srgb,var(--accent) 7%,transparent);border:1px solid color-mix(in srgb,var(--accent) 11%,var(--line));padding:5px 8px}.activity-mark{display:none !important}.activity-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--accent2) 8%,var(--panel2));border:1px solid color-mix(in srgb,var(--accent2) 12%,var(--line));font-size:17px}.activity-card h4{font-size:12px;letter-spacing:-.01em}.activity-card p{font-size:9px;line-height:1.6;color:var(--muted)}.activity-preview-steps{gap:6px}.activity-preview-steps span{border-radius:999px;padding:5px 7px;font-size:7px;background:color-mix(in srgb,var(--panel2) 92%,transparent);border-color:var(--line)}
+.wellbeing-session-card{max-width:860px;margin:0 auto;border-radius:18px}.wellbeing-timer strong{font-size:56px;letter-spacing:-.07em}.activity-step{border-radius:16px;background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 6%,var(--panel2)),var(--panel2));border-color:var(--line)}.activity-step .step-number{border-radius:12px}.wellbeing-session-actions{gap:8px}
+
+/* Journal: expressive mood chips and softer writing surface */
+.journal-entry-item{border-radius:12px;padding:10px;background:color-mix(in srgb,var(--panel2) 75%,transparent)}.journal-entry-item.selected{background:color-mix(in srgb,var(--accent) 7%,var(--panel2));border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}.journal-entry-mood{display:inline-flex;align-items:center;gap:4px;margin-top:5px;padding:5px 7px;border-radius:999px;background:color-mix(in srgb,var(--accent2) 7%,transparent);border:1px solid color-mix(in srgb,var(--accent2) 12%,var(--line));color:var(--text);font-size:8px;font-weight:750}.journal-mood-field select{border-radius:11px;min-height:38px;background:var(--panel2)}.journal-body-field textarea{border-radius:14px;background:color-mix(in srgb,var(--panel2) 78%,transparent);font-size:11px}.journal-editor{border-radius:16px}
+
+/* Insights / Challenges / Season / Rewards / Leaderboard / Settings share the same calmer rhythm */
+.insights-page,.challenges-page,.season-page,.rewards-page,.leaderboard-page,.settings-page{gap:13px}.insight-card,.challenge-card,.reward-card,.leaderboard-card,.settings-card,.season-progress-card,.season-milestones,.season-cache{border-radius:var(--calm-card-radius)}
+.season-hero{min-height:190px;padding:22px;border-radius:17px}.season-hero h2{font-size:36px}.season-emblem{width:118px;height:118px}.season-emblem span{top:19px}.season-emblem b{font-size:13px}
+
+/* First-login tutorial */
+.onboarding-backdrop{position:fixed;inset:0;z-index:220;display:grid;place-items:center;padding:22px;background:rgba(5,10,18,.52);backdrop-filter:blur(13px)}
+.onboarding-card{position:relative;width:min(600px,calc(100vw - 40px));padding:30px 30px 25px;border:1px solid color-mix(in srgb,var(--accent) 20%,var(--line));border-radius:22px;background:color-mix(in srgb,var(--panel) 96%,#0b1220);box-shadow:0 30px 90px rgba(0,0,0,.28);text-align:center}
+.onboarding-skip{position:absolute;top:17px;right:18px;border:0;background:transparent;color:var(--muted);font-size:8px;font-weight:750}.onboarding-skip:hover{color:var(--text)}
+.onboarding-icon{width:68px;height:68px;margin:8px auto 18px;display:grid;place-items:center;border-radius:21px;background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 11%,var(--panel2)),color-mix(in srgb,var(--accent2) 8%,var(--panel2)));border:1px solid color-mix(in srgb,var(--accent) 16%,var(--line));font-size:31px;box-shadow:0 15px 32px color-mix(in srgb,var(--accent) 8%,transparent)}
+.onboarding-card .section-label{display:block}.onboarding-card h2{margin-top:8px;font-size:24px;letter-spacing:-.045em}.onboarding-card p{max-width:490px;margin:10px auto 0;color:var(--muted);font-size:10px;line-height:1.7}.onboarding-dots{display:flex;justify-content:center;gap:6px;margin:20px 0 18px}.onboarding-dots span{width:7px;height:7px;border-radius:999px;background:color-mix(in srgb,var(--muted) 28%,transparent);transition:width .2s ease,background .2s ease}.onboarding-dots span.active{width:20px;background:var(--accent)}.onboarding-actions{display:flex;justify-content:center;gap:8px}.onboarding-actions .ghost-btn,.onboarding-actions .primary-btn{min-width:90px}
+
+/* Reduce technical density across the interface */
+.section-label{font-variant:normal}.mini-pill,.target-status,.live-chip,.activity-duration,.quick-wellbeing-badge{font-weight:720}.empty{border-radius:13px;background:color-mix(in srgb,var(--panel2) 72%,transparent);border-color:var(--line)}
+
+@media(max-width:1180px){.sidebar{width:210px}.main-pane{margin-left:210px;width:calc(100% - 210px);padding:20px}.quick-wellbeing-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.top-actions{flex-wrap:wrap;justify-content:flex-end}}
+@media(max-width:860px){.sidebar{width:72px;padding:14px 9px}.brand{justify-content:center;padding:4px 0 18px}.brand>div{display:none}.main-pane{margin-left:72px;width:calc(100% - 72px);padding:17px}.topbar{align-items:flex-start;flex-direction:column}.top-actions{justify-content:flex-start}.hero-grid,.live-grid{grid-template-columns:1fr}.hero-main{grid-column:auto}.activity-grid,.quick-wellbeing-grid{grid-template-columns:1fr}.wellbeing-hero{align-items:flex-start;flex-direction:column}.wellbeing-score{width:100%}.journal-workspace{grid-template-columns:1fr}.season-hero{align-items:flex-start;flex-direction:column}.season-emblem{align-self:flex-start}}
+@media(max-width:620px){.main-pane{padding:13px}.panel{padding:14px}.top-actions{width:100%}.mode-switch{order:3;width:100%;display:grid;grid-template-columns:repeat(3,1fr)}.mode-switch button{width:100%}.command-btn,.connection-pill{display:none}.profile-chip{width:100%;justify-content:space-between}.onboarding-card{padding:25px 19px 20px}.onboarding-card h2{font-size:21px}.onboarding-card p{font-size:9px}.onboarding-actions{justify-content:stretch}.onboarding-actions button{flex:1}.season-hero h2{font-size:29px}}
+:root[data-appearance="light"] .onboarding-backdrop{background:rgba(30,41,59,.28)}
+:root[data-appearance="light"] .onboarding-card{background:rgba(255,255,255,.97);box-shadow:0 24px 70px rgba(15,23,42,.18)}
+:root[data-appearance="light"] .activity-card,:root[data-appearance="light"] .quick-wellbeing-card,:root[data-appearance="light"] .panel{box-shadow:0 12px 30px rgba(15,23,42,.06)}
+
+/* ================================================================
+   Liba Bilancia — Calm product layer
+   Direction: softer, warmer, more spacious, closer to a premium
+   consumer wellbeing product than an admin dashboard.
+   ================================================================ */
+:root{
+  --calm-radius:22px;
+  --calm-radius-sm:16px;
+  --calm-shadow:0 18px 55px rgba(2,8,23,.18);
+  --calm-soft-shadow:0 10px 30px rgba(2,8,23,.10);
+}
+
+html,body,#root{min-width:1040px}
+body{background:var(--bg);color:var(--text)}
+.app-shell{background:
+  radial-gradient(circle at 83% -8%,color-mix(in srgb,var(--accent) 11%,transparent),transparent 30%),
+  radial-gradient(circle at 48% 110%,color-mix(in srgb,var(--accent2) 7%,transparent),transparent 34%),
+  var(--bg);}
+
+.sidebar{
+  width:214px;
+  padding:20px 12px 14px;
+  background:
+    radial-gradient(circle at 50% -10%,color-mix(in srgb,var(--accent) 10%,transparent),transparent 35%),
+    linear-gradient(180deg,rgba(12,18,38,.98),rgba(9,14,29,.96));
+  border-right:1px solid color-mix(in srgb,var(--accent) 10%,var(--line));
+  box-shadow:14px 0 45px rgba(0,0,0,.10);
+}
+.brand{padding:5px 9px 18px;gap:10px}
+.brand-mark{width:40px;height:40px;border-radius:14px}
+.brand strong{font-size:14px;letter-spacing:-.02em}
+.brand span{font-size:10px;color:color-mix(in srgb,var(--muted) 90%,white 10%)}
+.nav-list{gap:3px}
+.nav-item{
+  min-height:40px;
+  padding:9px 11px;
+  border-radius:13px;
+  color:#949bb4;
+  font-size:11px;
+  font-weight:720;
+  transition:background .18s ease,color .18s ease,transform .18s ease;
+}
+.nav-item:hover{background:rgba(255,255,255,.045);color:#f0efff;transform:translateX(1px)}
+.nav-item.active{
+  background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 18%,transparent),color-mix(in srgb,var(--accent2) 7%,transparent));
+  color:#fff;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent),0 7px 24px color-mix(in srgb,var(--accent) 8%,transparent);
+}
+.sidebar-progress{margin:9px 3px 10px;padding:11px;border-radius:15px;background:rgba(255,255,255,.025);border:1px solid rgba(255,255,255,.055)}
+.coin-mini{border-radius:15px;background:linear-gradient(145deg,rgba(255,255,255,.045),rgba(255,255,255,.018));padding:11px 10px}
+.pause-btn{border-radius:13px;background:rgba(255,255,255,.025);transition:background .18s ease,border-color .18s ease}
+.pause-btn:hover{background:rgba(255,255,255,.05);border-color:color-mix(in srgb,var(--accent) 20%,var(--line))}
+
+.main-pane{margin-left:214px;width:calc(100% - 214px);padding:27px 34px 52px}
+.topbar{margin-bottom:20px;align-items:center}
+.topbar h1{font-size:31px;letter-spacing:-.045em}
+.eyebrow,.section-label{font-size:9px;letter-spacing:.04em;color:color-mix(in srgb,var(--muted) 88%,white 12%)}
+.top-actions{gap:8px}
+.command-btn,.mode-switch,.profile-chip{border-radius:14px;background:color-mix(in srgb,var(--panel) 82%,transparent);border-color:color-mix(in srgb,var(--line) 72%,transparent);box-shadow:0 5px 18px rgba(0,0,0,.07)}
+.mode-switch button{border-radius:10px}
+.mode-switch button.selected{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent2) 62%,var(--accent)));box-shadow:0 9px 24px color-mix(in srgb,var(--accent) 20%,transparent)}
+.profile-chip{padding:4px 9px 4px 5px}
+.avatar{width:30px;height:30px;border-radius:10px}
+
+.panel,.hero-card,.stat-card,.momentum-strip,.shop-hero{
+  border:1px solid color-mix(in srgb,var(--line) 64%,transparent);
+  border-radius:var(--calm-radius);
+  background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 95%,white 5%),color-mix(in srgb,var(--panel2) 94%,transparent));
+  box-shadow:var(--calm-shadow);
+}
+.panel{transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.panel:hover{border-color:color-mix(in srgb,var(--accent) 12%,var(--line))}
+.hero-grid{gap:13px}
+.hero-main{padding:27px;border-radius:24px;background:
+  radial-gradient(circle at 80% 20%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 27%),
+  linear-gradient(145deg,color-mix(in srgb,var(--panel) 91%,var(--accent) 9%),var(--panel2));
+}
+.hero-main:after{width:310px;height:310px;right:-155px;top:-155px;background:radial-gradient(circle,color-mix(in srgb,var(--accent2) 18%,transparent),transparent 68%);filter:blur(2px)}
+.stat-card{min-height:160px;padding:21px;background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 97%,white 3%),color-mix(in srgb,var(--panel2) 96%,transparent))}
+.score-ring{width:108px;height:108px;box-shadow:0 0 35px color-mix(in srgb,var(--accent) 13%,transparent)}
+.hero-actions{gap:9px}
+.primary-btn,.ghost-btn,.danger-btn{border-radius:13px;min-height:40px}
+.primary-btn{background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent2) 62%,var(--accent)));border-color:color-mix(in srgb,var(--accent) 55%,transparent);box-shadow:0 10px 25px color-mix(in srgb,var(--accent) 18%,transparent)}
+.primary-btn:hover{filter:brightness(1.035);transform:translateY(-1px)}
+.ghost-btn{background:rgba(255,255,255,.025);border-color:color-mix(in srgb,var(--line) 72%,transparent);color:color-mix(in srgb,var(--text) 92%,white 8%)}
+.ghost-btn:hover{background:rgba(255,255,255,.05);border-color:color-mix(in srgb,var(--accent) 18%,var(--line))}
+
+.home-greeting{padding:5px 4px 4px}
+.home-greeting h2{font-size:31px;letter-spacing:-.05em}
+.home-greeting p{font-size:12px;line-height:1.65;color:var(--muted)}
+.home-glow-bars{opacity:.45;margin:4px 10px 4px}
+.daily-target-card{border-radius:20px;padding:18px 20px;background:linear-gradient(110deg,color-mix(in srgb,var(--accent) 5%,var(--panel)),var(--panel2))}
+.live-grid{gap:13px}
+.live-panel,.focus-goal{padding:19px}
+
+/* softer light mode — cream/lilac depth instead of white sheets */
+:root[data-appearance="light"]{
+  --bg:#f4f5fb!important;
+  --panel:#ffffff!important;
+  --panel2:#fafaff!important;
+  --line:#e3e7ef!important;
+  --muted:#737f98!important;
+  --text:#202640!important;
+  --shadow:0 14px 36px rgba(28,36,64,.08)!important;
+}
+:root[data-appearance="light"] .app-shell{background:
+  radial-gradient(circle at 76% -12%,rgba(140,117,255,.10),transparent 27%),
+  radial-gradient(circle at 20% 105%,rgba(84,194,175,.07),transparent 31%),
+  var(--bg)}
+:root[data-appearance="light"] .sidebar{background:linear-gradient(180deg,#151a32,#11172d);border-right-color:rgba(113,91,199,.12)}
+:root[data-appearance="light"] .panel,
+:root[data-appearance="light"] .hero-card,
+:root[data-appearance="light"] .stat-card,
+:root[data-appearance="light"] .momentum-strip,
+:root[data-appearance="light"] .reward-card-v2,
+:root[data-appearance="light"] .leaderboard-me,
+:root[data-appearance="light"] .podium-card,
+:root[data-appearance="light"] .activity-card{box-shadow:0 14px 36px rgba(28,36,64,.07);border-color:#e1e6ef}
+:root[data-appearance="light"] .ghost-btn{background:#fbfbfe;color:#34405c;border-color:#dfe4ed}
+
+/* Calm wellbeing library */
+.wellbeing-page{gap:17px}
+.wellbeing-hero-soft{padding:26px 28px;min-height:190px;border-radius:26px;display:flex;align-items:center;justify-content:space-between;gap:20px;background:
+  radial-gradient(circle at 76% 24%,color-mix(in srgb,#9b8cff 18%,transparent),transparent 28%),
+  radial-gradient(circle at 18% 90%,color-mix(in srgb,#58d6b4 10%,transparent),transparent 27%),
+  linear-gradient(135deg,color-mix(in srgb,var(--panel) 88%,#8e7dff 12%),var(--panel2));}
+.wellbeing-hero-copy{display:flex;align-items:flex-start;gap:16px;max-width:780px}
+.wellbeing-hero-mark{width:48px;height:48px;display:grid;place-items:center;border-radius:16px;background:color-mix(in srgb,var(--accent) 12%,transparent);font-size:24px;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 12%,transparent)}
+.wellbeing-hero-copy h2{margin-top:6px;font-size:31px;letter-spacing:-.045em}
+.wellbeing-hero-copy p{max-width:650px;margin-top:8px;font-size:11px;line-height:1.7;color:var(--muted)}
+.wellbeing-score-soft{min-width:170px;padding:17px 18px;border-radius:18px;background:rgba(255,255,255,.035);border:1px solid rgba(255,255,255,.07);box-shadow:none}
+.wellbeing-score-soft strong{font-size:34px;letter-spacing:-.05em}
+.wellbeing-score-soft span{margin-top:2px;font-size:9px;color:var(--muted)}
+.wellbeing-score-soft small{margin-top:8px;font-size:8px;color:var(--muted)}
+.wellbeing-daily-soft,.quick-wellbeing-soft{padding:18px 20px;border-radius:22px}
+.wellbeing-metrics>div{padding:6px 16px}
+.quick-wellbeing-card-soft{border-radius:18px;background:color-mix(in srgb,var(--panel2) 86%,transparent);border-color:color-mix(in srgb,var(--line) 60%,transparent);box-shadow:none;min-height:175px}
+.quick-wellbeing-card-soft:hover,.activity-card-soft:hover{transform:translateY(-1px);box-shadow:0 16px 34px rgba(4,10,24,.10)}
+.wellbeing-group-soft{padding-top:2px}
+.wellbeing-group-head{padding:0 4px}
+.wellbeing-group-title h3{font-size:12px;color:var(--muted);font-weight:600}
+.wellbeing-group-emoji{width:34px;height:34px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--accent) 9%,transparent);font-size:16px;flex:none}
+.activity-card-soft{border-radius:20px;min-height:250px;background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 97%,white 3%),color-mix(in srgb,var(--panel2) 96%,transparent));box-shadow:0 12px 30px rgba(2,8,23,.10)}
+.activity-card-soft .activity-icon,.quick-wellbeing-card-soft .activity-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,transparent);font-size:16px}
+.activity-card-soft h4,.quick-wellbeing-card-soft h4{font-size:15px;letter-spacing:-.02em;margin-top:13px}
+.activity-card-soft p,.quick-wellbeing-card-soft p{font-size:10px;line-height:1.65}
+.activity-preview-steps span{border-left-color:color-mix(in srgb,var(--accent) 35%,var(--line));padding-left:10px}
+
+/* Active wellbeing session — calm guided workspace */
+.wellbeing-session-page{min-height:calc(100vh - 160px);padding:18px 0 20px;display:grid;place-items:center}
+.wellbeing-session-card{width:min(900px,100%);padding:28px;border-radius:28px;background:
+  radial-gradient(circle at 84% 16%,color-mix(in srgb,var(--accent) 9%,transparent),transparent 24%),
+  linear-gradient(145deg,color-mix(in srgb,var(--panel) 98%,white 2%),var(--panel2));}
+.wellbeing-session-heading h2{margin-top:7px;font-size:29px;letter-spacing:-.045em}
+.wellbeing-session-heading p{margin-top:8px;max-width:650px;font-size:10px;line-height:1.7;color:var(--muted)}
+.wellbeing-session-kicker{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:9px}
+.auto-guided-pill{padding:5px 8px;border-radius:999px;background:color-mix(in srgb,var(--good) 8%,transparent);color:color-mix(in srgb,var(--good) 85%,white 15%);font-size:8px}
+.wellbeing-session-progress-head{display:flex;justify-content:space-between;gap:12px;margin-top:25px;font-size:9px;color:var(--muted)}
+.wellbeing-progress-soft{height:7px;margin-top:8px;background:color-mix(in srgb,var(--line) 52%,transparent)}
+.wellbeing-progress-soft span{background:linear-gradient(90deg,var(--accent),color-mix(in srgb,var(--accent2) 80%,var(--accent)));box-shadow:0 0 22px color-mix(in srgb,var(--accent) 18%,transparent)}
+.activity-step-soft{align-items:center;margin-top:20px;padding:20px;border-radius:20px;background:color-mix(in srgb,var(--accent) 4%,var(--panel2));border-color:color-mix(in srgb,var(--line) 65%,transparent)}
+.activity-step-soft h3{font-size:18px;margin-top:5px}
+.activity-step-soft p{font-size:10px;line-height:1.65;color:var(--muted);margin-top:6px}
+.activity-step-soft small{display:block;margin-top:8px;color:var(--muted);font-size:8px}
+.guided-overline{font-size:8px!important;letter-spacing:.11em;color:var(--muted)!important}
+.phase-countdown{margin-left:auto;min-width:92px;display:flex;align-items:baseline;justify-content:flex-end;gap:5px;color:var(--accent)}
+.phase-countdown strong{font-size:34px;letter-spacing:-.06em}
+.phase-countdown span{font-size:9px;color:var(--muted)}
+.activity-step-list-soft{margin-top:14px;gap:8px}
+.activity-step-list-soft .activity-step-dot{min-height:44px;padding:8px 9px;border-radius:13px;background:rgba(255,255,255,.015);border-color:color-mix(in srgb,var(--line) 62%,transparent)}
+.activity-step-list-soft .activity-step-dot strong{font-size:8px}
+.activity-step-list-soft .activity-step-dot.current{background:color-mix(in srgb,var(--accent) 7%,transparent);border-color:color-mix(in srgb,var(--accent) 26%,var(--line));color:var(--text)}
+.wellbeing-session-actions-soft{align-items:center;justify-content:space-between;gap:16px;margin-top:18px}
+.wellbeing-session-actions-soft>div{display:grid;gap:3px}
+.wellbeing-session-actions-soft small{font-size:8px;color:var(--muted)}
+.wellbeing-auto-note{font-size:9px;color:var(--text);font-weight:760}
+
+.breathing-guidance{display:grid;grid-template-columns:220px minmax(0,1fr);align-items:center;gap:28px;min-height:250px;margin-top:20px;padding:22px 26px;border-radius:24px;background:
+  radial-gradient(circle at 18% 50%,color-mix(in srgb,var(--accent) 15%,transparent),transparent 32%),
+  color-mix(in srgb,var(--panel2) 87%,transparent)}
+.breathing-orb{width:185px;height:185px;display:grid;place-items:center;border-radius:50%;background:radial-gradient(circle at 36% 30%,color-mix(in srgb,var(--accent2) 40%,transparent),color-mix(in srgb,var(--accent) 18%,transparent) 45%,color-mix(in srgb,var(--accent) 6%,transparent) 65%,transparent 72%);box-shadow:0 0 60px color-mix(in srgb,var(--accent) 15%,transparent),inset 0 0 30px color-mix(in srgb,var(--accent) 8%,transparent);border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line));transform:scale(.94);animation:breathingPulse 4s ease-in-out infinite}
+.breathing-guidance.inhale .breathing-orb{animation-duration:5s;transform:scale(1.04)}
+.breathing-guidance.exhale .breathing-orb{animation-duration:6s;transform:scale(.92)}
+.breathing-orb span{font-size:52px;font-weight:850;letter-spacing:-.07em;color:#f7f5ff}
+.breathing-copy{max-width:540px}
+.breathing-label{font-size:8px;letter-spacing:.18em;color:var(--accent);font-weight:850}
+.breathing-copy h3{margin-top:8px;font-size:28px;letter-spacing:-.045em}
+.breathing-copy p{margin-top:8px;font-size:11px;line-height:1.7;color:var(--muted)}
+.breathing-copy small{display:block;margin-top:14px;font-size:8px;color:var(--muted)}
+@keyframes breathingPulse{0%,100%{box-shadow:0 0 46px color-mix(in srgb,var(--accent) 12%,transparent),inset 0 0 25px color-mix(in srgb,var(--accent) 7%,transparent)}50%{box-shadow:0 0 78px color-mix(in srgb,var(--accent) 22%,transparent),inset 0 0 36px color-mix(in srgb,var(--accent) 12%,transparent)}}
+
+/* Profile camera: polished preview instead of a raw rectangle */
+.camera-box{overflow:hidden;border-radius:20px;border:1px solid color-mix(in srgb,var(--line) 65%,transparent);background:#070b16}
+.camera-box video{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;transform:scaleX(-1);background:#070b16}
+.camera-actions{display:flex;justify-content:flex-end;gap:8px;padding:12px;background:rgba(9,14,29,.84)}
+.avatar-choice-grid{gap:11px}
+.avatar-choice-card{border-radius:18px;background:color-mix(in srgb,var(--panel2) 90%,transparent);border-color:color-mix(in srgb,var(--line) 68%,transparent);transition:transform .18s ease,border-color .18s ease,background .18s ease}
+.avatar-choice-card:hover{transform:translateY(-1px);border-color:color-mix(in srgb,var(--accent) 20%,var(--line));background:color-mix(in srgb,var(--accent) 5%,var(--panel2))}
+
+/* tutorial */
+.onboarding-card{border-radius:26px;background:linear-gradient(145deg,color-mix(in srgb,var(--panel) 96%,white 4%),var(--panel2));border-color:color-mix(in srgb,var(--accent) 16%,var(--line));box-shadow:0 30px 90px rgba(0,0,0,.34)}
+.onboarding-icon{background:color-mix(in srgb,var(--accent) 11%,transparent);border-radius:20px}
+
+@media(max-width:1000px){
+  .main-pane{padding-inline:22px}
+  .hero-grid{grid-template-columns:1.5fr .8fr .8fr}
+  .breathing-guidance{grid-template-columns:180px minmax(0,1fr)}
+  .breathing-orb{width:155px;height:155px}
+}
+@media(max-width:760px){
+  html,body,#root{min-width:980px}
+  .main-pane{padding-inline:18px}
+  .wellbeing-hero-soft{align-items:flex-start;flex-direction:column}
+  .wellbeing-score-soft{width:100%}
+  .breathing-guidance{grid-template-columns:1fr;justify-items:center;text-align:center}
+  .phase-countdown{min-width:auto}
+  .wellbeing-session-actions-soft{align-items:flex-start;flex-direction:column}
+}
+
+.home-greeting-actions{display:flex;align-items:center;justify-content:flex-end;gap:9px;flex-wrap:wrap}
+.weather-pill{min-height:46px;display:flex;align-items:center;gap:9px;padding:6px 10px 6px 7px;border-radius:15px;background:rgba(255,255,255,.035);border:1px solid color-mix(in srgb,var(--line) 62%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.06)}
+.weather-pill-icon{width:32px;height:32px;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--accent) 9%,transparent);font-size:17px}
+.weather-pill>div{display:grid;gap:2px}
+.weather-pill strong{font-size:12px;line-height:1}
+.weather-pill small{font-size:8px;color:var(--muted);white-space:nowrap}
+.weather-pill-loading{min-width:136px}
+.weather-pill-loading>span{font-size:17px}
+@media(max-width:760px){.home-greeting-actions{width:100%;justify-content:flex-start}.weather-pill{flex:1}}
+
+
+/* -------------------------------------------------------------------------
+   LIBA BILANCIA v1.15 — calm product system
+   One final visual layer: fewer surfaces, flatter hierarchy, no decorative glow.
+   ------------------------------------------------------------------------- */
+:root{
+  --bg:#0b1018;
+  --panel:#111824;
+  --panel2:#151e2b;
+  --line:#253043;
+  --text:#edf2f8;
+  --muted:#8b98aa;
+  --accent:#9b8cff;
+  --accent2:#6f7de8;
+  --good:#58c99a;
+  --shadow:0 10px 28px rgba(0,0,0,.18);
+  --calm-card-radius:18px;
+}
+html,body,#root{min-width:0;overflow-x:hidden}
+body{background:var(--bg);color:var(--text)}
+button,input,select,textarea{font:inherit}
+button:disabled{cursor:not-allowed}
+
+/* App shell */
+.app-shell{background:var(--bg)}
+.sidebar{width:220px;padding:20px 12px 14px;background:var(--panel);border-right:1px solid var(--line);box-shadow:none}
+.main-pane{margin-left:220px;width:calc(100% - 220px);padding:26px 30px 44px;max-width:1580px}
+.brand{padding:2px 7px 20px}
+.brand-mark{width:38px;height:38px;border-radius:12px;box-shadow:none}
+.nav-list{gap:2px}
+.nav-item{min-height:42px;padding:10px 11px;border-radius:12px;color:var(--muted);font-size:11px;font-weight:720;transition:background .16s ease,color .16s ease}
+.nav-item:hover:not(:disabled){background:color-mix(in srgb,var(--text) 5%,transparent);color:var(--text);transform:none}
+.nav-item.active{background:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--text);box-shadow:none}
+.nav-item.session-locked-nav{opacity:.35}
+.sidebar-progress,.coin-mini,.pause-btn{border-color:var(--line);background:var(--panel2);box-shadow:none}
+.main-pane .topbar{margin-bottom:20px}
+.topbar h1{font-size:27px;letter-spacing:-.04em}
+.top-actions{gap:7px}
+.command-btn,.mode-switch,.profile-chip{border-color:var(--line);background:var(--panel);box-shadow:none}
+.command-btn:disabled{opacity:.55}
+.mode-switch button.selected{background:color-mix(in srgb,var(--accent) 11%,transparent);color:var(--text);box-shadow:none}
+.connection-pill{box-shadow:none}
+.signout:disabled{opacity:.45}
+
+/* Shared surfaces */
+.panel,.hero-card,.stat-card,.momentum-strip,.shop-hero{
+  background:var(--panel);
+  border:1px solid var(--line);
+  box-shadow:var(--shadow);
+  border-radius:18px;
+}
+.panel{padding:20px}
+.panel:hover,.hero-card:hover,.stat-card:hover{transform:none;box-shadow:var(--shadow)}
+.section-label{letter-spacing:.07em;font-weight:760;color:var(--muted)}
+.primary-btn,.ghost-btn,.danger-btn{border-radius:12px;box-shadow:none!important;transform:none!important}
+.primary-btn{background:var(--accent);border-color:var(--accent);color:#fff}
+.primary-btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 90%,white 10%)}
+.ghost-btn{background:var(--panel2);border-color:var(--line);color:var(--text)}
+.ghost-btn:hover:not(:disabled){background:color-mix(in srgb,var(--text) 5%,var(--panel2))}
+.text-btn{color:var(--accent)}
+.notice,.offline-banner{box-shadow:0 12px 30px rgba(0,0,0,.18)}
+.progress span,.daily-target-progress span,.wellbeing-progress-soft span,.season-track span,.challenge-progress span,.app-bar span,.update-progress span{box-shadow:none!important}
+
+/* Home: intentionally sparse */
+.home-v2{gap:14px}
+.home-greeting{display:flex;align-items:flex-start;justify-content:space-between;gap:22px;padding:2px 1px 8px}
+.home-greeting-copy{min-width:0}
+.home-greeting h2{font-size:29px;line-height:1.08;letter-spacing:-.05em;margin-top:7px}
+.home-greeting p{max-width:620px;margin-top:8px;color:var(--muted);font-size:11px;line-height:1.65}
+.home-current-app{display:block;margin-top:8px;color:var(--muted);font-size:9px}
+.home-greeting-actions{display:flex;align-items:center;gap:8px;flex:none}
+.home-hero-grid{grid-template-columns:minmax(0,1.8fr) .72fr .72fr;gap:12px}
+.hero-main{padding:23px;border-radius:20px}
+.hero-main:after{display:none}
+.hero-title-row{gap:22px;margin-top:14px}
+.hero-title-row h2{font-size:25px}
+.hero-title-row p{max-width:520px;font-size:10px;line-height:1.65}
+.score-ring{width:92px;height:92px;box-shadow:none}
+.stat-card{min-height:142px;padding:17px}
+.daily-target-card{display:flex;align-items:center;justify-content:space-between;gap:18px;box-shadow:none}
+.daily-target-value{margin-top:13px}
+.daily-target-progress{height:5px;background:var(--line)}
+.daily-target-progress span{background:var(--accent)}
+.daily-target-main p{color:var(--muted);font-size:9px}
+.home-usage-panel{box-shadow:none}
+.home-usage-panel .app-list{margin-top:8px}
+.app-row{padding:11px 2px}
+.app-row:hover{background:color-mix(in srgb,var(--text) 3%,transparent);transform:none}
+
+/* Wellbeing */
+.wellbeing-page{gap:14px}
+.wellbeing-hero-soft{padding:24px 26px;min-height:0;border-radius:20px;box-shadow:none;background:var(--panel)}
+.wellbeing-hero-copy{gap:14px}
+.wellbeing-hero-mark{width:42px;height:42px;border-radius:13px;background:color-mix(in srgb,var(--accent) 10%,transparent);box-shadow:none}
+.wellbeing-hero-copy h2{font-size:28px}
+.wellbeing-hero-copy p{max-width:660px;line-height:1.7}
+.wellbeing-score-soft{min-width:150px;padding:15px;border-radius:15px;background:var(--panel2);border-color:var(--line)}
+.wellbeing-daily-soft,.quick-wellbeing-soft{padding:17px 19px;border-radius:18px;box-shadow:none}
+.quick-wellbeing-grid{gap:9px}
+.quick-wellbeing-card-soft,.activity-card-soft{border-radius:17px;box-shadow:none;background:var(--panel2);border-color:var(--line)}
+.activity-card-soft{min-height:184px;padding:16px}
+.activity-card-soft:hover{transform:none;border-color:color-mix(in srgb,var(--accent) 25%,var(--line));box-shadow:none}
+.activity-icon{background:color-mix(in srgb,var(--accent) 9%,transparent);box-shadow:none}
+.mini-pill,.auto-guided-pill{box-shadow:none}
+.wellbeing-session-page{min-height:calc(100vh - 150px);padding:10px 0 18px;display:grid;place-items:start center}
+.wellbeing-session-card{width:min(860px,100%);padding:28px;border-radius:24px;box-shadow:var(--shadow);background:var(--panel)}
+.wellbeing-session-heading h2{font-size:30px}
+.wellbeing-session-heading p{max-width:640px;line-height:1.7}
+.wellbeing-progress-soft{height:5px;margin-top:8px;background:var(--line)}
+.activity-step-soft{min-height:104px;margin-top:18px;padding:18px 19px;border-radius:18px;background:var(--panel2);border-color:var(--line)}
+.phase-countdown{min-width:56px;padding:7px 9px;border-radius:13px;background:color-mix(in srgb,var(--text) 4%,var(--panel2));border-color:var(--line)}
+.phase-countdown strong{font-size:19px}
+.breathing-guidance{min-height:286px;margin-top:18px;padding:24px 26px;border-radius:21px;background:var(--panel2);border-color:var(--line);box-shadow:none}
+.breathing-orb{width:188px;height:188px;background:color-mix(in srgb,var(--accent) 14%,var(--panel2));box-shadow:none;border:1px solid color-mix(in srgb,var(--accent) 20%,var(--line));animation:breathingPulse 4s ease-in-out infinite}
+.breathing-copy h3{font-size:28px}
+.breathing-cycle-strip span{background:var(--line);box-shadow:none}
+.breathing-cycle-strip span.done{background:color-mix(in srgb,var(--accent) 45%,var(--line))}
+.breathing-cycle-strip span.current{background:var(--accent);box-shadow:none}
+.wellbeing-session-actions-soft{margin-top:18px}
+.wellbeing-auto-note{font-size:9px;font-weight:700;color:var(--muted)}
+@keyframes breathingPulse{0%,100%{transform:scale(.96)}50%{transform:scale(1.03)}}
+
+/* Modal behavior */
+.modal-backdrop{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:22px;background:rgba(3,7,13,.58);backdrop-filter:blur(10px)}
+.avatar-picker-modal,.close-card{max-height:min(88vh,760px);overflow:auto;border-radius:20px;background:var(--panel);border:1px solid var(--line);box-shadow:0 24px 70px rgba(0,0,0,.30)}
+.avatar-picker-modal{width:min(620px,100%);padding:19px}
+.camera-box{border-color:var(--line);border-radius:18px;background:#070a10}
+.camera-preview{min-height:300px;background:#070a10}
+.camera-box video{height:min(54vh,420px);background:#070a10}
+.camera-preview:after{box-shadow:0 0 0 999px rgba(0,0,0,.12);border-color:rgba(255,255,255,.24)}
+.camera-status{background:rgba(0,0,0,.54);border-color:rgba(255,255,255,.09)}
+.camera-preview.ready .camera-status{color:#e7f7f1}
+.camera-actions{padding:11px;background:#0d131d}
+.avatar-error{border-color:var(--line)}
+
+/* Light theme: warm, quiet depth rather than white glare */
+:root[data-appearance="light"]{
+  --bg:#eef2f7;
+  --panel:#f8fafc;
+  --panel2:#eef2f6;
+  --line:#d8e0e9;
+  --text:#172235;
+  --muted:#617087;
+  --shadow:0 10px 26px rgba(24,38,58,.07);
+}
+:root[data-appearance="light"] .app-shell{background:var(--bg)}
+:root[data-appearance="light"] .sidebar{background:#f7f9fc;border-right-color:#dce3eb}
+:root[data-appearance="light"] .panel,
+:root[data-appearance="light"] .hero-card,
+:root[data-appearance="light"] .stat-card,
+:root[data-appearance="light"] .momentum-strip,
+:root[data-appearance="light"] .shop-hero,
+:root[data-appearance="light"] .wellbeing-session-card,
+:root[data-appearance="light"] .wellbeing-hero-soft{background:var(--panel);border-color:var(--line)}
+:root[data-appearance="light"] .command-btn,
+:root[data-appearance="light"] .mode-switch,
+:root[data-appearance="light"] .profile-chip{background:#f8fafc;border-color:#d8e0e9}
+:root[data-appearance="light"] .ghost-btn{background:#eef2f6;border-color:#d6dee8;color:#1b2a3e}
+:root[data-appearance="light"] .primary-btn{background:#7566df;border-color:#7566df}
+:root[data-appearance="light"] .wellbeing-score-soft,
+:root[data-appearance="light"] .activity-card-soft,
+:root[data-appearance="light"] .quick-wellbeing-card-soft,
+:root[data-appearance="light"] .activity-step-soft,
+:root[data-appearance="light"] .breathing-guidance{background:#f0f4f8;border-color:#d8e0e9}
+:root[data-appearance="light"] .breathing-orb{background:#e4e8fb;border-color:#c9cef1}
+:root[data-appearance="light"] .camera-actions{background:#f4f6f9}
+:root[data-appearance="light"] .connection-pill.online{color:#34765b}
+:root[data-appearance="light"] .connection-pill.offline{color:#8b5f37}
+
+@media(max-width:1080px){
+  .sidebar{width:206px}.main-pane{margin-left:206px;width:calc(100% - 206px);padding-inline:22px}
+  .home-hero-grid{grid-template-columns:1.5fr .75fr .75fr}
+  .activity-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+@media(max-width:860px){
+  .sidebar{width:72px;padding:14px 9px}.brand{justify-content:center;padding:4px 0 18px}.brand>div{display:none}
+  .main-pane{margin-left:72px;width:calc(100% - 72px);padding:17px}
+  .home-greeting{align-items:stretch;flex-direction:column}.home-greeting-actions{justify-content:flex-start}
+  .home-hero-grid{grid-template-columns:1fr 1fr}.home-hero-grid .hero-main{grid-column:1/-1}
+}
+@media(max-width:650px){
+  .top-actions{flex-wrap:wrap}.mode-switch{display:none}
+  .home-hero-grid{grid-template-columns:1fr}.daily-target-card{align-items:flex-start;flex-direction:column}
+  .hero-title-row{align-items:flex-start}.score-ring{display:none}
+  .wellbeing-hero-soft{flex-direction:column}.wellbeing-score-soft{width:100%;min-width:0}.breathing-guidance{grid-template-columns:1fr;text-align:center}.breathing-copy p{margin-inline:auto}
+  .modal-backdrop{padding:10px}.avatar-picker-modal{max-height:94vh}
+  .camera-actions>*{flex:1}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+
+/* v1.15 final consistency pass: remove decorative glow/gradient language from the app chrome. */
+.app-shell .focus-ambient,
+.app-shell .ambient-orb,
+.app-shell .ambient-vignette,
+.app-shell .home-glow-bars,
+.app-shell .signal-bars,
+.app-shell .reward-glow{display:none!important}
+.app-shell .hero-card,
+.app-shell .stat-card,
+.app-shell .panel,
+.app-shell .shop-hero,
+.app-shell .daily-target-card,
+.app-shell .quick-wellbeing,
+.app-shell .activity-card-soft,
+.app-shell .quick-wellbeing-card-soft,
+.app-shell .season-hero,
+.app-shell .season-cache,
+.app-shell .streak-hero,
+.app-shell .reward-feature,
+.app-shell .reward-card,
+.app-shell .settings-card,
+.app-shell .profile-card,
+.app-shell .feedback-card{box-shadow:var(--shadow);background:var(--panel);background-image:none}
+.app-shell .hero-card:before,
+.app-shell .hero-card:after,
+.app-shell .reward-art:before,
+.app-shell .reward-feature-art:before,
+.app-shell .season-emblem:before,
+.app-shell .season-cache.unlocked:before{display:none!important}
+.app-shell .primary-btn{background:var(--accent);background-image:none;box-shadow:none!important}
+.app-shell .mode-switch button.selected{background:color-mix(in srgb,var(--accent) 11%,transparent);box-shadow:none}
+.app-shell .reward-art,
+.app-shell .reward-feature-art,
+.app-shell .season-emblem,
+.app-shell .streak-hero{background:var(--panel2);background-image:none;box-shadow:none}
+.app-shell .season-track span,
+.app-shell .challenge-progress span,
+.app-shell .wellbeing-progress-soft span,
+.app-shell .app-bar span{background:var(--accent);background-image:none;box-shadow:none!important}
+.app-shell .connection-pill.online{color:var(--muted)}
+.app-shell .connection-pill.online i{background:currentColor;box-shadow:none}
+.app-shell .completion-banner{background:var(--panel2);color:var(--muted);box-shadow:none}
+.app-shell .reward-feature .reward-glow{display:none!important}
+.app-shell .camera-preview:after{box-shadow:0 0 0 999px rgba(0,0,0,.10)}
+.app-shell .sidebar-progress-bar span{background:var(--accent);box-shadow:none}
+.app-shell .profile-picture-preview{background:var(--panel2);box-shadow:none}
+:root[data-appearance="light"] .app-shell .season-hero,
+:root[data-appearance="light"] .app-shell .season-cache,
+:root[data-appearance="light"] .app-shell .reward-feature,
+:root[data-appearance="light"] .app-shell .reward-card,
+:root[data-appearance="light"] .app-shell .settings-card,
+:root[data-appearance="light"] .app-shell .profile-card,
+:root[data-appearance="light"] .app-shell .feedback-card{background:var(--panel);background-image:none}
+:root[data-appearance="light"] .app-shell .sidebar{background:var(--panel);box-shadow:none}
+:root[data-appearance="light"] .app-shell .nav-item.active{background:#e7e9f7;box-shadow:none}
+:root[data-appearance="light"] .app-shell .primary-btn{background:#7566df;color:#fff}
+
+
+/* v1.16 — quieter light theme, purposeful state colours, real navigation motion. */
+:root[data-appearance="light"]{
+  --bg:#e7ebf0;
+  --panel:#f2f4f6;
+  --panel2:#e9edf1;
+  --line:#c8d0d9;
+  --text:#2b3442;
+  --muted:#687688;
+  --shadow:0 10px 28px rgba(35,48,65,.07);
+}
+:root[data-appearance="light"] body,
+:root[data-appearance="light"] .app-shell{background:var(--bg)!important;background-image:none!important;color:var(--text)}
+:root[data-appearance="light"] .app-shell .sidebar{background:#e3e8ed!important;border-right-color:#c9d1d9!important}
+:root[data-appearance="light"] .app-shell .brand strong{color:#273140}
+:root[data-appearance="light"] .app-shell .brand span,
+:root[data-appearance="light"] .app-shell .sidebar-meta,
+:root[data-appearance="light"] .app-shell .coin-mini span{color:#6e7b8b}
+:root[data-appearance="light"] .app-shell .nav-item{color:#647184}
+:root[data-appearance="light"] .app-shell .nav-item:hover{background:rgba(49,61,76,.055);color:#263140}
+:root[data-appearance="light"] .app-shell .nav-item.active{background:#dfe4ea!important;color:#273140!important}
+:root[data-appearance="light"] .app-shell .main-pane{background:transparent}
+:root[data-appearance="light"] .app-shell .panel,
+:root[data-appearance="light"] .app-shell .hero-card,
+:root[data-appearance="light"] .app-shell .stat-card,
+:root[data-appearance="light"] .app-shell .momentum-strip,
+:root[data-appearance="light"] .app-shell .shop-hero{background:var(--panel)!important;background-image:none!important;border-color:var(--line)!important;box-shadow:var(--shadow)!important}
+:root[data-appearance="light"] .app-shell .hero-main{background:#eef1f4!important}
+:root[data-appearance="light"] .app-shell .home-greeting{background:transparent}
+:root[data-appearance="light"] .app-shell .ghost-btn,
+:root[data-appearance="light"] .app-shell .command-btn,
+:root[data-appearance="light"] .app-shell .mode-switch,
+:root[data-appearance="light"] .app-shell .profile-chip{background:var(--panel2)!important;color:#344052!important;border-color:var(--line)!important;box-shadow:none!important}
+:root[data-appearance="light"] .app-shell .primary-btn{background:#6b63c7!important;color:#fff!important;border-color:#6b63c7!important;box-shadow:none!important}
+:root[data-appearance="light"] .app-shell .score-ring{box-shadow:none!important}
+
+/* Green is reserved for genuine positive status, never decoration. */
+.app-shell .live-dot,
+.app-shell .connection-pill.online i,
+.app-shell .connection-pill.offline i,
+.app-shell .target-status.complete,
+.app-shell .live-chip,
+.app-shell .mini-pill,
+.app-shell .journal-encrypted-pill,
+.app-shell .feedback-result.success,
+.app-shell .completion-pop{box-shadow:none!important;text-shadow:none!important;animation:none!important;background-image:none!important}
+.app-shell .live-chip,
+.app-shell .mini-pill{background:color-mix(in srgb,var(--accent) 8%,var(--panel2))!important;color:var(--muted)!important;border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))}
+.app-shell .target-status.complete{background:color-mix(in srgb,var(--accent) 8%,var(--panel2));color:var(--accent);border-color:color-mix(in srgb,var(--accent) 22%,var(--line))}
+.app-shell .journal-encrypted-pill{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+.app-shell .completion-pop{background:var(--panel2);color:var(--muted);border-color:var(--line)}
+.app-shell .connection-pill.online{color:var(--muted)!important;border-color:var(--line)!important;background:var(--panel2)!important}
+.app-shell .connection-pill.online i{background:var(--muted)!important}
+.app-shell .signal{display:none!important}
+.app-shell .hero-main:after,
+.app-shell .reward-glow,
+.app-shell .reward-feature-art:before,
+.app-shell .reward-feature-art:after,
+.app-shell .ambient-orb,
+.app-shell .ambient-vignette{display:none!important}
+.app-shell .score-ring{box-shadow:none!important}
+.app-shell .progress span,
+.app-shell .daily-target-progress span,
+.app-shell .sidebar-progress-bar span,
+.app-shell .app-bar span,
+.app-shell .season-track span,
+.app-shell .challenge-progress span{box-shadow:none!important}
+
+
+/* v1.22 — visual foundation: calm, young, premium, and intentionally quiet. */
+:root{
+  --ui-radius-sm:9px;
+  --ui-radius-md:13px;
+  --ui-radius-lg:18px;
+  --ui-radius-xl:24px;
+  --ui-gap-1:8px;
+  --ui-gap-2:12px;
+  --ui-gap-3:16px;
+  --ui-gap-4:22px;
+  --ui-gap-5:30px;
+  --ui-shadow-soft:0 8px 26px rgba(0,0,0,.10);
+  --ui-shadow-lift:0 14px 36px rgba(0,0,0,.14);
+  --ui-surface-soft:color-mix(in srgb,var(--panel) 88%,var(--bg));
+  --ui-surface-quiet:color-mix(in srgb,var(--panel2) 82%,var(--bg));
+  --ui-border-soft:color-mix(in srgb,var(--line) 76%,transparent);
+}
+:root[data-appearance="dark"]{
+  --bg:#0b1020;
+  --panel:#12182a;
+  --panel2:#0f1524;
+  --line:#252d40;
+  --text:#edf1f8;
+  --muted:#94a0b2;
+  --shadow:0 10px 30px rgba(0,0,0,.18);
+}
+:root[data-appearance="light"]{
+  --bg:#e9edf2;
+  --panel:#f5f7f9;
+  --panel2:#eef2f5;
+  --line:#d3d9e1;
+  --text:#263244;
+  --muted:#6d7989;
+  --shadow:0 8px 24px rgba(31,41,55,.055);
+}
+
+html,body,#root{background:var(--bg);color:var(--text)}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+.app-shell{background:var(--bg)!important;background-image:none!important}
+.main-pane{margin-left:238px;width:calc(100% - 238px);padding:28px 34px 44px;min-width:0}
+.sidebar{width:238px;padding:24px 14px 16px;background:color-mix(in srgb,var(--panel2) 96%,var(--bg));border-right:1px solid var(--ui-border-soft);box-shadow:none}
+.brand{padding:6px 9px 26px;gap:10px}
+.brand-mark{width:40px;height:40px;border-radius:12px;box-shadow:none}
+.brand strong{font-size:14px;letter-spacing:-.02em}
+.brand span{font-size:10px;color:var(--muted);margin-top:2px}
+.nav-list{gap:4px}
+.nav-item{position:relative;padding:10px 11px;border-radius:11px;color:var(--muted);font-size:11px;font-weight:720;transition:background .14s ease,color .14s ease,transform .12s ease}
+.nav-item:hover{background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--text);transform:translateX(1px)}
+.nav-item:active{transform:translateX(0) scale(.985)}
+.nav-item.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel2));color:var(--text);box-shadow:none}
+.nav-active-indicator{position:absolute;left:-1px;top:9px;width:3px;height:24px;border-radius:999px;background:var(--accent);transform:translateY(calc(var(--nav-active-index,0) * 44px));transition:transform .16s cubic-bezier(.22,.7,.2,1),background .14s ease;box-shadow:none;pointer-events:none}
+.sidebar-progress{margin-top:auto;padding:12px 11px;border:1px solid var(--ui-border-soft);border-radius:var(--ui-radius-md);background:var(--ui-surface-soft)}
+.sidebar-progress-head,.sidebar-progress-row{color:var(--muted);font-size:9px}
+.sidebar-progress-head strong,.sidebar-progress-row strong{color:var(--text)}
+.sidebar-progress-bar{height:4px;background:color-mix(in srgb,var(--line) 78%,transparent);border-radius:999px;overflow:hidden;margin:8px 0}
+.sidebar-progress-bar span{height:100%;background:var(--accent);box-shadow:none!important}
+.sidebar-bottom{border-top:1px solid var(--ui-border-soft);padding-top:13px;margin-top:10px}
+.coin-mini{padding:10px 11px;margin-bottom:8px;border:1px solid var(--ui-border-soft);background:var(--ui-surface-soft);border-radius:var(--ui-radius-md)}
+.pause-btn{border-color:var(--ui-border-soft);background:transparent;color:var(--muted);border-radius:var(--ui-radius-sm);transition:background .14s ease,color .14s ease,transform .12s ease}
+.pause-btn:hover{background:color-mix(in srgb,var(--accent) 6%,transparent);color:var(--text)}
+
+.topbar{margin-bottom:24px;align-items:center}
+.topbar .eyebrow{font-size:9px;color:var(--muted);letter-spacing:.04em}
+.topbar h1{font-size:22px;letter-spacing:-.03em;margin-top:4px}
+.top-actions{gap:8px}
+.command-btn,.mode-switch,.profile-chip{background:var(--ui-surface-soft);border-color:var(--ui-border-soft);box-shadow:none}
+.command-btn{padding:8px 10px;border-radius:10px;color:var(--muted)}
+.mode-switch{padding:3px;border-radius:10px}
+.mode-switch button{padding:7px 9px;border-radius:7px;color:var(--muted);font-size:10px}
+.mode-switch button.selected{background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--text);box-shadow:none}
+.profile-chip{padding:4px 8px 4px 4px;border-radius:11px}
+.avatar{width:29px;height:29px;border-radius:9px;background:var(--accent);color:#fff;box-shadow:none!important}
+:root[data-appearance="light"] .avatar{color:#fff}
+.signout{color:var(--muted)}
+
+/* Core surfaces. */
+.panel,.hero-card,.stat-card,.momentum-strip,.shop-hero,.reward-card-v2,.reward-feature,.season-hero,.season-cache,.settings-card,.profile-card,.feedback-card,.challenge-card,.activity-card,.quick-wellbeing-card,.leader-row-v2,.journal-entry-item,.focus-mode-card{background:var(--ui-surface-soft);border:1px solid var(--ui-border-soft);box-shadow:var(--ui-shadow-soft);border-radius:var(--ui-radius-lg)}
+.panel{padding:20px}
+.hero-card,.stat-card{box-shadow:var(--ui-shadow-soft)}
+.hero-card:hover,.stat-card:hover,.panel:hover{box-shadow:var(--ui-shadow-soft)}
+.hero-main:after{display:none}
+
+.primary-btn,.ghost-btn,.danger-btn{border-radius:10px;padding:10px 13px;transition:background .14s ease,border-color .14s ease,color .14s ease,transform .12s ease,box-shadow .14s ease}
+.primary-btn{background:var(--accent);border-color:var(--accent);color:#fff;box-shadow:none}
+.primary-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 18px color-mix(in srgb,var(--accent) 16%,transparent)}
+.ghost-btn{background:transparent;border-color:var(--ui-border-soft);color:var(--text)}
+.ghost-btn:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 6%,var(--panel));transform:translateY(-1px)}
+.text-btn{color:var(--accent)}
+
+/* Dashboard — reference-inspired rhythm without replacing real data. */
+.home-v2{gap:18px;max-width:1180px;margin:0 auto}
+.home-greeting{padding:4px 2px 2px;align-items:center}
+.home-greeting h2{font-size:34px;line-height:1.04;letter-spacing:-.045em}
+.home-greeting p{font-size:12px;color:var(--muted);margin-top:9px}
+.home-current-app{display:block;margin-top:12px;color:var(--muted);font-size:9px}
+.home-greeting-actions{display:flex;align-items:center;gap:8px}
+.weather-pill{background:var(--ui-surface-soft)!important;border:1px solid var(--ui-border-soft)!important;box-shadow:none!important;border-radius:11px!important}
+.weather-pill-loading{border-style:dashed!important}
+.home-visual-rhythm{gap:8px;padding:4px 0 0}
+.home-glow-bars{height:14px;margin:0 4px;gap:6px;opacity:.72}
+.home-glow-bars i{filter:none!important;box-shadow:none!important;background:var(--accent)!important;border-radius:999px;animation:homeBarQuiet 2.7s ease-in-out infinite!important}
+.home-glow-bars i:nth-child(2){animation-delay:.10s}.home-glow-bars i:nth-child(3){animation-delay:.20s}.home-glow-bars i:nth-child(4){animation-delay:.30s}.home-glow-bars i:nth-child(5){animation-delay:.40s}.home-glow-bars i:nth-child(6){animation-delay:.50s}.home-glow-bars i:nth-child(7){animation-delay:.60s}
+.home-glow-bars[data-active="false"]{opacity:.26}
+@keyframes homeBarQuiet{0%,100%{transform:scaleY(.72);opacity:.55}50%{transform:scaleY(1);opacity:1}}
+.home-signal-line{gap:3px;height:3px}
+.home-signal-line span{background:color-mix(in srgb,var(--line) 88%,transparent);box-shadow:none!important;transform:none!important;transition:background .18s ease}
+.home-signal-line span.active{background:var(--accent);box-shadow:none;transform:none}
+.home-stats-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.home-stat-card{min-height:126px;padding:18px 19px;justify-content:center}
+.home-stat-card span{font-size:9px;letter-spacing:.07em;text-transform:none;font-weight:700;color:var(--muted)}
+.home-stat-card strong{font-size:29px;margin:9px 0 3px;letter-spacing:-.045em}
+.home-stat-card small{font-size:10px;color:var(--muted);line-height:1.45}
+.home-primary-focus{padding:28px 30px;border-radius:22px;box-shadow:var(--ui-shadow-lift);min-height:225px;background:color-mix(in srgb,var(--accent) 6%,var(--panel))}
+.home-primary-focus .hero-title-row{margin-top:0}
+.home-primary-focus .section-label{color:var(--accent)}
+.home-primary-focus h2{font-size:31px;line-height:1.08;margin-top:6px}
+.home-primary-focus p{font-size:12px;line-height:1.6;color:var(--muted);max-width:620px;margin-top:8px}
+.home-primary-focus .score-ring{width:118px;height:118px;box-shadow:none;background:conic-gradient(var(--accent) var(--score),color-mix(in srgb,var(--line) 80%,transparent) 0)}
+.home-primary-focus .score-ring:after{background:var(--panel)}
+.home-primary-focus .score-ring span{font-size:29px}
+.daily-target-card{display:grid;grid-template-columns:1fr auto;align-items:center;gap:18px;border-radius:var(--ui-radius-lg)}
+.daily-target-value strong{font-size:24px;letter-spacing:-.04em}.daily-target-progress{height:6px;background:color-mix(in srgb,var(--line) 82%,transparent);border-radius:999px;overflow:hidden;margin:11px 0 7px}.daily-target-progress span{background:var(--accent);box-shadow:none!important}
+.home-usage-panel{padding:20px}.app-list{gap:8px}.app-row{grid-template-columns:minmax(180px,250px) minmax(120px,1fr) 65px;gap:12px}.app-bar{height:5px;background:color-mix(in srgb,var(--line) 78%,transparent);border-radius:999px;overflow:hidden}.app-bar span{background:var(--accent);box-shadow:none}
+
+/* Focus — focused rather than technical. */
+.focus-mode-guide{gap:10px;margin-bottom:18px}
+.focus-mode-card{padding:14px 15px;border-radius:14px;box-shadow:none;background:var(--ui-surface-quiet);transition:background .14s ease,border-color .14s ease}
+.focus-mode-card.selected{background:color-mix(in srgb,var(--accent) 6%,var(--panel));border-color:color-mix(in srgb,var(--accent) 28%,var(--line))}
+.focus-mode-card>span{font-size:8px;letter-spacing:.07em}.focus-mode-card strong{font-size:11px}.focus-mode-card small{font-size:9px}
+.focus-clean{max-width:1080px;margin:0 auto}.focus-clean-header{padding:2px 2px 18px}.focus-clean-header h2{font-size:30px;letter-spacing:-.04em}.focus-clean-header p{font-size:12px;color:var(--muted);max-width:620px;line-height:1.6}.focus-clean-count{background:var(--ui-surface-quiet)!important;border:1px solid var(--ui-border-soft)!important;color:var(--muted)!important;box-shadow:none!important}
+.focus-clean .panel,.focus-clean-card,.focus-side-card{box-shadow:var(--ui-shadow-soft);border-color:var(--ui-border-soft)}
+
+/* Wellbeing — soft, sparse, human-readable. */
+.wellbeing-page{max-width:1080px;margin:0 auto}.wellbeing-hero-soft{padding:26px;border-radius:22px}.wellbeing-hero-copy{gap:14px}.wellbeing-hero-mark{background:color-mix(in srgb,var(--accent) 9%,var(--panel2));border:1px solid color-mix(in srgb,var(--accent) 14%,var(--line));box-shadow:none}.wellbeing-hero-copy h2{font-size:29px}.wellbeing-hero-copy p{max-width:650px;font-size:12px;line-height:1.65;color:var(--muted)}.wellbeing-score-soft{min-width:150px;padding:14px 15px;background:var(--ui-surface-quiet);border:1px solid var(--ui-border-soft);box-shadow:none;border-radius:16px}.wellbeing-daily-soft{margin-top:14px}.quick-wellbeing-soft{margin-top:14px}.quick-wellbeing-badge,.mini-pill{box-shadow:none!important;background:color-mix(in srgb,var(--accent) 7%,var(--panel2))!important;border:1px solid color-mix(in srgb,var(--accent) 15%,var(--line));color:var(--muted)!important}.activity-card-soft{box-shadow:none!important}.activity-card-soft:hover{box-shadow:var(--ui-shadow-soft)!important}
+
+/* Control / Insights / Settings / Journal / Rewards share one quiet surface language. */
+.control-page,.settings-grid,.insights-grid,.rewards-page,.journal-page,.leaderboard-v2,.season-page,.challenges-page{max-width:1080px;margin:0 auto}
+.control-page,.settings-grid,.insights-grid{gap:14px}
+.control-page .panel,.settings-grid .panel,.insights-grid .panel{box-shadow:none}
+.reward-toolbar-v2{gap:12px}.reward-tabs button{background:transparent;border-color:transparent;color:var(--muted)}.reward-tabs button.active{background:color-mix(in srgb,var(--accent) 8%,var(--panel2));border-color:var(--ui-border-soft);color:var(--text);box-shadow:none}
+.reward-search{background:var(--ui-surface-soft)!important;border-color:var(--ui-border-soft)!important;box-shadow:none!important}
+.reward-feature,.reward-card-v2{background:var(--ui-surface-soft)!important;box-shadow:none!important}.reward-card-v2:hover{transform:translateY(-1px);box-shadow:var(--ui-shadow-soft)!important}.reward-feature-art,.reward-card-art{background:var(--ui-surface-quiet)!important;background-image:none!important;box-shadow:none!important}.reward-card-art span{background:color-mix(in srgb,var(--reward-accent) 8%,var(--panel));color:var(--reward-accent)}
+.appearance-options{gap:10px}.appearance-options button{background:var(--ui-surface-soft)!important;border-color:var(--ui-border-soft)!important;box-shadow:none!important}.appearance-options button.selected{background:color-mix(in srgb,var(--accent) 7%,var(--panel))!important;border-color:color-mix(in srgb,var(--accent) 28%,var(--line))!important}
+.setting-toggle{background:transparent!important;border-bottom:1px solid var(--ui-border-soft)!important;border-radius:0!important;padding:14px 0!important;box-shadow:none!important}.setting-toggle:last-child{border-bottom:0!important}
+.field input,.field select,.smart-select-trigger,.shop-search,.limit-builder input,.limit-builder select{background:var(--ui-surface-quiet)!important;border-color:var(--ui-border-soft)!important;color:var(--text)!important;box-shadow:none!important}
+.field input:focus,.field select:focus,.smart-select-trigger:focus,.shop-search:focus,.limit-builder input:focus,.limit-builder select:focus{outline:none;border-color:color-mix(in srgb,var(--accent) 34%,var(--line))!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 8%,transparent)!important}
+
+/* Theme-safe light mode: no pure-white wall, no heavy shadows. */
+:root[data-appearance="light"] body,
+:root[data-appearance="light"] #root,
+:root[data-appearance="light"] .app-shell{background:#e9edf2!important;color:#263244}
+:root[data-appearance="light"] .sidebar{background:#e5eaf0!important;border-right-color:#d1d8e1!important}
+:root[data-appearance="light"] .main-pane{background:#e9edf2!important}
+:root[data-appearance="light"] .panel,
+:root[data-appearance="light"] .hero-card,
+:root[data-appearance="light"] .stat-card,
+:root[data-appearance="light"] .reward-card-v2,
+:root[data-appearance="light"] .reward-feature,
+:root[data-appearance="light"] .settings-grid .panel,
+:root[data-appearance="light"] .insights-grid .panel,
+:root[data-appearance="light"] .wellbeing-daily-soft,
+:root[data-appearance="light"] .quick-wellbeing-soft{background:#f4f6f8!important;border-color:#d4dbe3!important;box-shadow:0 8px 24px rgba(31,41,55,.045)!important}
+:root[data-appearance="light"] .home-primary-focus{background:#eef2f5!important}
+:root[data-appearance="light"] .home-stat-card,
+:root[data-appearance="light"] .daily-target-card,
+:root[data-appearance="light"] .home-usage-panel{background:#f4f6f8!important}
+:root[data-appearance="light"] .command-btn,
+:root[data-appearance="light"] .mode-switch,
+:root[data-appearance="light"] .profile-chip,
+:root[data-appearance="light"] .weather-pill,
+:root[data-appearance="light"] .ghost-btn{background:#eef2f5!important;border-color:#d4dbe3!important;color:#314056!important}
+:root[data-appearance="light"] .primary-btn{background:color-mix(in srgb,var(--accent) 86%,#334155)!important;border-color:color-mix(in srgb,var(--accent) 86%,#334155)!important;color:#fff!important;box-shadow:none!important}
+:root[data-appearance="light"] .nav-item.active{background:color-mix(in srgb,var(--accent) 8%,#e5eaf0)!important;color:#203149!important}
+:root[data-appearance="light"] .home-glow-bars i{opacity:.56!important;box-shadow:none!important}
+:root[data-appearance="light"] .home-signal-line span{background:#c8d0da}.home-signal-line span.active{background:var(--accent)}
+
+/* Remove decorative “AI dashboard” effects. Green remains semantic only. */
+.app-shell .hero-main:after,.app-shell .focus-ambient,.app-shell .ambient-orb,.app-shell .ambient-vignette,.app-shell .reward-glow,.app-shell .reward-feature-art:before,.app-shell .reward-feature-art:after{display:none!important}
+.app-shell .primary-btn,.app-shell .progress span,.app-shell .daily-target-progress span,.app-shell .sidebar-progress-bar span,.app-shell .app-bar span,.app-shell .season-track span,.app-shell .challenge-progress span,.app-shell .reward-card-art span{box-shadow:none!important}
+.app-shell .live-dot,.app-shell .connection-pill i,.app-shell .mini-pill,.app-shell .live-chip,.app-shell .target-status.complete{box-shadow:none!important;animation:none!important}
+.app-shell .live-chip,.app-shell .mini-pill{background:color-mix(in srgb,var(--accent) 6%,var(--panel2))!important;color:var(--muted)!important}
+
+/* Navigation transition: only a tiny content crossfade, never a page choreography. */
+.nav-active-indicator{view-transition-name:none!important}
+.main-pane{opacity:1;transform:none}
+.main-pane > *{animation:none}
+@media (prefers-reduced-motion:no-preference){
+  .main-pane.route-lite-signal{animation:routeLite .16s cubic-bezier(.2,.7,.2,1)}
+}
+@keyframes routeLite{from{opacity:.84}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.main-pane.route-lite-signal{animation:none!important}}
+
+/* Keep the shell flexible without turning the layout into a tiny webpage. */
+@media(max-width:1320px){.main-pane{padding-left:26px;padding-right:26px}.home-primary-focus{padding:24px}.home-greeting h2{font-size:31px}}
+@media(max-width:1180px){.home-stats-row{grid-template-columns:1fr 1fr 1fr}.home-primary-focus h2{font-size:27px}.main-pane{padding-left:20px;padding-right:20px}}
+
+/* =========================================================
+   Liba Bilancia v1.24 — reference blueprint dashboard
+   ========================================================= */
+:root{
+  --ref-radius-sm:10px;
+  --ref-radius-md:16px;
+  --ref-radius-lg:22px;
+  --ref-border:color-mix(in srgb,var(--line) 82%,transparent);
+  --ref-surface:color-mix(in srgb,var(--panel) 92%,var(--bg));
+  --ref-surface-2:color-mix(in srgb,var(--panel2) 94%,var(--bg));
+  --ref-shadow:0 12px 34px rgba(0,0,0,.10);
+}
+
+.app-shell{background:var(--bg)!important;}
+.sidebar{width:198px!important;padding:20px 13px 15px!important;background:color-mix(in srgb,var(--panel2) 97%,var(--bg))!important;border-right:1px solid var(--ref-border)!important;box-shadow:none!important;backdrop-filter:none!important}
+.brand{padding:7px 9px 28px!important;gap:10px!important}
+.brand-mark{width:42px!important;height:42px!important;border-radius:14px!important;background:transparent!important;box-shadow:none!important}
+.brand strong{font-size:14px!important;font-weight:820!important;letter-spacing:-.03em!important}
+.brand span{font-size:9px!important;color:var(--muted)!important}
+.nav-list{gap:5px!important;margin-top:3px!important}
+.nav-item{min-height:42px!important;padding:10px 12px!important;border-radius:12px!important;color:color-mix(in srgb,var(--text) 58%,var(--muted))!important;font-size:11px!important;font-weight:720!important;transition:background .14s ease,color .14s ease,transform .12s ease!important}
+.nav-item:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 5%,transparent)!important;color:var(--text)!important;transform:none!important}
+.nav-item.active{background:color-mix(in srgb,var(--accent) 13%,var(--panel))!important;color:var(--text)!important;box-shadow:none!important;inset:0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent)!important}
+.nav-item svg{width:18px;height:18px;opacity:.78}.nav-item.active svg{opacity:1}
+.sidebar-bottom{border-top:1px solid var(--ref-border)!important;padding-top:14px!important}
+.coin-mini,.pause-btn{background:transparent!important;border:1px solid var(--ref-border)!important;box-shadow:none!important}
+
+.main-pane{margin-left:198px!important;width:calc(100% - 198px)!important;max-width:none!important;padding:26px 34px 42px!important}
+.main-pane>.topbar{margin-bottom:14px!important}
+.topbar{min-height:44px!important}
+.topbar h1{font-size:25px!important;letter-spacing:-.045em!important}
+.command-btn,.mode-switch,.profile-chip{border-color:var(--ref-border)!important;background:var(--ref-surface)!important;box-shadow:none!important}
+.profile-chip{border-radius:12px!important}
+
+.home-v2{max-width:1280px!important;margin:0 auto!important;gap:14px!important}
+.home-greeting{padding:4px 2px 10px!important;align-items:flex-end!important}
+.home-greeting-date{font-size:9px;color:var(--muted);letter-spacing:.06em;text-transform:none;font-weight:720;margin-bottom:6px}
+.home-greeting h2{font-size:39px!important;line-height:1.03!important;letter-spacing:-.055em!important;font-weight:850!important;margin-top:0!important;display:flex;align-items:center;gap:10px}
+.home-greeting-mark{font-size:.75em;line-height:1}
+.home-greeting p{font-size:12px!important;line-height:1.55!important;margin-top:8px!important;color:var(--muted)!important}
+.home-current-app{font-size:9px!important;margin-top:8px!important;color:var(--muted)!important}
+.home-greeting-actions{align-items:center!important;gap:8px!important}
+.home-date-chip,.weather-pill,.home-break-btn{height:38px!important;border-radius:13px!important}
+.home-date-chip{display:flex;align-items:center;gap:7px;padding:0 11px;border:1px solid var(--ref-border);background:var(--ref-surface);color:var(--text);font-size:10px}
+.home-date-chip span{font-size:15px;color:var(--accent)}
+.home-date-chip strong{font-size:10px;font-weight:780}
+.weather-pill{padding:5px 10px!important;min-width:176px!important}
+.weather-pill small{font-size:8px!important}
+.home-break-btn{padding-inline:14px!important;font-weight:760!important}
+
+.home-stats-row{grid-template-columns:repeat(3,minmax(0,1fr))!important;gap:13px!important}
+.home-stat-card{min-height:132px!important;padding:17px 18px!important;border-radius:17px!important;background:var(--ref-surface)!important;border:1px solid var(--ref-border)!important;box-shadow:0 7px 26px rgba(0,0,0,.06)!important;display:flex;flex-direction:column;justify-content:flex-start!important}
+.home-stat-head{display:flex;align-items:center;gap:9px;font-size:9px;color:var(--muted);font-weight:760}
+.home-stat-icon{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;border:1px solid color-mix(in srgb,currentColor 18%,transparent)}
+.home-stat-icon-purple{color:#a78bfa;background:color-mix(in srgb,#a78bfa 11%,var(--panel2))}.home-stat-icon-green{color:#34d399;background:color-mix(in srgb,#34d399 10%,var(--panel2))}.home-stat-icon-gold{color:#fbbf24;background:color-mix(in srgb,#fbbf24 10%,var(--panel2))}
+.home-stat-card>strong{font-size:28px!important;line-height:1!important;letter-spacing:-.05em!important;margin:12px 0 5px!important}
+.home-stat-card>small{font-size:9px!important;color:var(--muted)!important}
+.home-stat-progress{height:5px;border-radius:999px;overflow:hidden;background:color-mix(in srgb,var(--line) 72%,transparent);margin-top:10px}.home-stat-progress span{display:block;height:100%;border-radius:inherit;background:var(--accent)}
+
+.home-primary-focus{position:relative;overflow:hidden;min-height:246px!important;padding:30px 32px!important;border-radius:22px!important;border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))!important;background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 13%,var(--panel)) 0%,color-mix(in srgb,var(--accent2) 9%,var(--panel2)) 58%,var(--panel2) 100%)!important;box-shadow:0 12px 34px rgba(0,0,0,.08)!important}
+.home-primary-copy{position:relative;z-index:3;max-width:610px;display:flex;flex-direction:column;justify-content:center;height:100%}
+.home-primary-focus .section-label{color:var(--accent)!important;font-weight:820!important}
+.home-primary-focus h2{font-size:34px!important;line-height:1.05!important;letter-spacing:-.05em!important;margin-top:8px!important}
+.home-primary-focus p{font-size:12px!important;max-width:590px!important;line-height:1.6!important;margin-top:9px!important;color:color-mix(in srgb,var(--text) 78%,var(--muted))!important}
+.home-primary-focus .hero-actions{margin-top:18px!important;display:flex;gap:8px;position:relative;z-index:4}
+.home-primary-focus .primary-btn{min-width:122px;height:40px;border-radius:12px!important;font-size:10px;font-weight:820}
+.home-primary-focus .ghost-btn{height:40px;border-radius:12px!important;font-size:10px;font-weight:760}
+.home-primary-score{position:absolute;right:90px;top:50%;transform:translateY(-50%);z-index:3}
+.home-primary-score .score-ring{width:138px!important;height:138px!important;background:conic-gradient(var(--accent) var(--score),color-mix(in srgb,var(--line) 76%,transparent) 0)!important}
+.home-primary-score .score-ring:after{inset:7px!important;background:color-mix(in srgb,var(--panel) 92%,transparent)!important}
+.home-primary-score .score-ring span{font-size:30px!important}.home-primary-score .score-ring small{font-size:8px;color:var(--muted)}
+.home-hero-scenery{position:absolute;inset:auto 0 0 45%;height:78%;z-index:1;pointer-events:none;opacity:.72}
+.scenery-glow{position:absolute;right:5%;bottom:18%;width:260px;height:160px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 12%,transparent),transparent 66%);filter:blur(8px)}
+.scenery-ridge{position:absolute;bottom:0;width:75%;height:58%;background:color-mix(in srgb,var(--accent) 11%,var(--panel));clip-path:polygon(0 100%,18% 62%,34% 80%,52% 38%,66% 70%,82% 25%,100% 100%)}
+.scenery-ridge-one{right:0;opacity:.65}.scenery-ridge-two{right:14%;bottom:3%;height:42%;width:58%;background:color-mix(in srgb,var(--accent2) 11%,var(--panel2));opacity:.65;clip-path:polygon(0 100%,22% 68%,40% 82%,60% 44%,76% 72%,100% 100%)}
+.scenery-arc{position:absolute;right:15%;bottom:13%;width:150px;height:150px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 22%,transparent);opacity:.5}
+
+.home-support-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
+.home-support-card{min-height:196px;padding:18px 19px!important;background:var(--ref-surface)!important;border:1px solid var(--ref-border)!important;border-radius:18px!important;box-shadow:0 7px 26px rgba(0,0,0,.05)!important}
+.home-support-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.home-support-head h3{font-size:16px!important;margin-top:4px!important;letter-spacing:-.03em!important}.home-support-head .text-btn{font-size:9px!important;font-weight:780!important;margin-top:3px}
+.home-insights-body{display:grid;grid-template-columns:minmax(0,1fr) 175px;gap:18px;margin-top:14px;align-items:end}
+.home-mini-bars{display:grid;gap:9px}.home-mini-bar-row{display:grid;grid-template-columns:108px minmax(0,1fr) 46px;gap:8px;align-items:center}.home-mini-bar-row>span{font-size:8px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.home-mini-bar-row>div{height:6px;background:color-mix(in srgb,var(--line) 74%,transparent);border-radius:999px;overflow:hidden}.home-mini-bar-row i{display:block;height:100%;border-radius:999px;background:var(--accent)}.home-mini-bar-row strong{font-size:8px;color:var(--text);text-align:right}
+.home-insight-note{display:flex;gap:9px;align-items:flex-start;padding:11px 12px;border-radius:14px;background:color-mix(in srgb,var(--accent) 6%,var(--panel2));border:1px solid color-mix(in srgb,var(--accent) 12%,var(--line))}.home-note-icon{width:28px;height:28px;border-radius:9px;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel));flex:none}.home-insight-note strong{display:block;font-size:9px}.home-insight-note small{display:block;font-size:8px;color:var(--muted);line-height:1.5;margin-top:3px}
+.home-tool-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:15px}.home-tool{border:1px solid var(--ref-border);background:var(--ref-surface-2);border-radius:14px;padding:12px 8px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;color:var(--text);min-height:88px;transition:background .14s ease,border-color .14s ease,transform .12s ease}.home-tool:hover{background:color-mix(in srgb,var(--accent) 6%,var(--panel2));border-color:color-mix(in srgb,var(--accent) 18%,var(--line));transform:translateY(-1px)}.home-tool-icon{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel))}.home-tool strong{font-size:9px;font-weight:760}
+.home-tool-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:12px;padding-top:11px;border-top:1px solid var(--ref-border);font-size:8px;color:var(--muted)}
+.home-tool-footer .small{padding:7px 9px!important;height:31px!important;font-size:8px!important;border-radius:9px!important}
+
+/* Light theme matches the reference's soft, airy surfaces. */
+:root[data-appearance="light"] .app-shell{background:#eaf0f4!important}
+:root[data-appearance="light"] .sidebar{background:#f4f7fa!important;border-right-color:#d7dee7!important}
+:root[data-appearance="light"] .nav-item.active{background:color-mix(in srgb,var(--accent) 10%,#edf3f6)!important;color:#183047!important}
+:root[data-appearance="light"] .home-date-chip,:root[data-appearance="light"] .weather-pill,:root[data-appearance="light"] .home-break-btn{background:#f7f9fb!important;border-color:#d6dfe8!important}
+:root[data-appearance="light"] .home-stat-card,:root[data-appearance="light"] .home-support-card{background:#f8fafb!important;border-color:#d6dee7!important;box-shadow:0 10px 26px rgba(40,53,70,.05)!important}
+:root[data-appearance="light"] .home-primary-focus{background:linear-gradient(125deg,#e9e8fb 0%,#edf5f7 57%,#edf4f7 100%)!important;border-color:#d4dbe9!important}
+:root[data-appearance="light"] .home-primary-focus p{color:#4f6072!important}
+:root[data-appearance="light"] .home-primary-score .score-ring:after{background:#f2f5f8!important}
+:root[data-appearance="light"] .home-tool{background:#f7fafb;border-color:#d9e0e7}
+:root[data-appearance="light"] .home-insight-note{background:#edf4f2;border-color:#d5e2dc}
+
+/* No page choreography — only tiny interaction feedback. */
+.main-pane.route-lite-signal{animation:none!important}
+.home-tool,.nav-item,.primary-btn,.ghost-btn{transition-duration:.12s!important}
+
+@media(max-width:1180px){.main-pane{padding-inline:22px!important}.home-primary-score{right:58px}.home-insights-body{grid-template-columns:1fr}.home-insight-note{margin-top:2px}.home-support-grid{grid-template-columns:1fr 1fr}}
+@media(max-width:960px){.sidebar{width:182px!important}.main-pane{margin-left:182px!important;width:calc(100% - 182px)!important}.home-greeting{align-items:flex-start!important;flex-direction:column!important}.home-greeting-actions{width:100%;justify-content:flex-start}.home-primary-focus{min-height:225px!important}.home-primary-score{right:44px}.home-support-grid{grid-template-columns:1fr}.home-insights-body{grid-template-columns:minmax(0,1fr) 190px}}
+
+/* =========================================================
+   Liba Bilancia v1.25 — reference-faithful dashboard
+   The screenshot is the composition target; Liba's data/navigation remain real.
+   ========================================================= */
+
+.app-shell[data-view="Overview"] .topbar{display:none!important}
+.app-shell[data-view="Overview"] .main-pane{padding-top:54px!important}
+.app-shell[data-view="Overview"] .offline-banner{margin-top:0!important}
+
+/* Reference proportions: narrow rail + generous content inset. */
+.sidebar{width:236px!important;padding:26px 14px 18px!important;background:var(--panel2)!important;border-right:1px solid color-mix(in srgb,var(--line) 82%,transparent)!important;box-shadow:none!important;backdrop-filter:none!important}
+.main-pane{margin-left:236px!important;width:calc(100% - 236px)!important;max-width:none!important;padding:54px 68px 52px!important}
+.app-shell.sidebar-collapsed .sidebar{width:78px!important}
+.app-shell.sidebar-collapsed .main-pane{margin-left:78px!important;width:calc(100% - 78px)!important}
+
+.brand-row{margin-bottom:28px!important}.brand{padding:0 7px 0!important;gap:10px!important}.brand-mark{width:43px!important;height:43px!important;border-radius:14px!important}.brand strong{font-size:18px!important;line-height:1!important}.brand span{font-size:9px!important;margin-top:4px!important}
+.nav-list{gap:6px!important}.nav-item{min-height:44px!important;padding:11px 14px!important;border-radius:13px!important;font-size:12px!important;font-weight:700!important;color:color-mix(in srgb,var(--text) 58%,var(--muted))!important}.nav-item svg{width:19px!important;height:19px!important}.nav-item.active{background:color-mix(in srgb,var(--accent) 18%,var(--panel))!important;color:var(--text)!important;box-shadow:none!important;inset:3px 0 0 color-mix(in srgb,var(--accent) 88%,transparent)!important}.nav-item:hover:not(:disabled){background:color-mix(in srgb,var(--accent) 7%,transparent)!important;transform:none!important}
+.sidebar-progress{margin:20px 2px 11px!important;padding:12px!important;border-radius:14px!important;background:color-mix(in srgb,var(--panel) 66%,transparent)!important;border:1px solid color-mix(in srgb,var(--line) 76%,transparent)!important}.sidebar-progress-bar{height:4px!important}.coin-mini,.pause-btn{border:1px solid color-mix(in srgb,var(--line) 78%,transparent)!important;background:transparent!important;box-shadow:none!important}
+
+.home-v2{width:100%!important;max-width:1308px!important;margin:0 auto!important;gap:24px!important;position:relative!important}
+.home-v2::before{content:"";position:absolute;inset:-46px -24px auto 30%;height:220px;pointer-events:none;z-index:-1;background:radial-gradient(ellipse at 60% 45%,color-mix(in srgb,var(--accent) 11%,transparent) 0%,transparent 58%),radial-gradient(ellipse at 88% 45%,color-mix(in srgb,var(--accent2) 12%,transparent) 0%,transparent 54%);opacity:.9}
+.home-v2::after{content:"";position:absolute;top:-10px;right:4%;width:46%;height:170px;pointer-events:none;z-index:-1;border-radius:50% 50% 0 0/55% 55% 0 0;background:linear-gradient(165deg,transparent 8%,color-mix(in srgb,var(--accent2) 7%,transparent) 46%,transparent 82%);transform:rotate(-4deg)}
+
+.home-greeting{padding:0!important;align-items:flex-end!important;min-height:102px!important}.home-greeting-copy{min-width:0}.home-greeting h2{font-size:52px!important;line-height:.98!important;letter-spacing:-.06em!important;font-weight:820!important;margin:0!important;gap:10px!important}.home-greeting-mark{font-size:.64em!important}.home-greeting p{font-size:17px!important;line-height:1.45!important;margin-top:10px!important;color:color-mix(in srgb,var(--text) 76%,var(--muted))!important}.home-greeting-date,.home-current-app{display:none!important}.home-greeting-actions{gap:8px!important;align-items:center!important}.home-date-chip,.weather-pill{height:42px!important;border-radius:15px!important;background:var(--ref-surface)!important;border:1px solid var(--ref-border)!important;box-shadow:0 5px 18px rgba(3,9,24,.06)!important}.home-date-chip{padding:0 13px!important;font-size:11px!important}.home-date-chip span{font-size:16px!important}.home-date-chip strong{font-size:11px!important}.weather-pill{min-width:194px!important;padding:6px 12px!important}.weather-pill strong{font-size:11px!important}.weather-pill small{font-size:8px!important}
+
+.home-stats-row{grid-template-columns:1.1fr .92fr 1.02fr!important;gap:26px!important}.home-stat-card{min-height:156px!important;padding:22px 22px!important;border-radius:18px!important;background:var(--ref-surface)!important;border:1px solid var(--ref-border)!important;box-shadow:var(--ref-shadow)!important}.home-stat-head{gap:13px!important;font-size:12px!important;color:color-mix(in srgb,var(--text) 74%,var(--muted))!important;font-weight:650!important}.home-stat-icon{width:48px!important;height:48px!important;border-radius:50%!important;border:0!important;box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 16%,transparent)!important}.home-stat-card>strong{font-size:31px!important;line-height:1!important;margin:12px 0 6px!important;letter-spacing:-.05em!important;font-weight:820!important}.home-stat-card>small{font-size:10px!important;color:var(--muted)!important}.home-stat-progress{height:6px!important;margin-top:10px!important}.home-stat-sparkline{display:flex;align-items:end;gap:4px;height:28px;margin-top:auto;padding-left:86px}.home-stat-sparkline span{display:block;width:18px;border-radius:999px 999px 2px 2px;background:color-mix(in srgb,var(--accent) 78%,transparent);opacity:.72;transform:rotate(-18deg)}.home-stat-sparkline span:nth-child(1){height:8px}.home-stat-sparkline span:nth-child(2){height:13px}.home-stat-sparkline span:nth-child(3){height:17px}.home-stat-sparkline span:nth-child(4){height:22px}.home-stat-sparkline span:nth-child(5){height:26px}.home-streak-bars{display:flex;align-items:end;gap:6px;height:27px;margin:8px 0 0 auto}.home-streak-bars i{display:block;width:8px;border-radius:4px 4px 1px 1px;background:color-mix(in srgb,var(--accent) 55%,var(--muted));opacity:.72}.home-streak-bars i:nth-child(1){height:8px}.home-streak-bars i:nth-child(2){height:12px}.home-streak-bars i:nth-child(3){height:16px}.home-streak-bars i:nth-child(4){height:21px}.home-streak-bars i:nth-child(5){height:26px}
+
+.home-primary-focus{min-height:248px!important;padding:0!important;border-radius:23px!important;border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))!important;background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 27%,var(--panel)) 0%,color-mix(in srgb,var(--accent2) 13%,var(--panel2)) 58%,color-mix(in srgb,var(--panel2) 94%,var(--bg)) 100%)!important;box-shadow:0 14px 40px rgba(4,9,27,.12)!important;overflow:hidden!important;display:flex!important;align-items:center!important}
+.home-primary-copy{position:relative!important;z-index:5!important;margin-left:280px!important;max-width:640px!important;justify-content:center!important}.home-primary-focus .section-label{font-size:11px!important;color:color-mix(in srgb,var(--accent) 82%,white)!important;font-weight:800!important}.home-primary-focus h2{font-size:38px!important;line-height:1.02!important;letter-spacing:-.055em!important;margin-top:8px!important;font-weight:820!important}.home-primary-focus p{font-size:15px!important;line-height:1.45!important;max-width:540px!important;margin-top:8px!important;color:color-mix(in srgb,var(--text) 72%,white)!important}.home-primary-focus .hero-actions{margin-top:18px!important}.home-primary-focus .primary-btn{height:46px!important;padding-inline:19px!important;border-radius:15px!important;font-size:12px!important;font-weight:800!important;box-shadow:none!important}.home-primary-score{right:58px!important;top:50%!important}.home-primary-score .score-ring{width:164px!important;height:164px!important;background:conic-gradient(var(--accent) var(--score),color-mix(in srgb,var(--line) 73%,transparent) 0)!important}.home-primary-score .score-ring:after{inset:8px!important;background:color-mix(in srgb,var(--panel) 87%,transparent)!important}.home-primary-score .score-ring span{font-size:30px!important;font-weight:820!important}.home-primary-score .score-ring small{font-size:10px!important}
+.home-hero-plant{position:absolute;left:30px;bottom:0;width:205px;height:190px;z-index:2;pointer-events:none}.home-hero-plant i{position:absolute;display:block;width:66px;height:128px;border-radius:100% 0 100% 0;background:linear-gradient(160deg,color-mix(in srgb,var(--accent2) 45%,#ffffff 6%),color-mix(in srgb,var(--accent) 30%,var(--panel)));transform-origin:bottom center;bottom:22px;opacity:.82}.home-hero-plant i:nth-child(1){left:18px;transform:rotate(-34deg) scale(.88)}.home-hero-plant i:nth-child(2){left:58px;bottom:16px;transform:rotate(-12deg) scale(1.05)}.home-hero-plant i:nth-child(3){left:95px;bottom:17px;transform:rotate(20deg) scale(.98)}.home-hero-plant i:nth-child(4){left:132px;bottom:18px;transform:rotate(43deg) scale(.82)}.home-hero-plant b{position:absolute;left:46px;bottom:0;width:112px;height:26px;border-radius:50% 50% 12px 12px;background:color-mix(in srgb,var(--panel2) 90%,var(--accent));box-shadow:0 -5px 16px color-mix(in srgb,var(--accent) 13%,transparent)}
+.home-hero-sun{position:absolute;right:215px;bottom:115px;width:54px;height:54px;border-radius:50%;background:color-mix(in srgb,#fde68a 90%,var(--accent));box-shadow:0 0 40px color-mix(in srgb,#fde68a 24%,transparent);opacity:.88}.home-hero-ridge{position:absolute;bottom:0;height:86px;width:70%;clip-path:polygon(0 100%,8% 68%,18% 82%,31% 38%,42% 72%,55% 28%,68% 72%,82% 25%,100% 100%)}.home-hero-ridge-back{right:-3%;background:color-mix(in srgb,var(--accent2) 18%,var(--panel));opacity:.72}.home-hero-ridge-front{right:5%;bottom:-3px;width:74%;height:66px;background:color-mix(in srgb,var(--accent) 12%,var(--panel2));opacity:.78}
+
+.home-support-grid{grid-template-columns:1.45fr 1fr!important;gap:26px!important}.home-support-card{min-height:214px!important;padding:22px 23px!important;border-radius:21px!important;background:var(--ref-surface)!important;border:1px solid var(--ref-border)!important;box-shadow:var(--ref-shadow)!important}.home-support-head h3{font-size:18px!important;margin-top:5px!important;font-weight:780!important}.home-support-head .text-btn{font-size:10px!important;font-weight:760!important}.home-week-chart{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(180px,.72fr);gap:20px;align-items:end;margin-top:18px}.home-week-bars{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;align-items:end;height:112px}.home-week-bar{display:flex;flex-direction:column;align-items:center;gap:7px}.home-week-bar-track{width:100%;max-width:32px;height:84px;display:flex;align-items:end}.home-week-bar-track i{display:block;width:100%;border-radius:6px 6px 3px 3px;background:color-mix(in srgb,var(--accent) 18%,var(--muted));opacity:.72}.home-week-bar-track i.active{background:var(--accent);opacity:1}.home-week-bar>span{font-size:9px;color:var(--muted)}.home-insight-tip{display:flex;gap:11px;padding:13px 14px;border-left:1px solid var(--ref-border);min-height:102px;align-items:flex-start}.home-tip-icon{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;color:var(--accent);background:var(--theme-accent-soft);font-size:17px;flex:none}.home-insight-tip strong{display:block;font-size:11px;font-weight:780}.home-insight-tip small{display:block;font-size:9px;color:var(--muted);line-height:1.55;margin-top:4px}.home-tool-grid{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:18px}.home-tool{border:1px solid var(--ref-border)!important;background:var(--ref-surface-2)!important;border-radius:14px!important;min-height:105px!important;padding:14px 8px 12px!important;gap:9px!important;transition:background .12s ease,border-color .12s ease,transform .12s ease!important}.home-tool:hover{transform:translateY(-1px)!important;background:var(--theme-accent-faint)!important}.home-tool-icon{width:40px!important;height:40px!important;border-radius:12px!important;background:var(--theme-accent-soft)!important;color:var(--accent)!important}.home-tool strong{font-size:10px!important;font-weight:760!important}.home-tool-footer{display:none!important}
+
+/* Theme-aware interface typography: each theme can change the personality of the same layout. */
+.app-shell{font-family:var(--app-font)!important}.app-shell h1,.app-shell h2,.app-shell h3,.app-shell strong,.app-shell .brand strong,.app-shell .nav-item,.app-shell .button{font-family:var(--display-font)!important}
+
+:root[data-appearance="light"] .app-shell[data-view="Overview"]{background:#eef2f5!important}.app-shell[data-view="Overview"] .home-greeting-actions .home-date-chip,.app-shell[data-view="Overview"] .home-greeting-actions .weather-pill{background:var(--ref-surface)!important}
+:root[data-appearance="light"] .home-v2::before{opacity:.55}:root[data-appearance="light"] .home-v2::after{opacity:.45}:root[data-appearance="light"] .home-primary-focus{background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 17%,#e8eef5) 0%,color-mix(in srgb,var(--accent2) 9%,#edf2f5) 58%,#e7edf2 100%)!important}.app-shell[data-view="Overview"] .home-primary-focus p{color:color-mix(in srgb,var(--text) 70%,var(--muted))!important}
+
+@media(max-width:1180px){.main-pane{padding-inline:34px!important}.home-primary-copy{margin-left:235px!important}.home-primary-score{right:34px!important}.home-week-chart{grid-template-columns:1fr}.home-insight-tip{border-left:0;border-top:1px solid var(--ref-border);padding:12px 0 0;margin-top:8px}}
+@media(max-width:920px){.sidebar{width:190px!important}.main-pane{margin-left:190px!important;width:calc(100% - 190px)!important;padding-inline:24px!important}.home-stats-row{grid-template-columns:1fr!important;gap:12px!important}.home-primary-copy{margin-left:190px!important}.home-primary-score{right:22px!important}.home-support-grid{grid-template-columns:1fr!important}.home-greeting{align-items:flex-start!important;flex-direction:column!important}.home-greeting-actions{width:100%}.home-greeting h2{font-size:42px!important}}
+
+/* =========================================================
+   Liba Bilancia v1.26 — calmer shell + stable Focus hero
+   ========================================================= */
+:root{
+  --ref-radius-sm:10px;
+  --ref-radius-md:15px;
+  --ref-radius-lg:20px;
+  --ref-border:color-mix(in srgb,var(--line) 74%,var(--accent) 8%,transparent);
+  --ref-surface:color-mix(in srgb,var(--panel) 96%,var(--accent) 4%);
+  --ref-surface-2:color-mix(in srgb,var(--panel2) 96%,var(--accent2) 4%);
+  --ref-shadow:0 8px 26px rgba(6,12,28,.07);
+}
+
+/* Keep non-Focus sections deliberately quiet and spacious. Focus remains expressive. */
+.app-shell[data-view]:not([data-view="Focus"]) .panel,
+.app-shell[data-view]:not([data-view="Focus"]) .stat-card,
+.app-shell[data-view]:not([data-view="Focus"]) .hero-card,
+.app-shell[data-view]:not([data-view="Focus"]) .reward-card-v2,
+.app-shell[data-view]:not([data-view="Focus"]) .reward-feature,
+.app-shell[data-view]:not([data-view="Focus"]) .settings-card,
+.app-shell[data-view]:not([data-view="Focus"]) .profile-card,
+.app-shell[data-view]:not([data-view="Focus"]) .feedback-card,
+.app-shell[data-view]:not([data-view="Focus"]) .activity-card-soft,
+.app-shell[data-view]:not([data-view="Focus"]) .quick-wellbeing-card-soft,
+.app-shell[data-view]:not([data-view="Focus"]) .challenge-card,
+.app-shell[data-view]:not([data-view="Focus"]) .season-cache,
+.app-shell[data-view]:not([data-view="Focus"]) .season-hero{
+  background:var(--ref-surface)!important;
+  border-color:var(--ref-border)!important;
+  box-shadow:var(--ref-shadow)!important;
+}
+.app-shell[data-view]:not([data-view="Focus"]) .panel:hover,
+.app-shell[data-view]:not([data-view="Focus"]) .stat-card:hover,
+.app-shell[data-view]:not([data-view="Focus"]) .hero-card:hover{
+  box-shadow:var(--ref-shadow)!important;
+}
+.app-shell[data-view]:not([data-view="Focus"]) .section-label{
+  color:var(--muted)!important;
+  letter-spacing:.055em!important;
+  font-weight:760!important;
+}
+.app-shell[data-view]:not([data-view="Focus"]) h1,
+.app-shell[data-view]:not([data-view="Focus"]) h2,
+.app-shell[data-view]:not([data-view="Focus"]) h3{
+  letter-spacing:-.035em;
+}
+.app-shell[data-view]:not([data-view="Focus"]) .primary-btn,
+.app-shell[data-view]:not([data-view="Focus"]) .ghost-btn,
+.app-shell[data-view]:not([data-view="Focus"]) .text-btn{
+  transition:background .12s ease,color .12s ease,border-color .12s ease,transform .12s ease;
+}
+
+/* The three dashboard icons inherit the active reward theme instead of fixed purple/green/gold colors. */
+.home-stat-icon-theme{
+  color:var(--accent)!important;
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel2))!important;
+  border-color:color-mix(in srgb,var(--accent) 18%,var(--line))!important;
+  box-shadow:none!important;
+}
+.home-stat-card:nth-child(2) .home-stat-icon-theme{
+  color:var(--accent2)!important;
+  background:color-mix(in srgb,var(--accent2) 10%,var(--panel2))!important;
+  border-color:color-mix(in srgb,var(--accent2) 18%,var(--line))!important;
+}
+.home-stat-card:nth-child(3) .home-stat-icon-theme{
+  color:color-mix(in srgb,var(--accent) 60%,#f5c96b)!important;
+  background:color-mix(in srgb,var(--accent) 8%,#f5c96b 8%,var(--panel2))!important;
+  border-color:color-mix(in srgb,var(--accent) 13%,#f5c96b 12%,var(--line))!important;
+}
+
+/* Focus hero: deterministic two-column geometry — nothing is absolutely positioned over the copy. */
+.home-primary-focus{
+  display:grid!important;
+  grid-template-columns:minmax(0,1fr) 220px!important;
+  align-items:center!important;
+  column-gap:34px!important;
+  min-height:246px!important;
+  padding:30px 36px!important;
+  overflow:hidden!important;
+  isolation:isolate;
+  background:
+    radial-gradient(90% 170% at 8% 120%,color-mix(in srgb,var(--accent2) 16%,transparent),transparent 60%),
+    linear-gradient(130deg,color-mix(in srgb,var(--accent) 12%,var(--panel)) 0%,color-mix(in srgb,var(--accent2) 7%,var(--panel2)) 58%,var(--panel2) 100%)!important;
+}
+.home-primary-copy{
+  position:relative!important;
+  z-index:2!important;
+  margin:0!important;
+  max-width:650px!important;
+  min-width:0!important;
+  height:auto!important;
+}
+.home-primary-score{
+  position:relative!important;
+  right:auto!important;
+  top:auto!important;
+  transform:none!important;
+  z-index:2!important;
+  justify-self:end!important;
+  align-self:center!important;
+}
+.home-primary-score .score-ring{
+  width:156px!important;
+  height:156px!important;
+}
+.home-primary-accent{
+  position:absolute;
+  right:0;
+  bottom:0;
+  width:62%;
+  height:58%;
+  z-index:0;
+  pointer-events:none;
+  opacity:.65;
+}
+.home-primary-accent span{
+  position:absolute;
+  bottom:0;
+  display:block;
+  height:34%;
+  border-radius:999px 999px 0 0;
+  background:color-mix(in srgb,var(--accent2) 9%,transparent);
+}
+.home-primary-accent span:nth-child(1){right:31%;width:38%;height:20%}
+.home-primary-accent span:nth-child(2){right:17%;width:23%;height:45%;background:color-mix(in srgb,var(--accent) 8%,transparent)}
+.home-primary-accent span:nth-child(3){right:2%;width:19%;height:68%;background:color-mix(in srgb,var(--accent2) 7%,transparent)}
+
+/* Retire the old overlapping hero artwork completely. */
+.home-hero-plant,
+.home-hero-sun,
+.home-hero-ridge,
+.home-hero-scenery{display:none!important}
+
+/* Keep the reference's spacious feel on the calmer sections. */
+.wellbeing-page,
+.control-page,
+.settings-grid,
+.insights-grid,
+.rewards-page,
+.journal-page,
+.leaderboard-v2,
+.season-page,
+.challenges-page{
+  padding-bottom:10px;
+}
+.wellbeing-page .panel,
+.control-page .panel,
+.settings-grid .panel,
+.insights-grid .panel,
+.rewards-page .reward-card-v2,
+.rewards-page .reward-feature,
+.journal-page .panel,
+.leaderboard-v2 .panel,
+.season-page .panel,
+.challenges-page .panel{
+  border-radius:18px!important;
+}
+
+/* Theme surfaces visibly adapt to reward themes while the layout stays fixed. */
+.app-shell .weather-pill,
+.app-shell .home-date-chip,
+.app-shell .command-btn,
+.app-shell .profile-chip,
+.app-shell .mode-switch,
+.app-shell .reward-search,
+.app-shell .field input,
+.app-shell .field select,
+.app-shell .smart-select-trigger{
+  background:color-mix(in srgb,var(--panel2) 91%,var(--accent) 9%)!important;
+  border-color:color-mix(in srgb,var(--line) 78%,var(--accent) 22%)!important;
+}
+.app-shell .reward-tabs button.active,
+.app-shell .appearance-options button.selected,
+.app-shell .focus-mode-card.selected,
+.app-shell .home-tool:hover{
+  background:color-mix(in srgb,var(--accent) 9%,var(--panel))!important;
+  border-color:color-mix(in srgb,var(--accent) 24%,var(--line))!important;
+}
+.app-shell .home-tool-icon,
+.app-shell .home-tip-icon,
+.app-shell .reward-card-art span,
+.app-shell .wellbeing-hero-mark{
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel2))!important;
+  color:var(--accent)!important;
+}
+
+@media(max-width:920px){
+  .home-primary-focus{
+    grid-template-columns:minmax(0,1fr) 170px!important;
+    column-gap:18px!important;
+    padding:26px 24px!important;
+  }
+  .home-primary-score .score-ring{width:126px!important;height:126px!important}
+}
+@media(max-width:680px){
+  .home-primary-focus{
+    grid-template-columns:1fr!important;
+    row-gap:20px!important;
+  }
+  .home-primary-score{justify-self:start!important}
+}
