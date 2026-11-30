@@ -20,6 +20,7 @@ import {
   signInWithEmailPassword,
   signUpWithEmailPassword,
   resetPasswordForEmail,
+  updatePassword,
   supabase,
   supabaseConfigured,
   supabaseConfigIssue,
@@ -513,6 +514,7 @@ export default function App() {
   const [profileDisplayName, setProfileDisplayName] = useState('');
   const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
 
   useEffect(() => { dataRef.current = data; }, [data]);
   useEffect(() => {
@@ -703,6 +705,14 @@ export default function App() {
     setShowOnboarding(false);
   }
 
+  function restartWorkshop() {
+    if (!user) return;
+    try { localStorage.removeItem(`liba-bilancia-onboarding-v1:${user.id}`); } catch { /* workshop can still open */ }
+    setView('Overview');
+    setShowOnboarding(true);
+    setNotice('Workshop restarted.');
+  }
+
 
   async function dismissAvailableUpdate() {
     if (updateBusy) return;
@@ -863,11 +873,22 @@ export default function App() {
       }
     };
 
-    void setupDeepLinkAuth().then((cleanup) => { dispose = cleanup; });
     if (!supabase) { setAuthReady(true); setProfileReady(true); return () => { alive = false; dispose(); }; }
 
+    // Listen before consuming a deep-link callback so PASSWORD_RECOVERY can
+    // render the new-password screen instead of dropping the user into the app.
+    const { data: listener } = supabase.auth.onAuthStateChange((event, next) => {
+      if (event === 'PASSWORD_RECOVERY') {
+        setPasswordRecovery(true);
+        setNotice('Choose a new password to finish resetting your account.');
+      } else if (event === 'SIGNED_OUT') {
+        setPasswordRecovery(false);
+      }
+      void hydrateProfile(next);
+    });
+
+    void setupDeepLinkAuth().then((cleanup) => { dispose = cleanup; });
     const current = supabase.auth.getSession().then(({ data: result }) => hydrateProfile(result.session));
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, next) => { void hydrateProfile(next); });
     return () => { alive = false; dispose(); void current; listener.subscription.unsubscribe(); };
   }, []);
 
@@ -1231,7 +1252,9 @@ export default function App() {
   if(!authReady) return <Splash/>;
   if(!supabaseConfigured) return <CloudSetupScreen issue={supabaseConfigIssue ?? 'Cloud authentication is not configured.'}/>;
   if(!session) return <LoginScreen onGoogleLogin={signInWithGoogle} onMicrosoftLogin={signInWithAzure} notice={notice}/>;
+  if(passwordRecovery && user) return <PasswordRecoveryScreen user={user} onComplete={async()=>{ try { await supabase?.auth.signOut(); } finally { setPasswordRecovery(false); setNotice('Password changed successfully. Sign in with your new password.'); } }} onCancel={async()=>{ try { await supabase?.auth.signOut(); } finally { setPasswordRecovery(false); setNotice('Password reset cancelled.'); } }} />;
   if(needsUsername && user) return <UsernameSetup user={user} onComplete={async(username)=>{ await updateProfileUsername(username); setProfileDisplayName(username); if(data) setData({...data,settings:{...data.settings,displayName:username}}); setNeedsUsername(false); setShowOnboarding(true); setNotice(`Welcome, ${username}.`); }} />;
+
   if(!profileReady || !data) return <Splash/>;
 
   const appName=data.current_exe ? friendlyAppName(data.current_app ?? data.current_exe, data.current_exe) : 'No foreground app';
@@ -1246,14 +1269,14 @@ export default function App() {
 
   return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-')} data-view={view}>
     <aside className="sidebar">
-      <div className="brand-row"><div className="brand"><BrandMark />{!sidebarCollapsed&&<div><strong>Liba Bilancia</strong><span>Own your screen time.</span></div>}</div><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?'Show sidebar':'Hide sidebar'} aria-label={sidebarCollapsed?'Show sidebar':'Hide sidebar'}><Icon name="menu" size={17}/></button></div>
+      <div className="brand-row"><div className="brand" data-onboarding-target="brand"><BrandMark />{!sidebarCollapsed&&<div><strong>Liba Bilancia</strong><span>Own your screen time.</span></div>}</div><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?'Show sidebar':'Hide sidebar'} aria-label={sidebarCollapsed?'Show sidebar':'Hide sidebar'}><Icon name="menu" size={17}/></button></div>
             <nav className="nav-list" style={{'--nav-active-index':Math.max(0,VIEW_ORDER.indexOf(view))} as CSSProperties}>{([['Overview','grid'],['Focus','focus'],['Insights','insights'],['Control','control'],['Wellbeing','activity'],['Challenges','target'],['Season','sparkles'],['Rewards','shop'],['Leaderboard','trophy'],['Journal','book-open'],['Settings','settings']] as [View,string][]).map(([id,icon])=>{const locked=Boolean(activitySession&&id!=='Wellbeing');return <button key={id} disabled={locked} className={`nav-item ${view===id?'active':''} ${locked?'session-locked-nav':''}`} onClick={()=>go(id)} title={locked?'Finish the current wellbeing activity first':id}><Icon name={icon}/>{!sidebarCollapsed&&<span>{id}</span>}</button>})}<span className="nav-active-indicator" aria-hidden="true"/></nav>
-      <div className="sidebar-progress" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'✓ Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met — keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">🔥 {streak}d</strong></div></div>
+      <div className="sidebar-progress" data-onboarding-target="daily-focus" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'✓ Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met — keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">🔥 {streak}d</strong></div></div>
       <div className="sidebar-bottom"><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{data.settings.coins.toLocaleString()}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'▶':'Ⅱ'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
     </aside>
 
     <main className="main-pane">
-      <header className="topbar"><div><div className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>{view}</h1></div><div className="top-actions"><button className="command-btn" disabled={Boolean(activitySession)} onClick={()=>setPaletteOpen(true)}><span>Command</span><kbd>Ctrl K</kbd></button><div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div><div className="balance-pill" title="Balance Coins"><span aria-hidden="true">◈</span><strong>{data.settings.coins.toLocaleString()}</strong><small>Balance</small></div><span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span><div className="profile-chip"><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></div></header>
+      <header className="topbar"><div><div className="eyebrow">{new Date().toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'})}</div><h1>{view}</h1></div><div className="top-actions"><button className="command-btn" disabled={Boolean(activitySession)} onClick={()=>setPaletteOpen(true)}><span>Command</span><kbd>Ctrl K</kbd></button><div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div><div className="balance-pill" data-onboarding-target="balance-coins" title="Balance Coins"><span aria-hidden="true">◈</span><strong>{data.settings.coins.toLocaleString()}</strong><small>Balance</small></div><span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span><div className="profile-chip"><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></div></header>
       {!isOnline&&<div className="offline-banner"><strong>Offline mode</strong><span>Liba Bilancia keeps tracking locally. Sign-in, leaderboard sync, activity rewards and updates need an internet connection.</span></div>}{notice&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>×</span></button>}
       {update&&<div className={`update-banner ${updatePhase==='downloading'?'is-downloading':''}`} role="status">
         <div className="update-copy">
@@ -1286,11 +1309,11 @@ export default function App() {
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview}/>} 
       {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} refresh={refreshLeaderboard}/>} 
       {view==='Journal'&&<JournalPage userId={user?.id ?? 'local-user'}/>}
-      {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl}/>} 
+      {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl} onRestartWorkshop={restartWorkshop}/>} 
     </main>
 
     {paletteOpen&&<CommandPalette onClose={()=>setPaletteOpen(false)} onGo={go} onStartFocus={()=>{setPaletteOpen(false);void startFocus();}}/>}
-    {showOnboarding&&user&&<Onboarding onDone={finishOnboarding}/>}
+    {showOnboarding&&user&&<Onboarding onDone={finishOnboarding} onNavigate={go} currentView={view}/>}
     {closePrompt&&<ClosePrompt onDismiss={()=>setClosePrompt(false)} onBackground={async()=>{setClosePrompt(false);try{await hideToTray();}catch(error){setNotice(error instanceof Error?error.message:'Could not move Liba Bilancia to the system tray.');}}} onQuit={async()=>{setClosePrompt(false);allowCloseRef.current=true;try{await quitApp();}catch(error){setNotice(error instanceof Error?error.message:'Could not close Liba Bilancia.');}}}/>}
 
   </div>;
@@ -1299,6 +1322,39 @@ export default function App() {
 function todayForExe(data:TrackerData,exe:string){const key=new Date().toDateString();let total=data.sessions.filter(s=>s.exe===exe&&new Date(s.started_at).toDateString()===key).reduce((a,s)=>a+s.duration_secs,0);if(data.current_exe===exe)total+=data.current_session_secs;return total;}
 function Splash(){return <div className="splash"><div className="loader-orbit"/><strong>Starting Liba Bilancia</strong><span>Bringing the tracker online…</span></div>;}
 function CloudSetupScreen({issue}:{issue:string}){return <div className="login-screen"><div className="login-card"><BrandMark big /><div className="eyebrow">Cloud setup needed</div><h1>One last connection.</h1><p>Liba Bilancia requires its Supabase connection before anyone can use the account and global leaderboard.</p><div className="setup-error"><strong>{issue}</strong><code>Create <b>.env</b> beside package.json with VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY.</code></div><button className="primary-btn wide" onClick={()=>window.location.reload()}>Retry connection</button></div></div>;}
+function PasswordRecoveryScreen({user,onComplete,onCancel}:{user:User;onComplete:()=>Promise<void>;onCancel:()=>Promise<void>}){
+  const [password,setPassword]=useState('');
+  const [confirmPassword,setConfirmPassword]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+
+  const submit=async()=>{
+    if(busy) return;
+    const clean=password.trim();
+    if(clean.length<8){setMessage('Use a password with at least 8 characters.');return;}
+    if(clean!==confirmPassword){setMessage('Your passwords do not match.');return;}
+    setBusy(true);setMessage('');
+    try{await updatePassword(clean);await onComplete();}
+    catch(error){setMessage(error instanceof Error?error.message:'Could not update your password.');}
+    finally{setBusy(false);}
+  };
+
+  return <div className="login-screen username-screen">
+    <div className="login-card username-card password-recovery-card">
+      <BrandMark big/>
+      <div className="eyebrow">Password recovery</div>
+      <h1>Set a new password.</h1>
+      <p>We’ve verified the recovery link for <strong>{user.email ?? 'your account'}</strong>. Choose a new password below.</p>
+      <label className="field"><span>New password</span><input autoFocus type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void submit()}} placeholder="At least 8 characters"/></label>
+      <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} onKeyDown={e=>{if(e.key==='Enter')void submit()}} placeholder="Repeat your new password"/></label>
+      {message&&<div className="login-error">{message}</div>}
+      <button className="primary-btn wide" disabled={busy} onClick={()=>void submit()}>{busy?'Updating password…':'Update password'}</button>
+      <button className="text-btn" disabled={busy} onClick={()=>void onCancel()}>Cancel and return to sign in</button>
+      <div className="privacy-note">After the change, you’ll return to sign in so you can verify the new password.</div>
+    </div>
+  </div>;
+}
+
 function UsernameSetup({user,onComplete}:{user:User;onComplete:(username:string)=>Promise<void>}){
   const [value,setValue]=useState('');
   const [status,setStatus]=useState<'idle'|'checking'|'available'|'taken'|'invalid'|'error'>('idle');
@@ -1753,7 +1809,7 @@ function FocusPage({
           </div>
         </header>
 
-        <section className="focus-mode-switch" aria-label="Focus mode">
+        <section className="focus-mode-switch" data-onboarding-target="focus-modes" aria-label="Focus mode">
           <div className="focus-mode-switch-copy">
             <span className="section-label">MODE</span>
             <strong>{mode}</strong>
@@ -1939,7 +1995,7 @@ function FocusPage({
   );
 }
 
-function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;productive:number;distracting:number;total:number}[];topApps:{name:string;exe:string;category:Category;secs:number}[]}){const max=Math.max(1,...weekly.map(x=>x.total));const consistency=Array.from({length:14},(_,index)=>{const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-(13-index));const key=date.toDateString();const minutes=data.focus_sessions.filter(s=>new Date(s.completed_at).toDateString()===key).reduce((a,s)=>a+s.minutes,0);return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};});const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);return <div className="insights-grid"><section className="panel"><div className="panel-head"><div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div><span className="mini-pill">Live</span></div><div className="week-chart">{weekly.map(day=><div className="week-day" key={day.label}><div className="stack"><i className="productive" style={{height:`${(day.productive/max)*190}px`}}/><i className="distracting" style={{height:`${(day.distracting/max)*190}px`}}/></div><small>{day.label}</small></div>)}</div></section><section className="panel"><span className="section-label">Session Patterns</span><div className="metric-list"><div><span>Longest session</span><strong>{time(Math.max(0,...data.sessions.map(s=>s.duration_secs)))}</strong></div><div><span>Most-used app</span><strong>{topApps[0]?.name??'No data yet'}</strong></div><div><span>Focus completions</span><strong>{data.focus_sessions.length}</strong></div><div><span>Coins earned</span><strong>{data.focus_sessions.reduce((a,s)=>a+s.coins,0)}</strong></div></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Focus Consistency</span><h3>Last 14 days</h3></div><span className="mini-pill">{consistency.filter(d=>d.minutes>0).length} active days</span></div><div className="consistency-grid">{consistency.map(day=><div className={`consistency-day ${day.minutes>0?'active':''}`} key={day.key} title={`${day.label} ${day.day}: ${day.minutes} min`}><span style={{opacity:Math.min(1,0.25+day.minutes/60)}}>{day.day}</span></div>)}</div><div className="consistency-legend"><span><i className="consistency-dot"/> Focus completed</span><span>{consistency.reduce((a,d)=>a+d.minutes,0)} min total</span></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Recent Focus</span><h3>Latest completed sessions</h3></div><span className="mini-pill">{recentFocus.length} shown</span></div><div className="focus-history-list">{recentFocus.length?recentFocus.map((item,index)=><div className="focus-history-row" key={`${item.completed_at}-${index}`}><div><strong>{item.minutes} min · {item.mode}</strong><small>{new Date(item.completed_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div><div><span>{item.coins} coins</span><b>{item.points} focus pts</b></div></div>):<div className="empty">Complete a Focus session and your history will appear here.</div>}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div><div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}><span className="rank-num">#{String(i+1).padStart(2,'0')}</span><div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div><b>{time(app.secs)}</b></div>)}</div></section></div>;}
+function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;productive:number;distracting:number;total:number}[];topApps:{name:string;exe:string;category:Category;secs:number}[]}){const max=Math.max(1,...weekly.map(x=>x.total));const consistency=Array.from({length:14},(_,index)=>{const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-(13-index));const key=date.toDateString();const minutes=data.focus_sessions.filter(s=>new Date(s.completed_at).toDateString()===key).reduce((a,s)=>a+s.minutes,0);return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};});const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);return <div className="insights-grid" data-onboarding-target="insights"><section className="panel"><div className="panel-head"><div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div><span className="mini-pill">Live</span></div><div className="week-chart">{weekly.map(day=><div className="week-day" key={day.label}><div className="stack"><i className="productive" style={{height:`${(day.productive/max)*190}px`}}/><i className="distracting" style={{height:`${(day.distracting/max)*190}px`}}/></div><small>{day.label}</small></div>)}</div></section><section className="panel"><span className="section-label">Session Patterns</span><div className="metric-list"><div><span>Longest session</span><strong>{time(Math.max(0,...data.sessions.map(s=>s.duration_secs)))}</strong></div><div><span>Most-used app</span><strong>{topApps[0]?.name??'No data yet'}</strong></div><div><span>Focus completions</span><strong>{data.focus_sessions.length}</strong></div><div><span>Coins earned</span><strong>{data.focus_sessions.reduce((a,s)=>a+s.coins,0)}</strong></div></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Focus Consistency</span><h3>Last 14 days</h3></div><span className="mini-pill">{consistency.filter(d=>d.minutes>0).length} active days</span></div><div className="consistency-grid">{consistency.map(day=><div className={`consistency-day ${day.minutes>0?'active':''}`} key={day.key} title={`${day.label} ${day.day}: ${day.minutes} min`}><span style={{opacity:Math.min(1,0.25+day.minutes/60)}}>{day.day}</span></div>)}</div><div className="consistency-legend"><span><i className="consistency-dot"/> Focus completed</span><span>{consistency.reduce((a,d)=>a+d.minutes,0)} min total</span></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Recent Focus</span><h3>Latest completed sessions</h3></div><span className="mini-pill">{recentFocus.length} shown</span></div><div className="focus-history-list">{recentFocus.length?recentFocus.map((item,index)=><div className="focus-history-row" key={`${item.completed_at}-${index}`}><div><strong>{item.minutes} min · {item.mode}</strong><small>{new Date(item.completed_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div><div><span>{item.coins} coins</span><b>{item.points} focus pts</b></div></div>):<div className="empty">Complete a Focus session and your history will appear here.</div>}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div><div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}><span className="rank-num">#{String(i+1).padStart(2,'0')}</span><div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div><b>{time(app.secs)}</b></div>)}</div></section></div>;}
 
 function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{name:string;exe:string;category?:Category;secs?:number;running?:boolean;recent?:boolean;installed?:boolean}[];value:string;onChange:(exe:string)=>void;onClose:()=>void;onRefresh:()=>Promise<void>;loading:boolean;error:string}){
   const [query,setQuery]=useState('');
@@ -1982,7 +2038,7 @@ function ControlPage({data,topApps,runningApps,protectionApps,protectionAppsLoad
   const handleSave=()=>{if(!selected)return;if(scope==='UntilDate'&&!expiresAt)return;void onSaveLimit(selected,{dailyMinutes:Math.max(1,Math.floor(limit)),action,enabled:true,scope,startedAt:new Date().toISOString(),expiresAt:scope==='UntilDate'?new Date(expiresAt).toISOString():undefined});};
   return <div className="control-v2">
     <section className="control-hero panel"><div><span className="section-label">CONTROL CENTER</span><h2>Protect the apps that pull you away.</h2><p>Rules stay local to this device. Choose an app, set the limit, then decide exactly how Liba Bilancia responds.</p></div><div className="control-summary"><strong>{configured.length}</strong><span>active rules</span></div></section>
-    <section className="control-builder panel"><div className="builder-head"><div><span className="section-label">APP PROTECTION</span><h3>Choose your app</h3></div><span className="mini-pill">Normal apps only</span></div>
+    <section className="control-builder panel" data-onboarding-target="control-protection"><div className="builder-head"><div><span className="section-label">APP PROTECTION</span><h3>Choose your app</h3></div><span className="mini-pill">Normal apps only</span></div>
       <button className="app-picker-trigger" type="button" onClick={()=>setPickerOpen(true)} aria-haspopup="dialog" aria-expanded={pickerOpen}><span className="app-picker-trigger-icon">{selectedName.slice(0,1).toUpperCase()}</span><span><strong>{selectedName}</strong><small>{selected}</small></span><span className="app-picker-trigger-arrow">⌄</span></button>
       <div className="control-fields"><label><span>{scope==='Daily'?'Minutes / day':'Total minutes'}</span><input type="number" min="1" step="1" value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label><label><span>Scope</span><SmartSelect value={scope} onChange={v=>setScope(v as LimitScope)} options={[{value:'Daily',label:'Daily'},{value:'UntilDate',label:'Until date'}]}/></label><label><span>Action</span><SmartSelect value={action} onChange={v=>setAction(v as LimitAction)} options={[{value:'Warn',label:'Warn — 3 chances'},{value:'Close',label:'Close'},{value:'Block',label:'Block'}]}/></label>{scope==='UntilDate'&&<label><span>Deadline</span><input type="datetime-local" value={expiresAt} onChange={e=>setExpiresAt(e.target.value)}/></label>}</div>
       <div className="quick-times"><button onClick={()=>setLimit(15)}>15m</button><button onClick={()=>setLimit(30)}>30m</button><button onClick={()=>setLimit(60)}>1h</button><button onClick={()=>setLimit(120)}>2h</button></div><button className="primary-btn" disabled={!selected || (scope==='UntilDate'&&!expiresAt)} onClick={handleSave}>Save protection</button>
@@ -2017,7 +2073,7 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
   }
   const groups=(['BREATHE','FLOW','ENERGISE','UNPLUG','RESET'] as const).map(category=>({category,items:ACTIVITY_LIBRARY.filter(a=>a.category===category)}));
   const quickActivities=ACTIVITY_LIBRARY.filter(activity=>activity.minutes<=4).slice(0,4);
-  return <div className="wellbeing-page"><section className="wellbeing-hero wellbeing-hero-soft panel"><div className="wellbeing-hero-copy"><div className="wellbeing-hero-mark" aria-hidden="true">🌿</div><div><span className="section-label">WELLBEING</span><h2>Make space for a better minute.</h2><p>Guided resets that change with you, so you can step away from the screen without having to think about the next step.</p></div></div><div className="wellbeing-score wellbeing-score-soft"><strong>{todayPoints}</strong><span>points today</span><small>{todayRecords.length}/3 rewarded sessions</small></div></section><section className="wellbeing-daily panel wellbeing-daily-soft"><div><span className="section-label">TODAY</span><h3>Your wellbeing rhythm</h3></div><div className="wellbeing-metrics"><div><strong>{todayRecords.length}</strong><span>completed</span></div><div><strong>{todayPoints}</strong><span>points</span></div><div><strong>{records.length}</strong><span>all-time sessions</span></div></div></section><section className="quick-wellbeing panel quick-wellbeing-soft"><div className="quick-wellbeing-head"><div><span className="section-label">QUICK RESET</span><h3>A few minutes can change the feel of the day.</h3><p>Pick something short when you need a small reset between tasks.</p></div><span className="quick-wellbeing-badge">3–4 min</span></div><div className="quick-wellbeing-grid">{quickActivities.map(activity=><article className="quick-wellbeing-card quick-wellbeing-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start reset</button></article>)}</div></section>{groups.map(group=><section className="wellbeing-group wellbeing-group-soft" key={group.category}><div className="wellbeing-group-head"><div className="wellbeing-group-title"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(group.category).emoji}</span><div><span className="section-label">{activityMeta(group.category).label}</span><h3>{activityMeta(group.category).description}</h3></div></div><span className="mini-pill">{group.items.length} activities</span></div><div className="activity-grid">{group.items.map(activity=><article className="activity-card panel activity-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><div className="activity-preview-steps">{activity.steps.slice(0,2).map(step=><span key={step.title}>{step.title}</span>)}</div><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start guided activity</button></article>)}</div></section>)}</div>;
+  return <div className="wellbeing-page"><section className="wellbeing-hero wellbeing-hero-soft panel" data-onboarding-target="wellbeing-hero"><div className="wellbeing-hero-copy"><div className="wellbeing-hero-mark" aria-hidden="true">🌿</div><div><span className="section-label">WELLBEING</span><h2>Make space for a better minute.</h2><p>Guided resets that change with you, so you can step away from the screen without having to think about the next step.</p></div></div><div className="wellbeing-score wellbeing-score-soft"><strong>{todayPoints}</strong><span>points today</span><small>{todayRecords.length}/3 rewarded sessions</small></div></section><section className="wellbeing-daily panel wellbeing-daily-soft"><div><span className="section-label">TODAY</span><h3>Your wellbeing rhythm</h3></div><div className="wellbeing-metrics"><div><strong>{todayRecords.length}</strong><span>completed</span></div><div><strong>{todayPoints}</strong><span>points</span></div><div><strong>{records.length}</strong><span>all-time sessions</span></div></div></section><section className="quick-wellbeing panel quick-wellbeing-soft" data-onboarding-target="quick-wellbeing"><div className="quick-wellbeing-head"><div><span className="section-label">QUICK RESET</span><h3>A few minutes can change the feel of the day.</h3><p>Pick something short when you need a small reset between tasks.</p></div><span className="quick-wellbeing-badge">3–4 min</span></div><div className="quick-wellbeing-grid">{quickActivities.map(activity=><article className="quick-wellbeing-card quick-wellbeing-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start reset</button></article>)}</div></section>{groups.map(group=><section className="wellbeing-group wellbeing-group-soft" key={group.category}><div className="wellbeing-group-head"><div className="wellbeing-group-title"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(group.category).emoji}</span><div><span className="section-label">{activityMeta(group.category).label}</span><h3>{activityMeta(group.category).description}</h3></div></div><span className="mini-pill">{group.items.length} activities</span></div><div className="activity-grid">{group.items.map(activity=><article className="activity-card panel activity-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><div className="activity-preview-steps">{activity.steps.slice(0,2).map(step=><span key={step.title}>{step.title}</span>)}</div><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start guided activity</button></article>)}</div></section>)}</div>;
 }
 function RewardsPage({data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void}){
   const owned=new Set(data.settings.ownedRewards);
@@ -2040,7 +2096,7 @@ function RewardsPage({data,rewards:catalog,filter,setFilter,search,setSearch,pre
   const featured=filtered.find(r=>r.price===0) ?? filtered[0];
   const previewInfo=(()=>{try{const raw=localStorage.getItem('liba-bilancia-theme-previews');const parsed=raw?JSON.parse(raw) as {week?:string;dates?:string[]}:{};const day=new Date();const weekday=day.getDay();const mondayOffset=weekday===0?-6:1-weekday;day.setDate(day.getDate()+mondayOffset);const week=day.toISOString().slice(0,10);const dates=parsed.week===week?(parsed.dates??[]):[];return {used:dates.length,today:dates.includes(new Date().toDateString())};}catch{return {used:0,today:false};}})();
   return <div className="rewards-page rewards-v2">
-    <section className="reward-hero panel"><div><span className="section-label">REWARD LAB</span><h2>Build a workspace that feels like yours.</h2><p>Earn Balance Coins from Focus and wellbeing, then turn them into themes, profile frames, and Focus effects. Your visual theme follows you through Home, Focus, and the rest of the app.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Browse themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Clear search</button></div></div><div className="reward-wallet"><span>Balance Coins</span><strong>{data.settings.coins.toLocaleString()}</strong><small>{owned.size} rewards owned</small></div></section>
+    <section className="reward-hero panel" data-onboarding-target="rewards"><div><span className="section-label">REWARD LAB</span><h2>Build a workspace that feels like yours.</h2><p>Earn Balance Coins from Focus and wellbeing, then turn them into themes, profile frames, and Focus effects. Your visual theme follows you through Home, Focus, and the rest of the app.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Browse themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Clear search</button></div></div><div className="reward-wallet"><span>Balance Coins</span><strong>{data.settings.coins.toLocaleString()}</strong><small>{owned.size} rewards owned</small></div></section>
     <section ref={collectionRef} className="reward-collection panel" id="reward-collection"><div className="reward-toolbar-v2"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}<small>{catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your collection…" aria-label="Search rewards"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
     {featured&&<div className="reward-feature" style={{'--reward-accent':featured.accent} as CSSProperties}><div className="reward-feature-art"><div className="reward-glow"/><span>{featured.kind==='theme'?'Theme':featured.kind==='frame'?'Frame':'Effect'}</span></div><div className="reward-feature-copy"><span className="section-label">FEATURED</span><h3>{featured.name}</h3><p>{featured.description}</p><div className="reward-feature-meta"><strong>{featured.price===0?'Free':`${featured.price.toLocaleString()} coins`}</strong>{owned.has(featured.id)||featured.price===0?<button className="primary-btn small" onClick={()=>void (featured.kind==='theme'?onApplyTheme(featured.id):onEquip(featured))}>{featured.kind==='theme'&&data.settings.theme===featured.id?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={data.settings.coins<featured.price} onClick={()=>void onBuy(featured)}>{data.settings.coins<featured.price?'Not enough coins':'Unlock'}</button>}</div></div></div>}
     <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;return <article key={reward.id} className={`reward-card-v2 ${isEquipped?'equipped':''}`} style={{'--reward-accent':reward.accent} as CSSProperties}><div className="reward-card-art"><span>{reward.kind==='theme'?'A':reward.kind==='frame'?'F':'E'}</span></div><div className="reward-card-copy"><div className="reward-card-title"><strong>{reward.name}</strong>{isEquipped&&<em>Active</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
@@ -2076,7 +2132,7 @@ function ChallengesPage({data,streak}:{data:TrackerData;streak:number}){
     {id:'streak-builder',eyebrow:'STREAK',title:'Keep the fire alive',detail:'Complete Focus sessions on 3 consecutive days.',progress:Math.min(3,Math.max(0,currentRun)),goal:3,reward:120,icon:'🔥'},
     {id:weekChallengeKey,eyebrow:'WEEKLY',title:'Five-day week',detail:'Complete at least one Focus session on 5 different days this week.',progress:Math.min(5,weekDays),goal:5,reward:200,icon:'🏆'}
   ];
-  return <div className="challenges-page">
+  return <div className="challenges-page" data-onboarding-target="challenges">
     <section className="challenge-hero panel"><div><span className="section-label">CHALLENGES</span><h2>Make the streak mean something.</h2><p>Challenges reward consistent Focus, not simply opening the app. Focus sessions with controls active are what build your streak.</p></div><div className="streak-hero"><span>Current streak</span><strong>🔥 {streak}</strong><small>{streak===0?'Complete a Focus session today to begin.':streak===1?'One day down. Come back tomorrow.':'Keep the run alive.'}</small></div></section>
     <section className="challenge-rules panel"><div className="challenge-rule"><strong>1</strong><span><b>Focus counts.</b> A completed Focus session creates the day's streak entry.</span></div><div className="challenge-rule"><strong>2</strong><span><b>Controls matter.</b> The session starts protection through the existing Focus control system.</span></div><div className="challenge-rule"><strong>3</strong><span><b>Don't farm it.</b> Each challenge can be claimed once for its current period.</span></div></section>
     <section className="challenge-grid">{challenges.map(challenge=>{const done=challenge.progress>=challenge.goal;const wasClaimed=Boolean(claimed[challenge.id]);return <article className={`challenge-card panel ${done?'complete':''}`} key={challenge.id}><div className="challenge-card-top"><span className="challenge-icon">{challenge.icon}</span><span className="challenge-eyebrow">{challenge.eyebrow}</span><span className={`challenge-state ${done?'ready':''}`}>{done?(wasClaimed?'Claimed':'Ready'):`${challenge.progress}/${challenge.goal}`}</span></div><h3>{challenge.title}</h3><p>{challenge.detail}</p><div className="challenge-progress"><span style={{width:`${Math.min(100,(challenge.progress/challenge.goal)*100)}%`}}/></div><div className="challenge-bottom"><strong>+{challenge.reward} coins</strong>{done&&!wasClaimed?<button className="primary-btn small" onClick={()=>claim(challenge.id,challenge.reward)}>Claim reward</button>:<small>{wasClaimed?'Reward claimed for this period':done?'Complete':'Keep going'}</small>}</div></article>})}</section>
@@ -2098,7 +2154,7 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
     {points:5000,label:'The First Light cache',copy:'A season finale reward is ready.',icon:'✧'},
   ];
   return <div className="season-page">
-    <section className="season-hero panel">
+    <section className="season-hero panel" data-onboarding-target="season">
       <div className="season-hero-copy">
         <span className="section-label">LIBA BILANCIA · SEASON 01</span>
         <div className="season-kicker">A NEW SIGNAL HAS ARRIVED</div>
@@ -2143,7 +2199,7 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
 
 type AvatarLeaderboardRow = LeaderboardRow & { avatar_url?: string | null };
 function AvatarImage({url,name,className}:{url?:string|null;name:string;className:string}){return <div className={className}>{url?<img src={url} alt=""/>:name.slice(0,1).toUpperCase()}</div>;}
-function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;refresh:()=>Promise<void>}){const rows=data as AvatarLeaderboardRow[];const meIndex=rows.findIndex(row=>row.user_id===userId);const me=meIndex>=0?rows[meIndex]:undefined;const topThree=rows.slice(0,3);const visibleRows=rows.slice(0,25);if(me&&meIndex>=25)visibleRows.push(me);return <div className="leaderboard-v2"><section className="leaderboard-hero panel"><div><span className="section-label">LEADERBOARD</span><h2>Progress is better with people around you.</h2><p>Keep your focus, consistency, and healthy routines moving forward. Spending Balance Coins never lowers your rank.</p></div><div className="leaderboard-me"><span>Your rank</span><strong>{me?`#${rows.findIndex(row=>row.user_id===userId)+1}`:'—'}</strong><small>{me?`${me.total_points.toLocaleString()} points`:'No rank yet'}</small></div></section><section className="leaderboard-podium panel"><div className="podium-grid">{topThree.map((row,index)=><div className={`podium-card place-${index+1}`} key={row.user_id}><span className={`podium-medal medal-${index+1}`} aria-label={`${index+1 === 1 ? 'Gold' : index+1 === 2 ? 'Silver' : 'Bronze'} medal`}>{index===0?'🥇':index===1?'🥈':'🥉'}</span><span className="podium-place">#{index+1}</span><AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large"/><strong>{row.display_name}</strong><small>{row.total_points.toLocaleString()} pts</small></div>)}</div></section><section className="panel leader-main-v2"><div className="panel-head"><div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div><button className="ghost-btn small" onClick={()=>void refresh()}>Refresh</button></div>{rows.length?visibleRows.map(row=><div className={`leader-row-v2 ${row.user_id===userId?'me':''}`} key={row.user_id}><span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span><AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar"/><div className="leader-copy"><strong>{row.display_name}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div><b>{row.total_points.toLocaleString()}</b></div>):<div className="empty">No leaderboard rows yet.</div>}</section></div>;}
+function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;refresh:()=>Promise<void>}){const rows=data as AvatarLeaderboardRow[];const meIndex=rows.findIndex(row=>row.user_id===userId);const me=meIndex>=0?rows[meIndex]:undefined;const topThree=rows.slice(0,3);const visibleRows=rows.slice(0,25);if(me&&meIndex>=25)visibleRows.push(me);return <div className="leaderboard-v2"><section className="leaderboard-hero panel" data-onboarding-target="leaderboard"><div><span className="section-label">LEADERBOARD</span><h2>Progress is better with people around you.</h2><p>Keep your focus, consistency, and healthy routines moving forward. Spending Balance Coins never lowers your rank.</p></div><div className="leaderboard-me"><span>Your rank</span><strong>{me?`#${rows.findIndex(row=>row.user_id===userId)+1}`:'—'}</strong><small>{me?`${me.total_points.toLocaleString()} points`:'No rank yet'}</small></div></section><section className="leaderboard-podium panel"><div className="podium-grid">{topThree.map((row,index)=><div className={`podium-card place-${index+1}`} key={row.user_id}><span className={`podium-medal medal-${index+1}`} aria-label={`${index+1 === 1 ? 'Gold' : index+1 === 2 ? 'Silver' : 'Bronze'} medal`}>{index===0?'🥇':index===1?'🥈':'🥉'}</span><span className="podium-place">#{index+1}</span><AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large"/><strong>{row.display_name}</strong><small>{row.total_points.toLocaleString()} pts</small></div>)}</div></section><section className="panel leader-main-v2"><div className="panel-head"><div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div><button className="ghost-btn small" onClick={()=>void refresh()}>Refresh</button></div>{rows.length?visibleRows.map(row=><div className={`leader-row-v2 ${row.user_id===userId?'me':''}`} key={row.user_id}><span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span><AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar"/><div className="leader-copy"><strong>{row.display_name}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div><b>{row.total_points.toLocaleString()}</b></div>):<div className="empty">No leaderboard rows yet.</div>}</section></div>;}
 
 function AvatarPicker({user,currentUrl,onSaved}:{user:User|null;currentUrl:string;onSaved:(url:string)=>void}){
   const [open,setOpen]=useState(false);
@@ -2334,14 +2390,14 @@ function FeedbackHub({user}:{user:User|null}){
   </section>;
 }
 
-function SettingsPage({data,setData,user,appearance,onAppearanceChange,onSaveDisplayName,onCheckForUpdates,updateCheckBusy,profileAvatarUrl,onAvatarSaved}:{data:TrackerData;setData:(data:TrackerData)=>void;user:User|null;appearance:AppearancePreference;onAppearanceChange:(value:AppearancePreference)=>void;onSaveDisplayName:(name:string)=>Promise<void>;onCheckForUpdates:()=>Promise<void>;updateCheckBusy:boolean;profileAvatarUrl:string;onAvatarSaved:(url:string)=>void}){
+function SettingsPage({data,setData,user,appearance,onAppearanceChange,onSaveDisplayName,onCheckForUpdates,updateCheckBusy,profileAvatarUrl,onAvatarSaved,onRestartWorkshop}:{data:TrackerData;setData:(data:TrackerData)=>void;user:User|null;appearance:AppearancePreference;onAppearanceChange:(value:AppearancePreference)=>void;onSaveDisplayName:(name:string)=>Promise<void>;onCheckForUpdates:()=>Promise<void>;updateCheckBusy:boolean;profileAvatarUrl:string;onAvatarSaved:(url:string)=>void;onRestartWorkshop:()=>void}){
   const [busy,setBusy]=useState(false); const [name,setName]=useState(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');
   const [appVersion,setAppVersion]=useState('—');
   useEffect(()=>{let alive=true;void getVersion().then(version=>{if(alive)setAppVersion(version)}).catch(()=>{});return()=>{alive=false}},[]);
   useEffect(()=>{setName(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');},[data.settings.displayName]);
   async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
   const knownApps=[...new Set(data.sessions.map(s=>s.exe))].filter(isProtectedCandidate).sort().slice(0,40);
-  return <div className="settings-grid"><section className="panel appearance-panel"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><section className="panel full-width"><div className="panel-head"><div><span className="section-label">Categories</span><h3>Teach Liba Bilancia your apps</h3></div><small>Liba Bilancia and Windows system processes are excluded.</small></div>{knownApps.length?knownApps.map(exe=>{const current=data.settings.categoryOverrides[exe]??data.sessions.find(s=>s.exe===exe)?.category??'Neutral';return <div className="category-row" key={exe}><span>{friendlyAppName(exe,exe)}</span><SmartSelect value={current} onChange={v=>void saveCategory(exe,v).then(setData)} options={categories.map(c=>({value:c,label:c}))} ariaLabel={`Category for ${friendlyAppName(exe,exe)}`}/></div>}):<div className="empty">Use the computer for a bit and app categories will appear here.</div>}</section><FeedbackHub user={user}/></div>;}
+  return <div className="settings-grid"><section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">12 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface with a spotlight on each feature. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section><section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><section className="panel full-width"><div className="panel-head"><div><span className="section-label">Categories</span><h3>Teach Liba Bilancia your apps</h3></div><small>Liba Bilancia and Windows system processes are excluded.</small></div>{knownApps.length?knownApps.map(exe=>{const current=data.settings.categoryOverrides[exe]??data.sessions.find(s=>s.exe===exe)?.category??'Neutral';return <div className="category-row" key={exe}><span>{friendlyAppName(exe,exe)}</span><SmartSelect value={current} onChange={v=>void saveCategory(exe,v).then(setData)} options={categories.map(c=>({value:c,label:c}))} ariaLabel={`Category for ${friendlyAppName(exe,exe)}`}/></div>}):<div className="empty">Use the computer for a bit and app categories will appear here.</div>}</section><FeedbackHub user={user}/></div>;}
 
 
 
@@ -2616,7 +2672,7 @@ function JournalPage({ userId }: { userId: string }) {
   }
 
   return <div className="journal-page">
-    <section className="journal-hero panel">
+    <section className="journal-hero panel" data-onboarding-target="journal">
       <div className="journal-hero-copy"><span className="section-label">PRIVATE JOURNAL</span><h2>Your space. Your thoughts.</h2><p>Write things down, reflect on your day, and keep the entries private to this device.</p></div>
       <div className="journal-hero-actions"><span className="journal-encrypted-pill">🔒 Encrypted on this device</span><button type="button" className="ghost-btn small" onClick={lockJournal}>Lock journal</button><button type="button" className="primary-btn" onClick={startNewEntry}>＋ New entry</button></div>
     </section>
@@ -2642,30 +2698,153 @@ function JournalPage({ userId }: { userId: string }) {
   </div>;
 }
 
-function Onboarding({onDone}:{onDone:()=>void}){
-  const steps = [
-    {emoji:'🌿', title:'Welcome to Liba Bilancia', body:'A calmer way to understand your screen time, protect your focus, and build healthier digital habits.'},
-    {emoji:'🏠', title:'Your Overview', body:'See your day at a glance: focus progress, activity, your balance score, and the apps taking most of your time.'},
-    {emoji:'🎯', title:'Focus when it matters', body:'Start a Focus session, choose apps to protect, and let Liba Bilancia help you stay on task without the technical noise.'},
-    {emoji:'🌱', title:'Take better breaks', body:'Wellbeing gives you guided breathing, movement, outdoor, and reset activities you can complete in a few minutes.'},
-    {emoji:'📖', title:'Keep a private journal', body:'Write about your day, choose a mood, and keep your entries encrypted on this device.'},
-    {emoji:'✨', title:'There is more to explore', body:'Insights, Challenges, Season, Rewards, Leaderboard, Control, and Settings are all here when you need them.'}
+function Onboarding({onDone,onNavigate,currentView}:{onDone:()=>void;onNavigate:(view:View)=>void;currentView:View}){
+  type TourStep = {
+    id:string;
+    view:View;
+    title:string;
+    body:string;
+    target?:string;
+    placement?:'top'|'right'|'bottom'|'left'|'center';
+    icon:string;
+  };
+
+  const steps:TourStep[]=[
+    {id:'welcome',view:'Overview',icon:'✦',title:'Welcome to Liba Bilancia',body:'This is your guided tour. I’ll take you through the real interface, one feature at a time, so you know where everything lives.',target:'brand',placement:'right'},
+    {id:'daily-focus',view:'Overview',icon:'🎯',title:'Start with a daily target',body:'Daily Focus gives your day a clear target. Your completed Focus time fills this progress, and reaching the target can unlock your daily reward.',target:'daily-focus',placement:'right'},
+    {id:'focus',view:'Focus',icon:'◈',title:'Focus has three personalities',body:'Casual gives you a 10-minute grace period, Smart uses balanced protection, and Deep Focus protects immediately. Pick the level that fits the moment.',target:'focus-modes',placement:'bottom'},
+    {id:'control',view:'Control',icon:'🛡',title:'Control what pulls you away',body:'Set app limits here and choose what Liba Bilancia should do when a limit is reached. Focus Protection also uses these app targets.',target:'control-protection',placement:'bottom'},
+    {id:'insights',view:'Insights',icon:'◌',title:'See the pattern, not just the number',body:'Insights turns your tracked time into useful patterns so you can see what is helping, what is distracting, and where your habits are changing.',target:'insights',placement:'bottom'},
+    {id:'wellbeing',view:'Wellbeing',icon:'🌿',title:'Take a real break',body:'Wellbeing gives you guided activities, including 3–4 minute Quick Resets for busy days. These are optional breaks, not another productivity test.',target:'quick-wellbeing',placement:'bottom'},
+    {id:'challenges',view:'Challenges',icon:'🔥',title:'Turn consistency into rewards',body:'Challenges give your Focus sessions extra goals. Your streak grows from consistent Focus days, and completed challenges can earn Balance Coins.',target:'challenges',placement:'bottom'},
+    {id:'rewards',view:'Rewards',icon:'✧',title:'Spend your Balance Coins',body:'The Reward Lab is where your coins become themes, frames, and Focus effects. Your theme also changes the look and typography across the app.',target:'rewards',placement:'bottom'},
+    {id:'season',view:'Season',icon:'✦',title:'Season is the long game',body:'Season Points track your verified progress toward the current Season finale. The Season page shows the goal, milestones, and final reward.',target:'season',placement:'bottom'},
+    {id:'leaderboard',view:'Leaderboard',icon:'🏆',title:'See where you stand',body:'The leaderboard compares verified progress with other Liba Bilancia members. Your rank is about the habits you build, not how many coins you spend.',target:'leaderboard',placement:'bottom'},
+    {id:'journal',view:'Journal',icon:'📖',title:'Keep a private space',body:'Your journal is encrypted on this device. Your passphrase is never stored, so keep it somewhere safe—you cannot recover an encrypted journal without it.',target:'journal',placement:'bottom'},
+    {id:'settings',view:'Settings',icon:'⚙',title:'Make Liba Bilancia yours',body:'Settings is where you control appearance, your profile, daily rules, notifications, updates, and the workshop itself. You can restart this tour whenever you need it.',target:'settings-appearance',placement:'bottom'},
   ];
-  const [step,setStep] = useState(0);
-  const current = steps[step];
-  const next = () => step === steps.length - 1 ? onDone() : setStep(value=>value+1);
-  return <div className="onboarding-backdrop" role="dialog" aria-modal="true" aria-labelledby="onboarding-title">
-    <section className="onboarding-card">
-      <button className="onboarding-skip" onClick={onDone}>Skip tutorial</button>
-      <div className="onboarding-icon" aria-hidden="true">{current.emoji}</div>
-      <span className="section-label">{String(step+1).padStart(2,'0')} / {String(steps.length).padStart(2,'0')}</span>
-      <h2 id="onboarding-title">{current.title}</h2>
-      <p>{current.body}</p>
-      <div className="onboarding-dots" aria-hidden="true">{steps.map((_,index)=><span key={index} className={index===step?'active':''}/>)}</div>
-      <div className="onboarding-actions">
-        <button className="ghost-btn" onClick={()=>setStep(value=>Math.max(0,value-1))} disabled={step===0}>Back</button>
-        <button className="primary-btn" onClick={next}>{step===steps.length-1?'Start using Liba Bilancia':'Next'}</button>
+
+  const [step,setStep]=useState(0);
+  const current=steps[step];
+  const [targetRect,setTargetRect]=useState<DOMRect|null>(null);
+  const [cardRect,setCardRect]=useState<DOMRect|null>(null);
+  const cardRef=useRef<HTMLElement|null>(null);
+
+  const findTarget=()=>{
+    if(!current.target) return null;
+    return document.querySelector<HTMLElement>(`[data-onboarding-target="${current.target}"]`);
+  };
+
+  const measure=()=>{
+    const el=findTarget();
+    if(!el){setTargetRect(null);return;}
+    setTargetRect(el.getBoundingClientRect());
+    if(cardRef.current) setCardRect(cardRef.current.getBoundingClientRect());
+  };
+
+  useEffect(()=>{
+    if(current.view!==currentView){
+      setTargetRect(null);
+      onNavigate(current.view);
+      return;
+    }
+    const el=findTarget();
+    if(el){
+      el.scrollIntoView({block:'center',inline:'nearest',behavior:'auto'});
+    }
+    let tries=0;
+    let raf=0;
+    const settle=()=>{
+      tries+=1;
+      const target=findTarget();
+      if(target){
+        setTargetRect(target.getBoundingClientRect());
+        if(cardRef.current) setCardRect(cardRef.current.getBoundingClientRect());
+      }
+      if(!target&&tries<12) raf=requestAnimationFrame(settle);
+    };
+    raf=requestAnimationFrame(settle);
+    const onResize=()=>measure();
+    window.addEventListener('resize',onResize);
+    window.addEventListener('scroll',onResize,true);
+    return()=>{
+      cancelAnimationFrame(raf);
+      window.removeEventListener('resize',onResize);
+      window.removeEventListener('scroll',onResize,true);
+    };
+  },[step,current.view,current.target,currentView]);
+
+  useEffect(()=>{
+    const id=window.setTimeout(()=>{
+      if(cardRef.current) setCardRect(cardRef.current.getBoundingClientRect());
+      measure();
+    },40);
+    return()=>window.clearTimeout(id);
+  },[step,targetRect?.top,targetRect?.left]);
+
+  useEffect(()=>{
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape') onDone();
+      if(event.key==='ArrowRight' || event.key==='Enter') setStep(value=>Math.min(steps.length-1,value+1));
+      if(event.key==='ArrowLeft') setStep(value=>Math.max(0,value-1));
+    };
+    window.addEventListener('keydown',onKey);
+    return()=>window.removeEventListener('keydown',onKey);
+  },[onDone]);
+
+  const next=()=>step===steps.length-1?onDone():setStep(value=>value+1);
+  const previous=()=>setStep(value=>Math.max(0,value-1));
+
+  const cardWidth=Math.min(370,Math.max(300,window.innerWidth-28));
+  let cardStyle:CSSProperties={width:`${cardWidth}px`,left:`${Math.max(14,(window.innerWidth-cardWidth)/2)}px`,top:`${Math.max(24,(window.innerHeight-(cardRect?.height??330))/2)}px`};
+  if(targetRect&&cardRect){
+    const gap=18;
+    const placements=current.placement==='center'?['center']:([current.placement||'bottom','bottom','top','right','left'] as const);
+    const fits=(left:number,top:number)=>left>=14&&top>=14&&left+cardWidth<=window.innerWidth-14&&top+cardRect.height<=window.innerHeight-14;
+    let chosen:{left:number;top:number}|null=null;
+    for(const placement of placements){
+      if(placement==='right'){
+        const left=targetRect.right+gap;
+        const top=Math.min(Math.max(14,targetRect.top),window.innerHeight-cardRect.height-14);
+        if(fits(left,top)){chosen={left,top};break;}
+      }else if(placement==='left'){
+        const left=targetRect.left-cardWidth-gap;
+        const top=Math.min(Math.max(14,targetRect.top),window.innerHeight-cardRect.height-14);
+        if(fits(left,top)){chosen={left,top};break;}
+      }else if(placement==='top'){
+        const left=Math.min(Math.max(14,targetRect.left+(targetRect.width-cardWidth)/2),window.innerWidth-cardWidth-14);
+        const top=targetRect.top-cardRect.height-gap;
+        if(fits(left,top)){chosen={left,top};break;}
+      }else if(placement==='bottom'){
+        const left=Math.min(Math.max(14,targetRect.left+(targetRect.width-cardWidth)/2),window.innerWidth-cardWidth-14);
+        const top=targetRect.bottom+gap;
+        if(fits(left,top)){chosen={left,top};break;}
+      }else{
+        chosen={left:Math.max(14,(window.innerWidth-cardWidth)/2),top:Math.max(14,(window.innerHeight-cardRect.height)/2)};break;
+      }
+    }
+    if(chosen) cardStyle={width:`${cardWidth}px`,left:`${chosen.left}px`,top:`${chosen.top}px`};
+  }
+
+  const spotlightStyle=targetRect?{left:`${Math.max(6,targetRect.left-8)}px`,top:`${Math.max(6,targetRect.top-8)}px`,width:`${Math.min(window.innerWidth-12,targetRect.width+16)}px`,height:`${Math.min(window.innerHeight-12,targetRect.height+16)}px`}:undefined;
+
+  return <div className="tour-layer" role="dialog" aria-modal="true" aria-labelledby="tour-title">
+    <div className="tour-dim" aria-hidden="true"/>
+    {targetRect&&<div className="tour-spotlight" style={spotlightStyle} aria-hidden="true"/>}
+    <section ref={cardRef} className={`tour-card placement-${current.placement||'bottom'}`} style={cardStyle}>
+      <div className="tour-card-top">
+        <span className="tour-icon" aria-hidden="true">{current.icon}</span>
+        <button type="button" className="tour-skip" onClick={onDone}>Skip workshop</button>
       </div>
+      <span className="section-label">GUIDED TOUR · {String(step+1).padStart(2,'0')} / {String(steps.length).padStart(2,'0')}</span>
+      <h2 id="tour-title">{current.title}</h2>
+      <p>{current.body}</p>
+      <div className="tour-progress" aria-hidden="true">{steps.map((item,index)=><span key={item.id} className={index===step?'active':''}/>)}</div>
+      <div className="tour-actions">
+        <button type="button" className="ghost-btn" onClick={previous} disabled={step===0}>Back</button>
+        <button type="button" className="primary-btn" onClick={next}>{step===steps.length-1?'Finish workshop':'Next'}</button>
+      </div>
+      <small className="tour-hint">Use ← / → to move through the tour · Esc to skip</small>
     </section>
   </div>;
 }

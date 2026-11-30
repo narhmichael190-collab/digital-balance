@@ -926,8 +926,7 @@ h1,h2,h3,.hero-title-row strong,.section-label{font-family:var(--display-font)}
 
 @media(max-width:1250px){.control-fields{grid-template-columns:1fr 1fr}.activity-grid{grid-template-columns:repeat(3,1fr)}.reward-grid-v2{grid-template-columns:repeat(3,1fr)}}
 @media(max-width:1000px){.app-picker-grid{grid-template-columns:1fr}.activity-grid{grid-template-columns:repeat(2,1fr)}.wellbeing-hero,.reward-hero,.leaderboard-hero{align-items:flex-start;flex-direction:column}.reward-toolbar-v2{align-items:stretch;flex-direction:column}.reward-search{min-width:0}.reward-grid-v2{grid-template-columns:repeat(2,1fr)}.leaderboard-me,.reward-wallet,.wellbeing-score{width:100%}.home-greeting{align-items:flex-start;flex-direction:column}}
-
-
+\n
 /* v2.2 — installed-app picker, more legible light surfaces, and interactive detail */
 .app-picker-head-actions{display:flex;align-items:flex-start;gap:8px;flex:none}
 .app-picker-count{display:block;margin-top:7px;color:var(--muted);font-size:9px}
@@ -2561,85 +2560,15 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 @media(max-width:760px){.focus-mode-switch{align-items:stretch;flex-direction:column}.focus-mode-options{max-width:none}.focus-mode-options button{padding-inline:8px;font-size:10px}}
 
 
-/* =========================================================
-   Focus mode stability + personality repair
-   ========================================================= */
-.balance-pill{display:flex;align-items:center;gap:6px;padding:7px 9px;border:1px solid var(--ref-border,var(--line));background:var(--ref-surface,var(--panel));border-radius:11px;color:var(--muted);white-space:nowrap}
-.balance-pill>span{font-size:12px;color:var(--accent)}
-.balance-pill strong{font-size:10px;color:var(--text)}
-.balance-pill small{font-size:8px;color:var(--muted)}
-
-.home-greeting{position:relative}
-.home-visual-accent{position:absolute;left:2px;right:2px;bottom:-7px;height:2px;display:flex;gap:4px;pointer-events:none;overflow:hidden}
-.home-visual-accent span{height:2px;flex:1;border-radius:999px;background:color-mix(in srgb,var(--line) 72%,transparent);opacity:.7}
-.home-visual-accent span.active{background:var(--accent);opacity:.9;box-shadow:0 0 9px color-mix(in srgb,var(--accent) 30%,transparent);animation:homeAccentPulse 2.8s ease-in-out infinite}
-@keyframes homeAccentPulse{0%,100%{opacity:.42;transform:scaleX(.82)}50%{opacity:1;transform:scaleX(1)}}
-
-.focus-session-page.mode-casual .focus-clean-session{background:color-mix(in srgb,var(--panel) 96%,white 4%);border-color:color-mix(in srgb,var(--accent) 12%,var(--line))}
-.focus-session-page.mode-casual .focus-clean-header h2{font-weight:760}
-.focus-session-page.mode-casual .focus-clean-phase{color:color-mix(in srgb,var(--accent) 70%,var(--text))}
-.focus-session-page.mode-smart .focus-clean-session{background:color-mix(in srgb,var(--accent) 3%,var(--panel));border-color:color-mix(in srgb,var(--accent) 20%,var(--line))}
-.focus-session-page.mode-smart .focus-clean-phase{color:var(--accent)}
-.focus-session-page.mode-deep .focus-clean-header h2{font-weight:900}
-.focus-session-page.mode-deep .focus-clean-session{background:color-mix(in srgb,var(--accent) 5%,var(--panel));border-color:color-mix(in srgb,var(--accent) 38%,var(--line))}
-.focus-session-page.mode-deep .focus-clean-phase{color:var(--accent);letter-spacing:.11em}
-.focus-session-page.mode-deep .focus-mode-option-mark{transform:scale(1.12)}
-
-/* Reliable sidebar indicator: attach it to the selected item instead of guessing its vertical offset. */
-.nav-active-indicator{display:none!important}
-.nav-item{position:relative}
-.nav-item.active::before{content:"";position:absolute;left:-1px;top:9px;width:3px;height:24px;border-radius:999px;background:var(--accent);box-shadow:0 0 8px color-mix(in srgb,var(--accent) 22%,transparent)}
-
-/* Theme-safe semantic light mode. Themes still control accent/accent2/font scale. */
-:root[data-appearance="light"]{
-  --bg:#e9edf2;
-  --panel:#f7f9fb;
-  --panel2:#eef2f6;
-  --line:#d4dbe3;
-  --text:#223047;
-  --muted:#66758a;
-  --shadow:0 10px 28px rgba(31,41,55,.06);
-  --ui-border-soft:#d4dbe3;
-  --ui-surface-soft:#f7f9fb;
-  --ui-surface-quiet:#eef2f6;
-  --ui-shadow-soft:0 8px 24px rgba(31,41,55,.05);
-}
-:root[data-appearance="light"] .balance-pill,
-:root[data-appearance="light"] .topbar .command-btn,
-:root[data-appearance="light"] .topbar .mode-switch,
-:root[data-appearance="light"] .topbar .profile-chip{background:#f7f9fb!important;color:#526176!important;border-color:#d4dbe3!important}
-:root[data-appearance="light"] .balance-pill strong,
-:root[data-appearance="light"] .profile-chip strong,
-:root[data-appearance="light"] .home-stat-card strong,
-:root[data-appearance="light"] .home-primary-focus h2,
-:root[data-appearance="light"] .home-support-card h3,
-:root[data-appearance="light"] .focus-clean-header h2,
-:root[data-appearance="light"] .focus-clean-controls h3,
-:root[data-appearance="light"] .focus-clean-session h3{color:#223047!important}
-:root[data-appearance="light"] .home-stat-card small,
-:root[data-appearance="light"] .home-greeting p,
-:root[data-appearance="light"] .home-current-app,
-:root[data-appearance="light"] .focus-clean-description,
-:root[data-appearance="light"] .focus-clean-status,
-:root[data-appearance="light"] .focus-clean-label,
-:root[data-appearance="light"] .focus-mode-switch-copy small{color:#66758a!important}
-:root[data-appearance="light"] .home-primary-focus,
-:root[data-appearance="light"] .home-support-card,
-:root[data-appearance="light"] .focus-clean-session,
-:root[data-appearance="light"] .focus-mode-switch,
-:root[data-appearance="light"] .focus-clean-protection{background:#f7f9fb!important;border-color:#d4dbe3!important;box-shadow:0 8px 24px rgba(31,41,55,.05)!important}
-:root[data-appearance="light"] .focus-mode-options button{background:#eef2f6!important;color:#526176!important;border-color:#d4dbe3!important}
-:root[data-appearance="light"] .focus-mode-options button.selected{background:color-mix(in srgb,var(--accent) 12%,#eef2f6)!important;color:#223047!important;border-color:color-mix(in srgb,var(--accent) 48%,#d4dbe3)!important}
-:root[data-appearance="light"] .focus-clean-presets button,
-:root[data-appearance="light"] .focus-clean-input-wrap{background:#eef2f6!important;color:#526176!important;border-color:#d4dbe3!important}
-:root[data-appearance="light"] .focus-clean-input-wrap input{color:#223047!important;background:transparent!important}
-:root[data-appearance="light"] .focus-clean-count{background:#eef2f6!important;color:#66758a!important;border-color:#d4dbe3!important}
-:root[data-appearance="light"] .ghost-btn{color:#33445a!important;background:#f7f9fb!important;border-color:#d4dbe3!important}
-:root[data-appearance="light"] .nav-item{color:#64748b!important}
-:root[data-appearance="light"] .nav-item.active{color:#223047!important;background:color-mix(in srgb,var(--accent) 9%,#e9edf2)!important}
-:root[data-appearance="light"] .sidebar-progress,
-:root[data-appearance="light"] .coin-mini{background:#f7f9fb!important;border-color:#d4dbe3!important}
-:root[data-appearance="light"] .sidebar-progress-bar{background:#dfe5ec!important}
-:root[data-appearance="light"] .sidebar-progress-row{color:#66758a!important}
-:root[data-appearance="light"] .home-visual-accent span{background:#c6d0db}
-:root[data-appearance="light"] .home-visual-accent span.active{background:var(--accent);box-shadow:0 0 7px color-mix(in srgb,var(--accent) 20%,transparent)}
+/* Guided onboarding tour */
+.tour-layer{position:fixed;inset:0;z-index:2400;pointer-events:none}
+.tour-dim{position:absolute;inset:0;background:rgba(4,8,14,.54);pointer-events:none}
+.tour-spotlight{position:fixed;border:1px solid color-mix(in srgb,var(--accent) 70%,#fff 12%);border-radius:14px;box-shadow:0 0 0 9999px rgba(4,8,14,.54),0 0 0 5px color-mix(in srgb,var(--accent) 10%,transparent),0 0 24px color-mix(in srgb,var(--accent) 18%,transparent);pointer-events:none;transition:top .12s ease,left .12s ease,width .12s ease,height .12s ease}
+.tour-card{position:fixed;z-index:2402;padding:19px 20px 17px;border:1px solid color-mix(in srgb,var(--line) 86%,transparent);border-radius:16px;background:var(--panel);box-shadow:0 22px 60px rgba(0,0,0,.28);color:var(--text);pointer-events:auto}
+.tour-card-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:11px}.tour-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:11px;background:color-mix(in srgb,var(--accent) 11%,var(--panel2));border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));font-size:15px}.tour-skip{border:0;background:transparent;color:var(--muted);font-size:10px;font-weight:800;cursor:pointer;padding:4px 0}.tour-skip:hover{color:var(--text)}.tour-card h2{margin:8px 0 0;font-size:21px;line-height:1.1;letter-spacing:-.035em}.tour-card p{margin:9px 0 0;color:var(--muted);font-size:11px;line-height:1.7}.tour-progress{display:flex;align-items:center;gap:5px;margin:17px 0 14px}.tour-progress span{height:5px;width:5px;border-radius:999px;background:color-mix(in srgb,var(--muted) 25%,transparent)}.tour-progress span.active{width:20px;background:var(--accent)}.tour-actions{display:flex;justify-content:space-between;gap:8px}.tour-actions button{min-width:92px}.tour-hint{display:block;margin-top:10px;color:color-mix(in srgb,var(--muted) 82%,transparent);font-size:8px;line-height:1.5;text-align:center}
+:root[data-appearance="light"] .tour-dim{background:rgba(24,34,48,.34)}
+:root[data-appearance="light"] .tour-spotlight{box-shadow:0 0 0 9999px rgba(24,34,48,.34),0 0 0 5px color-mix(in srgb,var(--accent) 9%,transparent),0 0 20px color-mix(in srgb,var(--accent) 15%,transparent)}
+:root[data-appearance="light"] .tour-card{background:#fff;box-shadow:0 24px 70px rgba(15,23,42,.22)}
+.settings-workshop-panel{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:18px}.settings-workshop-panel p{margin:4px 0 0}.settings-workshop-panel .primary-btn{flex:0 0 auto}
+@media(max-width:700px){.tour-card{padding:17px 16px 15px}.tour-card h2{font-size:19px}.tour-card p{font-size:10px}.tour-card-top{margin-bottom:8px}.settings-workshop-panel{align-items:flex-start;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){.tour-spotlight{transition:none}}
