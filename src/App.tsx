@@ -53,19 +53,19 @@ import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAct
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 const MODE_META: Record<AppMode, { short: string; action: string; idlePhase: string; phases: Record<'dawn' | 'flow' | 'deep' | 'late' | 'finish', string> }> = {
   Casual: {
-    short: '10 min grace',
+    short: 'Warn only',
     action: 'Start gently',
     idlePhase: 'READY WHEN YOU ARE',
     phases: { dawn: 'EASE IN', flow: 'FIND YOUR RHYTHM', deep: 'STEADY FOCUS', late: 'KEEP IT GOING', finish: 'WRAP IT UP' },
   },
   Smart: {
-    short: 'Adaptive protection',
+    short: 'Close protected apps',
     action: 'Start focus',
     idlePhase: 'READY',
     phases: { dawn: 'SETTLING IN', flow: 'FIND YOUR RHYTHM', deep: 'DEEP WORK', late: 'HOLD THE LINE', finish: 'FINAL STRETCH' },
   },
   'Deep Focus': {
-    short: 'Immediate protection',
+    short: 'Block protected apps',
     action: 'Enter Deep Focus',
     idlePhase: 'LOCK IN READY',
     phases: { dawn: 'LOCK IN', flow: 'BUILD MOMENTUM', deep: 'DEEP WORK', late: 'STAY WITH IT', finish: 'FINAL PUSH' },
@@ -486,6 +486,7 @@ function readAppearancePreference(): AppearancePreference {
 
 const OFFLINE_PROFILE_KEY = 'liba-bilancia-offline-profile-v1';
 const OFFLINE_FOCUS_QUEUE_KEY = 'liba-bilancia-offline-focus-points-v1';
+const OFFLINE_GUEST_PREFIX = 'offline:';
 
 type OfflineProfileSnapshot = {
   id: string;
@@ -526,6 +527,14 @@ function clearOfflineProfile() {
   try { localStorage.removeItem(OFFLINE_PROFILE_KEY); } catch {}
 }
 
+function migrateOfflineFocusQueueOwner(fromUserId: string, toUserId: string) {
+  if (!fromUserId || !toUserId || fromUserId === toUserId) return;
+  const queue = readOfflineFocusQueue();
+  if (!queue.length) return;
+  saveOfflineFocusQueue(
+    queue.map(item => item.userId === fromUserId ? { ...item, userId: toUserId } : item)
+  );
+}
 function readOfflineFocusQueue(): PendingOfflineFocusEvent[] {
   try {
     const raw = localStorage.getItem(OFFLINE_FOCUS_QUEUE_KEY);
@@ -947,11 +956,10 @@ export default function App() {
       const cached = readOfflineProfile();
 
       if (!nextSession?.user || !supabase) {
-        if (!navigator.onLine && cached) {
+        if (cached) {
           applyOfflineSnapshot(cached, null);
         } else {
           setOfflineProfile(null);
-          clearOfflineProfile();
           setNeedsUsername(false);
           setProfileDisplayName('');
           setProfileAvatarUrl('');
@@ -967,6 +975,10 @@ export default function App() {
 
       setOfflineProfile(null);
       setProfileReady(false);
+
+      if (cached?.id?.startsWith(OFFLINE_GUEST_PREFIX) && cached.id !== nextSession.user.id) {
+        migrateOfflineFocusQueueOwner(cached.id, nextSession.user.id);
+      }
 
       try {
         await ensureProfile(nextSession.user);
@@ -1066,6 +1078,15 @@ export default function App() {
     void flushOfflineFocusQueue();
   }, [isOnline, user?.id]);
 
+  useEffect(() => {
+    const unlisten = listen<{ app: string; warning: number }>('focus-warning', (event) => {
+      const count = Number(event.payload?.warning ?? 1);
+      const label = count > 1 ? `Warning ${count}` : 'Casual Focus warning';
+      setNotice(`${label} â€” ${event.payload?.app ?? 'That app'} is protected. Casual Focus will warn you, not close it.`);
+    });
+
+    return () => { void unlisten.then((off) => off()); };
+  }, []);
   useEffect(() => {
     let alive = true;
     const tick = async () => { if (document.hidden) return; try { const next = await getTrackerData(); if (alive) setData(next); } catch (error) { console.error(error); } };
@@ -1459,9 +1480,26 @@ export default function App() {
   async function applyTheme(themeId:string){ if(!data)return; endThemePreview(); setData(await saveSettings({...data.settings,theme:themeId})); setNotice(`${themeById(themeId).name} equipped.`); }
   async function saveDisplayName(name:string){ if(!data)return; const clean=name.trim().slice(0,28); if(!clean){setNotice('Choose a display name first.');return;} setData(await saveSettings({...data.settings,displayName:clean})); setProfileDisplayName(clean); if(user&&supabase){ try{await updateProfileDisplayName(clean);}catch(error){console.error(error);setNotice('Saved locally, but cloud profile update failed.');return;} } setNotice(`Identity set to ${clean}.`); }
 
+  function activateOfflineMode() {
+    const existing = readOfflineProfile();
+    const snapshot: OfflineProfileSnapshot = existing ?? {
+      id: `${OFFLINE_GUEST_PREFIX}${crypto.randomUUID?.() || `guest-${Date.now()}-${Math.random().toString(16).slice(2)}`}`,
+      displayName: 'Offline user',
+      avatarUrl: '',
+      savedAt: Date.now(),
+    };
+
+    saveOfflineProfile(snapshot);
+    setOfflineProfile(snapshot);
+    setProfileDisplayName(snapshot.displayName);
+    setProfileAvatarUrl(snapshot.avatarUrl);
+    setNeedsUsername(false);
+    setProfileReady(true);
+    setNotice('Offline mode â€” activity stays on this device until you sign in and sync.');
+  }
   if(!authReady) return <Splash/>;
-  if(!supabaseConfigured) return <CloudSetupScreen issue={supabaseConfigIssue ?? 'Cloud authentication is not configured.'}/>;
-  if(!session && !offlineProfile) return <LoginScreen onGoogleLogin={signInWithGoogle} onMicrosoftLogin={signInWithAzure} notice={notice}/>;;
+  if(!supabaseConfigured && isOnline) return <CloudSetupScreen issue={supabaseConfigIssue ?? 'Cloud authentication is not configured.'}/>;
+  if(!session && !offlineProfile) return <LoginScreen onGoogleLogin={signInWithGoogle} onMicrosoftLogin={signInWithAzure} onContinueOffline={()=>activateOfflineMode()} notice={notice}/>;
   if(passwordRecovery && user) return <PasswordRecoveryScreen user={user} onComplete={async()=>{ try { await supabase?.auth.signOut(); } finally { setPasswordRecovery(false); setNotice('Password changed successfully. Sign in with your new password.'); } }} onCancel={async()=>{ try { await supabase?.auth.signOut(); } finally { setPasswordRecovery(false); setNotice('Password reset cancelled.'); } }} />;
   if(needsUsername && user) return <UsernameSetup user={user} onComplete={async(username)=>{ await updateProfileUsername(username); setProfileDisplayName(username); if(data) setData({...data,settings:{...data.settings,displayName:username}}); setNeedsUsername(false); setShowOnboarding(true); setNotice(`Welcome, ${username}.`); }} />;
 
@@ -1603,7 +1641,7 @@ function UsernameSetup({user,onComplete}:{user:User;onComplete:(username:string)
 
   return <div className="login-screen username-screen"><div className="login-card username-card"><BrandMark big/><div className="eyebrow">One-time setup</div><h1>Choose your username.</h1><p>This is the name Liba Bilancia will use for your profile and leaderboard identity.</p><label className="field"><span>Username</span><input autoFocus maxLength={20} value={value} onChange={e=>setValue(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,''))} onKeyDown={e=>{if(e.key==='Enter')void submit()}} placeholder="your_username"/></label><div className={`username-status ${status}`}><span className="status-dot"/>{message}</div><button className="primary-btn wide" disabled={!canContinue} onClick={()=>void submit()}>{busy?'Saving…':'Continue'}</button><div className="privacy-note">Signed in as {user.email ?? 'your Google account'}.</div></div></div>;}
 
-function LoginScreen({onGoogleLogin,onMicrosoftLogin,notice}:{onGoogleLogin:()=>Promise<void>;onMicrosoftLogin:()=>Promise<void>;notice:string}){
+function LoginScreen({onGoogleLogin,onMicrosoftLogin,onContinueOffline,notice}:{onGoogleLogin:()=>Promise<void>;onMicrosoftLogin:()=>Promise<void>;onContinueOffline:()=>void;notice:string}){
   const [method,setMethod]=useState<'choices'|'email'>('choices');
   const [email,setEmail]=useState('');
   const [password,setPassword]=useState('');
@@ -1671,6 +1709,7 @@ useEffect(()=>{
       <button className="google-btn" disabled={busy} onClick={()=>void run(onGoogleLogin)}><span>G</span> Continue with Google</button>
       <button className="microsoft-btn" disabled={busy} onClick={()=>void run(onMicrosoftLogin)}><span className="microsoft-mark"><i/><i/><i/><i/></span> Continue with Microsoft</button>
       <button className="email-login-btn" disabled={busy} onClick={()=>{setMethod('email');setMessage('');}}><span>✉</span> Continue with Email</button>
+      <button className="offline-mode-btn" disabled={busy} onClick={onContinueOffline}><span aria-hidden="true">â†—</span> Continue offline</button>
     </>:<>
       <div className="auth-back-row"><button className="text-btn" onClick={()=>{setMethod('choices');setMessage('');}}>← All sign-in options</button></div>
       <div className="auth-mode-tabs"><button className={mode==='signin'?'active':''} onClick={()=>{setMode('signin');setMessage('');}}>Sign in</button><button className={mode==='signup'?'active':''} onClick={()=>{setMode('signup');setMessage('');}}>Create account</button></div>
@@ -2293,7 +2332,7 @@ function ControlPage({data,topApps,runningApps,protectionApps,protectionAppsLoad
       <div className="control-note"><strong>Warn mode</strong><span>Opening the app triggers 1/3 → 2/3 → 3/3. The fourth opening is blocked.</span></div>
     </section>
     <section className="panel protection-rules"><div className="panel-head"><div><span className="section-label">ACTIVE RULES</span><h3>What Liba Bilancia is enforcing</h3></div><span className="mini-pill">{configured.length} rules</span></div>{configured.length?configured.map(([exe,rule])=><div className="protection-row" key={exe}><div className="protection-app"><span className="protection-icon">{friendlyAppName(exe,exe).slice(0,1)}</span><div><strong>{friendlyAppName(exe,exe)}</strong><small>{rule.dailyMinutes.toLocaleString()} min · {rule.scope==='UntilDate'?'until '+new Date(rule.expiresAt??'').toLocaleString():'per day'}</small></div></div><div className="protection-status"><span className={`action-dot ${String(rule.action).toLowerCase()}`}/>{rule.action}<button className="text-btn danger-text" onClick={()=>void onRemoveLimit(exe)}>Remove</button></div></div>):<div className="empty">No protection rules yet. Liba Bilancia itself is never offered as a target.</div>}</section>
-    <section className="panel focus-blocklist"><div className="panel-head"><div><span className="section-label">DEEP FOCUS</span><h3>Apps to close during Focus</h3></div><span className="mini-pill">{focusApps.length} selected</span></div><p className="muted-copy">Select the same app targets here for Focus Protection. The picker stays searchable and excludes Windows system processes.</p><div className="chip-grid">{appCatalog.slice(0,18).map(app=><button key={app.exe} className={`app-chip ${focusApps.includes(app.exe)?'selected':''}`} onClick={()=>setFocusApps(focusApps.includes(app.exe)?focusApps.filter(x=>x!==app.exe):[...focusApps,app.exe])}>{app.name}</button>)}</div></section>
+    <section className="panel focus-blocklist"><div className="panel-head"><div><span className="section-label">FOCUS PROTECTION</span><h3>Protected apps during Focus</h3></div><span className="mini-pill">{focusApps.length} selected</span></div><p className="muted-copy">Choose which apps Focus should protect. The active Focus mode decides the enforcement: Casual warns, Smart closes, and Deep Focus blocks. These settings are separate from your normal Control rules.</p><div className="chip-grid">{appCatalog.slice(0,18).map(app=><button key={app.exe} className={`app-chip ${focusApps.includes(app.exe)?'selected':''}`} onClick={()=>setFocusApps(focusApps.includes(app.exe)?focusApps.filter(x=>x!==app.exe):[...focusApps,app.exe])}>{app.name}</button>)}</div></section>
     {pickerOpen&&<AppPicker apps={appCatalog} value={selected} onChange={setSelected} onClose={()=>setPickerOpen(false)} onRefresh={onRefreshProtectionApps} loading={protectionAppsLoading} error={protectionAppsError}/>}
   </div>;
 }

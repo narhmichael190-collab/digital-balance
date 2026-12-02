@@ -671,6 +671,9 @@ impl Tracker {
         self.warn_observed
             .retain(|key| visible_exes.contains(key));
 
+        self.close_triggered
+            .retain(|key| visible_exes.contains(key));
+
         if let Some((warning_exe, warning_pid)) = self.warning_active.clone() {
             if !visible_exes.contains(&warning_exe) || !process_exists(warning_pid) {
                 self.warning_active = None;
@@ -682,41 +685,58 @@ impl Tracker {
             let mode = self.focus_mode.clone().unwrap_or(AppMode::Smart);
 
             for blocked in self.focus_apps.clone() {
-                if !processes
+                let visible = processes
                     .iter()
-                    .any(|p| p.exe.eq_ignore_ascii_case(&blocked))
-                {
+                    .any(|p| {
+                    let running_path = std::path::Path::new(&p.exe);
+                    let protected_path = std::path::Path::new(&blocked);
+
+                    let running_name = running_path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or(&p.exe);
+
+                    let protected_name = protected_path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .unwrap_or(&blocked);
+
+                    p.exe.eq_ignore_ascii_case(&blocked)
+                        || running_name.eq_ignore_ascii_case(protected_name)
+                });
+
+                if !visible {
                     continue;
                 }
 
                 match mode {
-                    AppMode::DeepFocus | AppMode::Smart => {
+                    AppMode::Smart | AppMode::DeepFocus => {
                         self.close_matching_exe(&blocked, "Focus protection");
                     }
                     AppMode::Casual => {
-                        let started = self
-                            .casual_focus_started
-                            .entry(blocked.clone())
-                            .or_insert_with(Utc::now);
+                        if !self.warn_observed.contains(&blocked) {
+                            self.warn_observed.insert(blocked.clone());
 
-                        let grace =
-                            (Utc::now() - *started).num_seconds().max(0) as u64;
+                            let warning_number = {
+                                let entry = self
+                                    .warn_reopen_counts
+                                    .entry(blocked.clone())
+                                    .or_insert(0);
+                                *entry = entry.saturating_add(1);
+                                *entry
+                            };
 
-                        if grace >= 10 * 60 {
                             if let Some(handle) = GLOBAL_APP.get() {
                                 let _ = handle.emit(
-                                    "focus-grace-expired",
+                                    "focus-warning",
                                     serde_json::json!({
                                         "app": friendly_process_name(&blocked),
-                                        "limitMinutes": 10
+                                        "warning": warning_number,
+                                        "mode": "Casual"
                                     }),
                                 );
                             }
 
-                            self.close_matching_exe(
-                                &blocked,
-                                "Casual Focus grace period ended",
-                            );
                         }
                     }
                 }

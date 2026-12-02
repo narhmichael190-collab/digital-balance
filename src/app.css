@@ -3183,3 +3183,43 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
     grid-template-columns:1fr!important;
   }
 }
+/* Liba Bilancia â€” Offline-first + Focus policy v2 */
+.offline-mode-btn{
+  width:100%;
+  min-height:42px;
+  margin-top:10px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:8px;
+  border:1px dashed color-mix(in srgb,var(--accent) 40%,var(--line));
+  border-radius:10px;
+  background:color-mix(in srgb,var(--accent) 5%,var(--panel2));
+  color:var(--muted);
+  font-weight:800;
+  cursor:pointer;
+  transition:background .14s ease,border-color .14s ease,color .14s ease,transform .14s ease;
+}
+.offline-mode-btn:hover{
+  background:color-mix(in srgb,var(--accent) 9%,var(--panel2));
+  border-color:color-mix(in srgb,var(--accent) 58%,var(--line));
+  color:var(--text);
+  transform:translateY(-1px);
+}
+.offline-mode-btn:disabled{
+  opacity:.55;
+  cursor:wait;
+  transform:none;
+}
+/* Liba Bilancia - Focus policy clarification V3 */
+
+.focus-policy-note{
+  display:inline-flex;
+  align-items:center;
+  gap:6px;
+  margin-top:6px;
+  color:var(--muted);
+  font-size:12px;
+  line-height:1.45;
+  font-weight:700;
+}
