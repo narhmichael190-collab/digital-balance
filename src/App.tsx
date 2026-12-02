@@ -2402,26 +2402,320 @@ function ChallengesPage({data,streak}:{data:TrackerData;streak:number}){
   const weekDays=new Set(data.focus_sessions.filter(item=>new Date(item.completed_at).getTime()>=weekStart.getTime()).map(item=>new Date(item.completed_at).toDateString())).size;
   const challengeWeek=weekStart.toISOString().slice(0,10);
   const weekChallengeKey=`liba-challenge-week-${challengeWeek}`;
-  const [claimed,setClaimed]=useState<Record<string,boolean>>(()=>{
-    try{return JSON.parse(localStorage.getItem('liba-bilancia-challenges')||'{}') as Record<string,boolean>;}catch{return {};}
-  });
-  const claim=(id:string,reward:number)=>{
-    if(claimed[id]) return;
-    const next={...claimed,[id]:true};
-    localStorage.setItem('liba-bilancia-challenges',JSON.stringify(next));
-    setClaimed(next);
-    setNoticeForChallenge(`Challenge complete — +${reward} Balance Coins.`);
+  const challengeRotationKey = 'liba-bilancia-challenge-rotation-v1';
+
+  type ChallengeSlot = {
+    type: string;
+    version: number;
   };
-  const [message,setMessage]=useState('');
-  function setNoticeForChallenge(value:string){setMessage(value);window.setTimeout(()=>setMessage(current=>current===value?'':current),3200);}
-  const challenges=[
-    {id:'two-strong-sessions',eyebrow:'FOCUS',title:'Two strong sessions',detail:'Complete 2 Focus sessions of at least 30 minutes today.',progress:Math.min(2,completedThirty),goal:2,reward:80,icon:'⚡'},
-    {id:'streak-builder',eyebrow:'STREAK',title:'Keep the fire alive',detail:'Complete Focus sessions on 3 consecutive days.',progress:Math.min(3,Math.max(0,currentRun)),goal:3,reward:120,icon:'🔥'},
-    {id:weekChallengeKey,eyebrow:'WEEKLY',title:'Five-day week',detail:'Complete at least one Focus session on 5 different days this week.',progress:Math.min(5,weekDays),goal:5,reward:200,icon:'🏆'}
+
+  const challengePool = [
+    {
+      type: 'two-strong-sessions',
+      eyebrow: 'FOCUS',
+      title: 'Two strong sessions',
+      detail: 'Complete 2 Focus sessions of at least 30 minutes today.',
+      goal: 2,
+      reward: 80,
+      icon: '\u26A1',
+      progress: completedThirty
+    },
+    {
+      type: 'three-sessions-today',
+      eyebrow: 'FOCUS',
+      title: 'Three sessions today',
+      detail: 'Complete 3 Focus sessions today.',
+      goal: 3,
+      reward: 90,
+      icon: '\uD83C\uDFAF',
+      progress: Math.min(3, focusToday.length)
+    },
+    {
+      type: 'ninety-minutes-today',
+      eyebrow: 'FOCUS',
+      title: 'Ninety-minute push',
+      detail: 'Complete 90 minutes of Focus today.',
+      goal: 90,
+      reward: 110,
+      icon: '\u23F1',
+      progress: Math.min(90, focusToday.reduce((sum, item) => sum + Math.max(0, item.minutes || 0), 0))
+    },
+    {
+      type: 'sixty-minutes-today',
+      eyebrow: 'FOCUS',
+      title: 'One-hour lock-in',
+      detail: 'Complete 60 minutes of Focus today.',
+      goal: 60,
+      reward: 75,
+      icon: '\u23F1',
+      progress: Math.min(60, focusToday.reduce((sum, item) => sum + Math.max(0, item.minutes || 0), 0))
+    },
+    {
+      type: 'streak-builder',
+      eyebrow: 'STREAK',
+      title: 'Keep the fire alive',
+      detail: 'Complete Focus sessions on 3 consecutive days.',
+      goal: 3,
+      reward: 120,
+      icon: '\uD83D\uDD25',
+      progress: Math.min(3, Math.max(0, currentRun))
+    },
+    {
+      type: 'five-day-streak',
+      eyebrow: 'STREAK',
+      title: 'Five-day rhythm',
+      detail: 'Complete Focus sessions on 5 consecutive days.',
+      goal: 5,
+      reward: 180,
+      icon: '\uD83D\uDD25',
+      progress: Math.min(5, Math.max(0, currentRun))
+    },
+    {
+      type: 'five-days-week',
+      eyebrow: 'WEEKLY',
+      title: 'Five-day week',
+      detail: 'Complete at least one Focus session on 5 different days this week.',
+      goal: 5,
+      reward: 200,
+      icon: '\uD83C\uDFC6',
+      progress: Math.min(5, weekDays)
+    },
+    {
+      type: 'three-sessions-week',
+      eyebrow: 'WEEKLY',
+      title: 'Three-session week',
+      detail: 'Complete Focus sessions on 3 different days this week.',
+      goal: 3,
+      reward: 100,
+      icon: '\uD83D\uDCC5',
+      progress: Math.min(
+        3,
+        new Set(
+          data.focus_sessions
+            .filter(item => new Date(item.completed_at).getTime() >= weekStart.getTime())
+            .map(item => new Date(item.completed_at).toDateString())
+        ).size
+      )
+    },
+    {
+      type: 'five-sessions-week',
+      eyebrow: 'WEEKLY',
+      title: 'Five-session week',
+      detail: 'Complete 5 Focus sessions this week.',
+      goal: 5,
+      reward: 130,
+      icon: '\u26A1',
+      progress: Math.min(
+        5,
+        data.focus_sessions.filter(
+          item => new Date(item.completed_at).getTime() >= weekStart.getTime()
+        ).length
+      )
+    },
+    {
+      type: 'one-eighty-minutes-week',
+      eyebrow: 'WEEKLY',
+      title: 'Three-hour week',
+      detail: 'Complete 180 minutes of Focus this week.',
+      goal: 180,
+      reward: 160,
+      icon: '\u23F1',
+      progress: Math.min(
+        180,
+        data.focus_sessions
+          .filter(item => new Date(item.completed_at).getTime() >= weekStart.getTime())
+          .reduce((sum, item) => sum + Math.max(0, item.minutes || 0), 0)
+      )
+    },
+    {
+      type: 'ten-sessions-week',
+      eyebrow: 'WEEKLY',
+      title: 'Ten-session week',
+      detail: 'Complete 10 Focus sessions this week.',
+      goal: 10,
+      reward: 220,
+      icon: '\uD83D\uDE80',
+      progress: Math.min(
+        10,
+        data.focus_sessions.filter(
+          item => new Date(item.completed_at).getTime() >= weekStart.getTime()
+        ).length
+      )
+    },
+    {
+      type: 'two-hours-today',
+      eyebrow: 'FOCUS',
+      title: 'Two-hour deep work',
+      detail: 'Complete 120 minutes of Focus today.',
+      goal: 120,
+      reward: 150,
+      icon: '\uD83E\uDDE0',
+      progress: Math.min(
+        120,
+        focusToday.reduce((sum, item) => sum + Math.max(0, item.minutes || 0), 0)
+      )
+    }
   ];
+
+  const [challengeRotation, setChallengeRotation] = useState<{
+    slots: ChallengeSlot[];
+    cursor: number;
+  }>(() => {
+    try {
+      const raw = localStorage.getItem(challengeRotationKey);
+      if (raw) {
+        const parsed = JSON.parse(raw) as {
+          slots?: ChallengeSlot[];
+          cursor?: number;
+        };
+
+        if (
+          Array.isArray(parsed.slots) &&
+          parsed.slots.length === 3 &&
+          parsed.slots.every(
+            item =>
+              item &&
+              typeof item.type === 'string' &&
+              typeof item.version === 'number' &&
+              challengePool.some(challenge => challenge.type === item.type)
+          )
+        ) {
+          return {
+            slots: parsed.slots,
+            cursor: Number.isFinite(parsed.cursor) ? parsed.cursor! : 0
+          };
+        }
+      }
+    } catch {
+      // Fall back to the initial challenge rotation.
+    }
+
+    return {
+      slots: [
+        { type: 'two-strong-sessions', version: 0 },
+        { type: 'streak-builder', version: 0 },
+        { type: 'five-days-week', version: 0 }
+      ],
+      cursor: 0
+    };
+  });
+
+  const persistChallengeRotation = (
+    next: {
+      slots: ChallengeSlot[];
+      cursor: number;
+    }
+  ) => {
+    localStorage.setItem(
+      challengeRotationKey,
+      JSON.stringify(next)
+    );
+    setChallengeRotation(next);
+  };
+
+  const buildChallenge = (
+    slot: ChallengeSlot,
+    slotIndex: number
+  ) => {
+    const template =
+      challengePool.find(item => item.type === slot.type) ??
+      challengePool[0];
+
+    return {
+      ...template,
+      id: `slot${slotIndex}:${slot.type}:${slot.version}`
+    };
+  };
+
+  const challenges = challengeRotation.slots.map(
+    (slot, index) => buildChallenge(slot, index)
+  );
+
+  const claimed: Record<string, boolean> = {};
+
+  const claim = (id: string, reward: number) => {
+    const match = id.match(/^slot(\d+):/);
+    if (!match) return;
+
+    const slotIndex = Number(match[1]);
+
+    if (
+      !Number.isInteger(slotIndex) ||
+      slotIndex < 0 ||
+      slotIndex >= challengeRotation.slots.length
+    ) {
+      return;
+    }
+
+    const currentChallenge = challenges[slotIndex];
+
+    if (!currentChallenge || currentChallenge.id !== id) {
+      return;
+    }
+
+    const done = currentChallenge.progress >= currentChallenge.goal;
+
+    if (!done) {
+      return;
+    }
+
+    const currentTypes = challengeRotation.slots.map(
+      slot => slot.type
+    );
+
+    let nextCursor = challengeRotation.cursor + 1;
+    let nextType = challengePool[
+      nextCursor % challengePool.length
+    ].type;
+
+    let attempts = 0;
+
+    while (
+      currentTypes.includes(nextType) &&
+      attempts < challengePool.length
+    ) {
+      nextCursor += 1;
+      nextType = challengePool[
+        nextCursor % challengePool.length
+      ].type;
+      attempts += 1;
+    }
+
+    const nextSlots = challengeRotation.slots.map(
+      (slot, index) =>
+        index === slotIndex
+          ? {
+              type: nextType,
+              version: slot.version + 1
+            }
+          : slot
+    );
+
+    persistChallengeRotation({
+      slots: nextSlots,
+      cursor: nextCursor
+    });
+
+    setNoticeForChallenge(
+      `Challenge complete â€” +${reward} Balance Coins. A new challenge is ready.`
+    );
+  };
+
+  const [message, setMessage] = useState('');
+
+  function setNoticeForChallenge(value: string) {
+    setMessage(value);
+    window.setTimeout(
+      () =>
+        setMessage(current =>
+          current === value ? '' : current
+        ),
+      3200
+    );
+  }
   return <div className="challenges-page" data-onboarding-target="challenges">
     <section className="challenge-hero panel"><div><span className="section-label">CHALLENGES</span><h2>Make the streak mean something.</h2><p>Challenges reward consistent Focus, not simply opening the app. Focus sessions with controls active are what build your streak.</p></div><div className="streak-hero"><span>Current streak</span><strong>🔥 {streak}</strong><small>{streak===0?'Complete a Focus session today to begin.':streak===1?'One day down. Come back tomorrow.':'Keep the run alive.'}</small></div></section>
-    <section className="challenge-rules panel"><div className="challenge-rule"><strong>1</strong><span><b>Focus counts.</b> A completed Focus session creates the day's streak entry.</span></div><div className="challenge-rule"><strong>2</strong><span><b>Controls matter.</b> The session starts protection through the existing Focus control system.</span></div><div className="challenge-rule"><strong>3</strong><span><b>Don't farm it.</b> Each challenge can be claimed once for its current period.</span></div></section>
+    <section className="challenge-rules panel"><div className="challenge-rule"><strong>1</strong><span><b>Focus counts.</b> A completed Focus session creates the day's streak entry.</span></div><div className="challenge-rule"><strong>2</strong><span><b>Controls matter.</b> The session starts protection through the existing Focus control system.</span></div><div className="challenge-rule"><strong>3</strong><span><b>Don't farm it.</b> Complete a challenge and it is immediately replaced with a fresh one. There is always another challenge waiting.</span></div></section>
     <section className="challenge-grid">{challenges.map(challenge=>{const done=challenge.progress>=challenge.goal;const wasClaimed=Boolean(claimed[challenge.id]);return <article className={`challenge-card panel ${done?'complete':''}`} key={challenge.id}><div className="challenge-card-top"><span className="challenge-icon">{challenge.icon}</span><span className="challenge-eyebrow">{challenge.eyebrow}</span><span className={`challenge-state ${done?'ready':''}`}>{done?(wasClaimed?'Claimed':'Ready'):`${challenge.progress}/${challenge.goal}`}</span></div><h3>{challenge.title}</h3><p>{challenge.detail}</p><div className="challenge-progress"><span style={{width:`${Math.min(100,(challenge.progress/challenge.goal)*100)}%`}}/></div><div className="challenge-bottom"><strong>+{challenge.reward} coins</strong>{done&&!wasClaimed?<button className="primary-btn small" onClick={()=>claim(challenge.id,challenge.reward)}>Claim reward</button>:<small>{wasClaimed?'Reward claimed for this period':done?'Complete':'Keep going'}</small>}</div></article>})}</section>
     {message&&<button className="notice challenge-notice" onClick={()=>setMessage('')}><span>{message}</span><span>×</span></button>}
     <section className="challenge-note panel"><span>💡</span><div><strong>Streak rewards get better later.</strong><p>We’ll use higher streak milestones to unlock stronger coin bonuses and exclusive cosmetics, while leaderboard points continue to come from verified Focus progress.</p></div></section>
@@ -2697,7 +2991,7 @@ function AvatarPicker({user,currentUrl,onSaved}:{user:User|null;currentUrl:strin
 
   return <>{<div className="profile-picture-panel"><div className="profile-picture-preview">{currentUrl?<img src={currentUrl} alt="Profile"/>:user?.email?.slice(0,1).toUpperCase()||'L'}</div><div className="profile-picture-copy"><strong>Profile picture</strong><p>Use a picture from this device or take a selfie with your webcam. Your avatar is shown to signed-in members on the leaderboard.</p><div className="profile-picture-actions"><button type="button" className="primary-btn" onClick={()=>{setError('');setOpen(true)}}>Change picture</button>{currentUrl&&<button type="button" className="ghost-btn" onClick={()=>{setError('');void remove()}} disabled={busy}>Remove</button>}</div></div></div>}
   <input ref={fileRef} type="file" accept="image/*" hidden onChange={e=>{handleFile(e.target.files?.[0]??null);e.currentTarget.value='';}}/>
-  {open&&<div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="avatar-picker-title"><div className="avatar-picker-modal"><div className="panel-head"><div><span className="section-label">PROFILE PICTURE</span><h3 id="avatar-picker-title">Choose your picture</h3></div><button className="close-dialog-dismiss" onClick={()=>{setOpen(false);stopCamera();}} aria-label="Close">×</button></div><p className="avatar-picker-note">Pick a device image or use your webcam. Liba Bilancia crops it to a clean square and stores it in your private profile-picture area.</p>{!cameraActive?<div className="avatar-choice-grid"><button type="button" className="avatar-choice-card" onClick={chooseDevice}><span>🖼️</span><strong>Choose from device</strong><small>PNG, JPG, WEBP and other image files.</small></button><button type="button" className="avatar-choice-card" onClick={()=>void startCamera()}><span>📷</span><strong>Use webcam</strong><small>Take a fresh selfie inside Liba Bilancia.</small></button></div>:<div className="camera-box"><div className={`camera-preview ${cameraReady?'ready':''}`}><video ref={videoRef} autoPlay muted playsInline/><div className="camera-frame" aria-hidden="true"/><span className="camera-status">{cameraReady?'Live preview ready':'Starting camera…'}</span></div><div className="camera-actions"><button type="button" className="primary-btn" onClick={()=>void takePhoto()} disabled={busy||!cameraReady}>Take photo</button><button type="button" className="ghost-btn" onClick={stopCamera} disabled={busy}>Back</button><button type="button" className="ghost-btn" onClick={()=>void startCamera()} disabled={busy}>Retry camera</button></div></div>}{error&&<div className="login-error avatar-error">{error}</div>}{busy&&<div className="avatar-uploading">Saving profile picture…</div>}</div></div>}
+  {open&&<div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="avatar-picker-title"><div className="avatar-picker-modal"><div className="panel-head"><div><span className="section-label">PROFILE PICTURE</span><h3 id="avatar-picker-title">Choose your picture</h3></div><button className="close-dialog-dismiss" onClick={()=>{setOpen(false);stopCamera();}} aria-label="Close">×</button></div><p className="avatar-picker-note">Pick a device image or use your webcam. Liba Bilancia crops it to a clean square and stores it in your private profile-picture area.</p>{!cameraActive?<div className="avatar-choice-grid"><button type="button" className="avatar-choice-card" onClick={chooseDevice}><span>🖼️</span><strong>Choose from device</strong><small>PNG, JPG, WEBP and other image files.</small></button><button type="button" className="avatar-choice-card" onClick={()=>void startCamera()}><span>📷</span><strong>Use webcam</strong><small>Take a fresh selfie inside Liba Bilancia.</small></button></div>:<div className="camera-box"><div className={`camera-preview ${cameraReady?'ready':''}`}><video ref={videoRef} autoPlay muted playsInline/><div className="camera-frame" aria-hidden="true"/><span className="camera-status">{cameraReady?'Live preview ready':'Starting camera…'}</span></div><div className="camera-actions"><button type="button" className="primary-btn" onClick={()=>void takePhoto()} disabled={busy}>Take photo</button><button type="button" className="ghost-btn" onClick={stopCamera} disabled={busy}>Back</button><button type="button" className="ghost-btn" onClick={()=>void startCamera()} disabled={busy}>Retry camera</button></div></div>}{error&&<div className="login-error avatar-error">{error}</div>}{busy&&<div className="avatar-uploading">Saving profile picture…</div>}</div></div>}
 </>;
 }
 
