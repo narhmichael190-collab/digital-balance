@@ -103,6 +103,42 @@ function formatPoints(value: number): string {
     .format(value)
     .replace(/([KMBT])$/, unit => unit.toLowerCase());
 }
+type ProfileMilestone = {
+  points: number;
+  id: string;
+  label: string;
+  title: string;
+  description: string;
+  tone: 'silver' | 'cyan' | 'violet' | 'gold' | 'legend';
+};
+
+const PROFILE_MILESTONES: ProfileMilestone[] = [
+  { points: 1000, id: 'verified', label: 'Verified', title: 'Verified', description: 'Reached 1,000 leaderboard points.', tone: 'silver' },
+  { points: 1500, id: 'focused', label: 'Focused', title: 'Focused', description: 'Reached 1,500 leaderboard points.', tone: 'cyan' },
+  { points: 2500, id: 'locked-in', label: 'Locked In', title: 'Locked In', description: 'Unlocked the 2.5K profile aura.', tone: 'violet' },
+  { points: 5000, id: 'elite', label: 'Elite', title: 'Elite', description: 'Reached 5,000 leaderboard points.', tone: 'gold' },
+  { points: 10000, id: 'legend', label: 'Legend', title: 'Legend', description: 'Reached 10,000 leaderboard points.', tone: 'legend' },
+];
+
+function getProfileMilestones(points: number): ProfileMilestone[] {
+  return PROFILE_MILESTONES.filter(item => points >= item.points);
+}
+
+function getCurrentProfileMilestone(points: number): ProfileMilestone | null {
+  const unlocked = getProfileMilestones(points);
+  return unlocked[unlocked.length - 1] ?? null;
+}
+
+function getNextProfileMilestone(points: number): ProfileMilestone | null {
+  return PROFILE_MILESTONES.find(item => points < item.points) ?? null;
+}
+
+function profileProgressLabel(points: number): string {
+  const next = getNextProfileMilestone(points);
+  if (!next) return 'All profile milestones unlocked';
+  return `${formatPoints(next.points - points)} points to ${next.label}`;
+}
+
 const categories: Category[] = ['Productive', 'Distracting', 'Communication', 'Media', 'Neutral'];
 const DAILY_TARGET_PRESETS = [30, 60, 90, 120, 180] as const;
 type View = 'Home' | 'Focus' | 'Insights' | 'Control' | 'Wellbeing' | 'Challenges' | 'Season' | 'Rewards' | 'Leaderboard' | 'Journal' | 'Settings';
@@ -1133,17 +1169,28 @@ export default function App() {
   }, []);
 
 
-  useEffect(() => {
+    useEffect(() => {
     const win = getCurrentWindow();
     let off: (() => void) | undefined;
+
     void win.onCloseRequested((event) => {
       if (allowCloseRef.current) return;
-      if (dataRef.current?.settings.closeToTray ?? true) {
+
+      // Never trap the user on the startup/loading screen.
+      // Once tracker data exists, the normal tray preference applies.
+      if (!dataRef.current) return;
+
+      if (dataRef.current.settings.closeToTray === true) {
         event.preventDefault();
         setClosePrompt(true);
       }
-    }).then((cleanup) => { off = cleanup; });
-    return () => { off?.(); };
+    }).then((cleanup) => {
+      off = cleanup;
+    });
+
+    return () => {
+      off?.();
+    };
   }, []);
 
   const today = useMemo(() => {
@@ -1457,7 +1504,30 @@ export default function App() {
   async function saveLimit(exe:string, limit:AppLimit) { if(!data)return; try{setData(await saveAppLimit(exe,limit));setNotice(`${friendlyAppName(exe,exe)} protection saved.`);}catch(error){console.error(error);setNotice(error instanceof Error?error.message:'Could not save that app protection.');} }
   async function removeLimit(exe:string){ if(!data)return; setData(await removeAppLimit(exe)); setNotice(`${friendlyAppName(exe,exe)} protection removed.`); }
   async function buyReward(reward:Reward){ if(!data)return; try{setData(await purchaseReward(reward.id));setNotice(`${reward.name} unlocked.`);}catch(error){setNotice(error instanceof Error?error.message:'You need more Balance Coins.');} }
-  async function equip(reward:Reward){ if(!data)return; try{setData(await equipReward(reward.id));setNotice(`${reward.name} equipped.`);}catch(error){setNotice(error instanceof Error?error.message:'Could not equip that reward.');} }
+  async function equip(reward:Reward){
+    if(!data)return;
+    try{
+      const next = await equipReward(reward.id);
+      setData(next);
+
+      if(reward.kind === 'frame' && user && supabase && navigator.onLine){
+        try{
+          const { error } = await supabase
+            .from('profiles')
+            .update({ equipped_frame: reward.id, updated_at: new Date().toISOString() })
+            .eq('id', user.id);
+          if(error) throw error;
+          await refreshLeaderboard();
+        }catch(error){
+          console.warn('Public profile frame sync failed:', error);
+          setNotice(`${reward.name} equipped locally. Public profile sync will retry when online.`);
+          return;
+        }
+      }
+
+      setNotice(`${reward.name} equipped.`);
+    }catch(error){setNotice(error instanceof Error?error.message:'Could not equip that reward.');}
+  }
   function previewWindowKey(now = new Date()) { const d = new Date(now); const day = d.getDay(); const mondayOffset = day === 0 ? -6 : 1 - day; d.setDate(d.getDate() + mondayOffset); return d.toISOString().slice(0,10); }
   function previewState() {
     try { const raw = localStorage.getItem('liba-bilancia-theme-previews'); const parsed = raw ? JSON.parse(raw) as { week?: string; dates?: string[] } : {}; const week = previewWindowKey(); const dates = parsed.week === week ? (parsed.dates ?? []) : []; return { week, dates }; } catch { return { week: previewWindowKey(), dates: [] as string[] }; }
@@ -1495,7 +1565,7 @@ export default function App() {
     setProfileAvatarUrl(snapshot.avatarUrl);
     setNeedsUsername(false);
     setProfileReady(true);
-    setNotice('Offline mode â€” activity stays on this device until you sign in and sync.');
+    setNotice('Offline mode - activity stays on this device until you sign in and sync.');
   }
   if(!authReady) return <Splash/>;
   if(!supabaseConfigured && isOnline) return <CloudSetupScreen issue={supabaseConfigIssue ?? 'Cloud authentication is not configured.'}/>;
@@ -1655,7 +1725,19 @@ function LoginScreen({onGoogleLogin,onMicrosoftLogin,onContinueOffline,notice}:{
     if(busy)return;
     setBusy(true);setMessage('');
     try{await action();}
-    catch(error){setMessage(error instanceof Error?error.message:'Could not complete that request.');}
+    catch(error){
+  const raw = error instanceof Error ? error.message : '';
+
+  if (raw.includes('Unsupported provider') && raw.includes('not enabled')){
+    setMessage('Microsoft sign-in is not available yet. Please use Google, Email, or Offline mode.');
+  } else if (raw.toLowerCase().includes('invalid login credentials')) {
+    setMessage('The email or password is incorrect.');
+  } else if (raw.toLowerCase().includes('email not confirmed')) {
+    setMessage('Please confirm your email address first, then sign in again.');
+  } else {
+    setMessage(raw || 'Could not complete that request.');
+  }
+}
     finally{setBusy(false);}
   };
 
@@ -1709,7 +1791,7 @@ useEffect(()=>{
       <button className="google-btn" disabled={busy} onClick={()=>void run(onGoogleLogin)}><span>G</span> Continue with Google</button>
       <button className="microsoft-btn" disabled={busy} onClick={()=>void run(onMicrosoftLogin)}><span className="microsoft-mark"><i/><i/><i/><i/></span> Continue with Microsoft</button>
       <button className="email-login-btn" disabled={busy} onClick={()=>{setMethod('email');setMessage('');}}><span>✉</span> Continue with Email</button>
-      <button className="offline-mode-btn" disabled={busy} onClick={onContinueOffline}><span aria-hidden="true">â†—</span> Continue offline</button>
+      <button className="offline-mode-btn" disabled={busy} onClick={onContinueOffline}><span aria-hidden="true">&#8599;</span> Continue offline</button>
     </>:<>
       <div className="auth-back-row"><button className="text-btn" onClick={()=>{setMethod('choices');setMessage('');}}>← All sign-in options</button></div>
       <div className="auth-mode-tabs"><button className={mode==='signin'?'active':''} onClick={()=>{setMode('signin');setMessage('');}}>Sign in</button><button className={mode==='signup'?'active':''} onClick={()=>{setMode('signup');setMessage('');}}>Create account</button></div>
@@ -2781,10 +2863,11 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
 type AvatarLeaderboardRow = LeaderboardRow & {
   avatar_url?: string | null;
   created_at?: string | null;
+  equipped_frame?: string | null;
 };
 
-function AvatarImage({url,name,className}:{url?:string|null;name:string;className:string}){
-  return <div className={className}>{url?<img src={url} alt=""/>:name.slice(0,1).toUpperCase()}</div>;
+function AvatarImage({url,name,className,frame}:{url?:string|null;name:string;className:string;frame?:string|null}){
+  return <div className={className} data-profile-frame={frame || 'frame:classic'}>{url?<img src={url} alt=""/>:name.slice(0,1).toUpperCase()}</div>;
 }
 
 function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;refresh:()=>Promise<void>}){
@@ -2831,7 +2914,7 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
         {topThree.map((row,index)=><button type="button" className={'podium-card place-'+(index+1)} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
           <span className={'podium-medal medal-'+(index+1)} aria-label={(index===0?'Gold':index===1?'Silver':'Bronze')+' medal'}>{index===0?'🥇':index===1?'🥈':'🥉'}</span>
           <span className="podium-place">#{index+1}</span>
-          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large"/>
+          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large" frame={row.equipped_frame}/>
           <strong>{row.display_name}</strong>
           <small>{formatPoints(row.total_points)} pts</small>
         </button>)}
@@ -2846,7 +2929,7 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
       {rows.length
         ? visibleRows.map(row=><button type="button" className={'leader-row-v2 '+(row.user_id===userId?'me':'')} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
             <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
-            <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar"/>
+            <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar" frame={row.equipped_frame}/>
             <div className="leader-copy"><strong>{row.display_name}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
             <b>{formatPoints(row.total_points)}</b>
           </button>)
@@ -2856,15 +2939,52 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
     {profile&&<div className="leader-profile-backdrop" role="presentation" onClick={()=>setProfile(null)}>
       <section className="leader-profile-card panel" role="dialog" aria-modal="true" aria-labelledby="leader-profile-title" onClick={event=>event.stopPropagation()}>
         <button type="button" className="close-dialog-dismiss leader-profile-close" onClick={()=>setProfile(null)} aria-label="Close profile">×</button>
-        <div className="leader-profile-top">
-          <AvatarImage url={profile.row.avatar_url} name={profile.row.display_name} className="leader-profile-avatar"/>
-          <div><span className="section-label">PUBLIC PROFILE</span><h3 id="leader-profile-title">{profile.row.display_name}</h3><small>Member since {memberSince}</small></div>
-        </div>
-        <div className="leader-profile-stats">
-          <div><span>GLOBAL RANK</span><strong>#{profile.rank}</strong></div>
-          <div><span>PROGRESS POINTS</span><strong>{formatPoints(profile.row.total_points)}</strong></div>
-        </div>
-        <p className="leader-profile-note">Public leaderboard information only. Private account details and journal entries stay private.</p>
+        {(() => {
+          const points = Number(profile.row.total_points || 0);
+          const currentMilestone = getCurrentProfileMilestone(points);
+          const nextMilestone = getNextProfileMilestone(points);
+          const unlockedMilestones = getProfileMilestones(points);
+          return <>
+            <div className="leader-profile-top">
+              <div className={`leader-profile-avatar-wrap milestone-${currentMilestone?.id || 'none'} ${profile.row.equipped_frame && profile.row.equipped_frame !== 'frame:classic' ? 'has-profile-frame' : ''}`}>
+                <AvatarImage url={profile.row.avatar_url} name={profile.row.display_name} className="leader-profile-avatar" frame={profile.row.equipped_frame}/>
+                {currentMilestone && <span className={`leader-profile-milestone-dot ${currentMilestone.tone}`} title={currentMilestone.description} aria-label={currentMilestone.label}>{currentMilestone.tone === 'legend' ? 'âœ¦' : currentMilestone.tone === 'gold' ? 'â˜…' : 'âœ§'}</span>}
+              </div>
+              <div>
+                <span className="section-label">PUBLIC PROFILE</span>
+                <h3 id="leader-profile-title">{profile.row.display_name}</h3>
+                <small>Member since {memberSince}</small>
+                {currentMilestone && <div className={`leader-profile-title-badge ${currentMilestone.tone}`}><strong>{currentMilestone.label}</strong><span>{currentMilestone.title}</span></div>}
+              </div>
+            </div>
+
+            <div className="leader-profile-stats">
+              <div><span>GLOBAL RANK</span><strong>#{profile.rank}</strong></div>
+              <div><span>LEADERBOARD POINTS</span><strong>{formatPoints(points)}</strong></div>
+            </div>
+
+            <div className="leader-profile-progression">
+              <div className="leader-profile-progression-head">
+                <span>PROFILE PROGRESSION</span>
+                <strong>{nextMilestone ? `${formatPoints(nextMilestone.points)} next` : 'Complete'}</strong>
+              </div>
+              <div className="leader-profile-progress-track"><span style={{width:`${nextMilestone ? Math.min(100, Math.max(0, ((points - (PROFILE_MILESTONES[PROFILE_MILESTONES.findIndex(item => item === nextMilestone) - 1]?.points || 0)) / Math.max(1, nextMilestone.points - (PROFILE_MILESTONES[PROFILE_MILESTONES.findIndex(item => item === nextMilestone) - 1]?.points || 0))) * 100)) : 100}%`}}/></div>
+              <small>{profileProgressLabel(points)}</small>
+            </div>
+
+            <div className="leader-profile-unlocks">
+              <div className="leader-profile-unlocks-head"><span>UNLOCKED PRESTIGE</span><small>{unlockedMilestones.length}/{PROFILE_MILESTONES.length}</small></div>
+              <div className="leader-profile-unlock-list">
+                {PROFILE_MILESTONES.map(item => {
+                  const unlocked = points >= item.points;
+                  return <span key={item.id} className={`leader-profile-unlock ${unlocked ? `unlocked ${item.tone}` : 'locked'}`}><b>{unlocked ? 'âœ“' : 'â€¢'}</b>{item.label}<small>{formatPoints(item.points)}</small></span>;
+                })}
+              </div>
+            </div>
+
+            <p className="leader-profile-note">Prestige milestones come from leaderboard progress and cannot be purchased. Profile frames come from the Balance Coin shop.</p>
+          </>;
+        })()}
       </section>
     </div>}
   </div>;

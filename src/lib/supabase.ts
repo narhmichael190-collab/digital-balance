@@ -25,20 +25,30 @@ export const supabase: SupabaseClient | null = supabaseConfigured
     })
   : null;
 
+const AUTH_REDIRECT_URL = 'digitalbalance://auth/callback';
+
 export async function signInWithAzure() {
-  if (!supabase) throw new Error('Supabase is not configured yet.');
+  if (!supabase) throw new Error('Supabase is not configured.');
+
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'azure',
     options: {
-      redirectTo: 'digitalbalance://auth/callback',
+      redirectTo: AUTH_REDIRECT_URL,
       skipBrowserRedirect: true,
       scopes: 'email',
+      queryParams: {
+        prompt: 'select_account',
+      },
     },
   });
-  if (error) throw error;
-  if (data.url) await openUrl(data.url);
-}
 
+  if (error) throw error;
+  if (!data.url) {
+    throw new Error('Microsoft sign-in did not return an authorization URL.');
+  }
+
+  await openUrl(data.url);
+}
 export async function signInWithEmailPassword(email: string, password: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const cleanEmail = email.trim();
@@ -48,21 +58,29 @@ export async function signInWithEmailPassword(email: string, password: string) {
 }
 
 export async function signUpWithEmailPassword(email: string, password: string) {
-  if (!supabase) throw new Error('Supabase is not configured yet.');
-  const cleanEmail = email.trim();
-  if (!cleanEmail || !password) throw new Error('Enter your email and password.');
-  if (password.length < 8) throw new Error('Use a password with at least 8 characters.');
-  const { data, error } = await supabase.auth.signUp({ email: cleanEmail, password });
+  if (!supabase) throw new Error('Supabase is not configured.');
+
+  if (password.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+
+  const { data, error } = await supabase.auth.signUp({
+    email,
+    password,
+    options: {
+      emailRedirectTo: AUTH_REDIRECT_URL,
+    },
+  });
+
   if (error) throw error;
   return data;
 }
-
 export async function resetPasswordForEmail(email: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const cleanEmail = email.trim();
   if (!cleanEmail) throw new Error('Enter your email first.');
   const { error } = await supabase.auth.resetPasswordForEmail(cleanEmail, {
-    redirectTo: 'digitalbalance://auth/callback',
+    redirectTo: AUTH_REDIRECT_URL,
   });
   if (error) throw error;
 }
@@ -78,7 +96,7 @@ export async function signInWithGoogle() {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const { data, error } = await supabase.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: 'digitalbalance://auth/callback', skipBrowserRedirect: true },
+    options: { redirectTo: AUTH_REDIRECT_URL, skipBrowserRedirect: true },
   });
   if (error) throw error;
   if (data.url) await openUrl(data.url);
@@ -333,7 +351,7 @@ export async function fetchLeaderboard() {
   if (!supabase) return [];
   const { data, error } = await supabase
     .from('profiles')
-    .select('user_id:id, display_name, total_points:points, created_at, avatar_path')
+    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame')
     .order('points', { ascending: false })
     .limit(50);
   if (error) throw error;
