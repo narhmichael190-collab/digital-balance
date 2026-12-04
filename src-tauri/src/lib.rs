@@ -1695,33 +1695,54 @@ fn save_settings(
         settings.displayName = "Liba Bilancia".into();
     }
 
-    {
+    let autostart_changed = {
         let mut tracker = arc.lock().unwrap();
 
         let coins = tracker.data.settings.coins;
         let owned_rewards = tracker.data.settings.ownedRewards.clone();
+        let autostart_changed = tracker.data.settings.autostartEnabled != settings.autostartEnabled;
 
         settings.coins = coins;
         settings.ownedRewards = owned_rewards;
 
         tracker.data.settings = settings.clone();
         tracker.persist();
-    }
+        autostart_changed
+    };
 
-    let manager = app.autolaunch();
-
-    if settings.autostartEnabled {
-        let _ = manager.enable();
-    } else {
-        let _ = manager.disable();
+    // Theme, display-name, and other setting saves should not call into the
+    // Windows startup manager. Only update autostart when that option changed.
+    if autostart_changed {
+        let manager = app.autolaunch();
+        if settings.autostartEnabled {
+            let _ = manager.enable();
+        } else {
+            let _ = manager.disable();
+        }
     }
 
     let data = {
-        let mut tracker = arc.lock().unwrap();
+        let tracker = arc.lock().unwrap();
         tracker.current_data()
     };
 
     data
+}
+
+#[tauri::command]
+fn spend_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerData, String> {
+    if amount == 0 || amount > 50_000 {
+        return Err("Choose a valid Balance Coin amount.".into());
+    }
+
+    let mut tracker = state.0.lock().unwrap();
+    if tracker.data.settings.coins < amount {
+        return Err("You do not have enough Balance Coins.".into());
+    }
+
+    tracker.data.settings.coins -= amount;
+    tracker.persist();
+    Ok(tracker.current_data())
 }
 
 #[tauri::command]
@@ -2482,6 +2503,7 @@ pub fn run() {
             get_running_apps,
             get_protection_apps,
             save_settings,
+            spend_balance_coins,
             save_category,
             set_tracking_paused,
             complete_focus_session,

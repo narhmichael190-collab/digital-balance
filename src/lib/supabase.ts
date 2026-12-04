@@ -334,6 +334,27 @@ export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus
   return result;
 }
 
+export async function updateProfileEquippedFrame(frameId: string) {
+  if (!supabase) return;
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('You are not signed in.');
+  const valid = /^frame:[a-z0-9-]+$/.test(frameId) ? frameId : 'frame:classic';
+  const { error } = await supabase
+    .from('profiles')
+    .update({ equipped_frame: valid, updated_at: new Date().toISOString() })
+    .eq('id', auth.user.id);
+  if (error) throw error;
+}
+
+export async function exchangeBalanceCoinsForPoints(coins: number) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  if (!Number.isFinite(coins) || coins < 10 || coins % 10 !== 0) {
+    throw new Error('Exchange Balance Coins in multiples of 10.');
+  }
+  const { data, error } = await supabase.rpc('exchange_balance_coins_for_points', { p_coins: Math.round(coins) });
+  if (error) throw error;
+  return Number(data ?? 0);
+}
 export async function updateProfileDisplayName(displayName: string) {
   if (!supabase) return;
   const clean = displayName.trim().slice(0, 28);
@@ -349,11 +370,28 @@ export async function updateProfileDisplayName(displayName: string) {
 
 export async function fetchLeaderboard() {
   if (!supabase) return [];
-  const { data, error } = await supabase
+
+  const primary = await supabase
     .from('profiles')
     .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame')
     .order('points', { ascending: false })
     .limit(50);
+
+  let data = primary.data;
+  let error = primary.error;
+
+  if (error) {
+    const fallback = await supabase
+      .from('profiles')
+      .select('user_id:id, display_name, total_points:points, created_at, avatar_path')
+      .order('points', { ascending: false })
+      .limit(50);
+
+  // @ts-ignore -- intentional migration fallback: legacy profiles may not have equipped_frame yet.
+    data = fallback.data;
+    error = fallback.error;
+  }
+
   if (error) throw error;
 
   return await Promise.all((data ?? []).map(async (row) => ({
@@ -361,7 +399,6 @@ export async function fetchLeaderboard() {
     avatar_url: await signedAvatarUrl(row.avatar_path),
   })));
 }
-
 export async function awardFocusPoints(minutes: number) {
   if (!supabase) return { points: 0 };
   const { data, error } = await supabase.rpc('award_focus_points', { p_minutes: Math.round(minutes) });
@@ -374,7 +411,9 @@ export async function awardFocusPoints(minutes: number) {
 
 export type FeedbackCategory = 'bug' | 'concern' | 'suggestion' | 'general';
 
-export async function submitFeedback(category: FeedbackCategory, message: string) {
+export type FeedbackAttachment = { filename: string; contentType: string; contentBase64: string };
+
+export async function submitFeedback(category: FeedbackCategory, message: string, attachments: FeedbackAttachment[] = []) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const clean = message.trim();
   if (clean.length < 5) throw new Error('Please write a little more so the feedback is useful.');
@@ -382,8 +421,9 @@ export async function submitFeedback(category: FeedbackCategory, message: string
   const allowed: FeedbackCategory[] = ['bug', 'concern', 'suggestion', 'general'];
   if (!allowed.includes(category)) throw new Error('Choose a valid feedback type.');
 
+  if (attachments.length > 2) throw new Error('You can attach up to two images.');
   const { data, error } = await supabase.functions.invoke('submit-feedback', {
-    body: { category, message: clean },
+    body: { category, message: clean, attachments },
   });
 
   if (error) throw error;

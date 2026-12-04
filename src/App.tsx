@@ -30,6 +30,8 @@ import {
   submitFeedback,
   fetchCurrentSeasonProgress,
   claimCurrentSeasonReward,
+  exchangeBalanceCoinsForPoints,
+  updateProfileEquippedFrame,
 } from './lib/supabase';
 import {
   completeFocusSession,
@@ -45,6 +47,7 @@ import {
   saveAppLimit,
   saveCategory,
   saveSettings,
+  spendBalanceCoins,
   setFocusProtection,
   setTrackingPaused,
 } from './lib/tauri';
@@ -139,6 +142,78 @@ function profileProgressLabel(points: number): string {
   return `${formatPoints(next.points - points)} points to ${next.label}`;
 }
 
+const PROFILE_MILESTONE_NOTICE_KEY = 'liba-bilancia-profile-milestone-notified-v1';
+
+function notifyProfileMilestone(userId: string | null | undefined, points: number, setNotice: (message: string) => void) {
+  if (!userId || !Number.isFinite(points)) return;
+
+  const unlocked = getProfileMilestones(Math.max(0, points));
+  if (!unlocked.length) return;
+
+  let lastNotifiedPoints = 0;
+  try {
+    lastNotifiedPoints = Number(localStorage.getItem(`${PROFILE_MILESTONE_NOTICE_KEY}:${userId}`) || '0');
+  } catch {
+    lastNotifiedPoints = 0;
+  }
+
+  const newlyUnlocked = unlocked.filter(item => item.points > lastNotifiedPoints);
+  if (!newlyUnlocked.length) return;
+
+  const highest = newlyUnlocked[newlyUnlocked.length - 1];
+
+  try {
+    localStorage.setItem(`${PROFILE_MILESTONE_NOTICE_KEY}:${userId}`, String(highest.points));
+  } catch {
+    // The feature still works for this session even if localStorage is unavailable.
+  }
+
+  if (newlyUnlocked.length === 1) {
+    setNotice(`🏆 Milestone unlocked — ${highest.label}! You reached ${formatPoints(highest.points)} leaderboard points. Your public profile prestige is now visible to everyone.`);
+  } else {
+    setNotice(`🏆 ${newlyUnlocked.length} milestones unlocked — ${highest.label} is now yours! Your public profile prestige is visible to everyone.`);
+  }
+}
+
+type InboxNotification = {
+  id: string;
+  kind: 'milestone' | 'update' | 'sync' | 'system';
+  title: string;
+  body: string;
+  createdAt: number;
+  unread: boolean;
+  action?: 'update';
+};
+
+const NOTIFICATION_STORAGE_KEY = 'liba-bilancia-notification-inbox-v3';
+const NOTIFICATION_MILESTONE_KEY = 'liba-bilancia-notification-milestone-v3';
+
+function readInboxNotifications(ownerId: string): InboxNotification[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(`${NOTIFICATION_STORAGE_KEY}:${ownerId}`) || '[]') as InboxNotification[];
+    return Array.isArray(parsed) ? parsed.slice(0, 40) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveInboxNotifications(ownerId: string, items: InboxNotification[]) {
+  try {
+    localStorage.setItem(`${NOTIFICATION_STORAGE_KEY}:${ownerId}`, JSON.stringify(items.slice(0, 40)));
+  } catch {}
+}
+
+function notificationAge(timestamp: number) {
+  const diff = Math.max(0, Date.now() - timestamp);
+  const minutes = Math.floor(diff / 60000);
+  if (minutes < 1) return 'now';
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d`;
+  return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
 const categories: Category[] = ['Productive', 'Distracting', 'Communication', 'Media', 'Neutral'];
 const DAILY_TARGET_PRESETS = [30, 60, 90, 120, 180] as const;
 type View = 'Home' | 'Focus' | 'Insights' | 'Control' | 'Wellbeing' | 'Challenges' | 'Season' | 'Rewards' | 'Leaderboard' | 'Journal' | 'Settings';
@@ -252,8 +327,10 @@ const THEME_FONTS: Record<string,string> = {
 function themeForIndex(index: number, name?: string) {
   const baseName = name ?? BASE_THEME_NAMES[(Math.max(1,index)-1) % BASE_THEME_NAMES.length];
   const palette = THEME_PALETTES[baseName] ?? THEME_PALETTES.Obsidian;
-  const accentShift = Math.floor(Math.max(0,index) / 8) % 2;
-  return { ...palette, accent2: accentShift ? palette.accent : palette.accent2, text: baseName === 'Glass' ? '#0f172a' : '#e8eef7', font: THEME_FONTS[baseName] ?? '"Open Sans", "Segoe UI", sans-serif' };
+  const flux = index > BASE_THEME_NAMES.length;
+  return flux
+    ? { ...palette, accent: palette.accent2, accent2: palette.accent, bg: `color-mix(in srgb, ${palette.bg} 88%, ${palette.accent2} 12%)`, panel: `color-mix(in srgb, ${palette.panel} 90%, ${palette.accent2} 10%)`, panel2: `color-mix(in srgb, ${palette.panel2} 88%, ${palette.accent} 12%)`, text: baseName === 'Glass' ? '#0f172a' : '#e8eef7', font: THEME_FONTS[baseName] ?? '"Open Sans", "Segoe UI", sans-serif' }
+    : { ...palette, text: baseName === 'Glass' ? '#0f172a' : '#e8eef7', font: THEME_FONTS[baseName] ?? '"Open Sans", "Segoe UI", sans-serif' };
 }
 
 const THEME_CATALOG: Reward[] = Array.from({ length: 100 }, (_, index) => {
@@ -270,6 +347,9 @@ const EXTRA_REWARDS: Reward[] = [
   { id: 'frame:neon', name: 'Neon Frame', description: 'Animated glow around your identity chip.', price: 300, kind: 'frame', accent: '#22d3ee' },
   { id: 'frame:gold', name: 'Gold Frame', description: 'Premium animated-gold profile edge.', price: 450, kind: 'frame', accent: '#facc15' },
   { id: 'frame:prism', name: 'Prism Frame', description: 'Color-shifting frame with a soft spectrum glow.', price: 900, kind: 'frame', accent: '#c084fc' },
+  { id: 'frame:aurora', name: 'Aurora Frame', description: 'Cool aurora glow that follows your public identity.', price: 650, kind: 'frame', accent: '#34d399' },
+  { id: 'frame:ember', name: 'Ember Frame', description: 'Warm ember edge for a bold public profile.', price: 800, kind: 'frame', accent: '#fb923c' },
+  { id: 'frame:cyber', name: 'Cyber Frame', description: 'Electric lime profile edge with a sharp tech glow.', price: 1100, kind: 'frame', accent: '#a3e635' },
   { id: 'effect:orbit', name: 'Orbit Focus', description: 'Orbit rings around the Focus timer.', price: 400, kind: 'effect', accent: '#818cf8' },
   { id: 'effect:pulse', name: 'Pulse Focus', description: 'Rhythmic focus glow while a session runs.', price: 350, kind: 'effect', accent: '#34d399' },
   { id: 'effect:matrix', name: 'Matrix Focus', description: 'Sharper scanline motion around the timer.', price: 750, kind: 'effect', accent: '#a3e635' },
@@ -623,6 +703,8 @@ export default function App() {
   const [seasonError, setSeasonError] = useState('');
   const [seasonClaimBusy, setSeasonClaimBusy] = useState(false);
   const [notice, setNotice] = useState('');
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notifications, setNotifications] = useState<InboxNotification[]>([]);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [closePrompt, setClosePrompt] = useState(false);
@@ -667,6 +749,89 @@ export default function App() {
   const [offlineProfile, setOfflineProfile] = useState<OfflineProfileSnapshot | null>(() => readOfflineProfile());
 
   useEffect(() => { dataRef.current = data; }, [data]);
+  const notificationOwnerId = user?.id ?? 'local-device';
+
+  useEffect(() => {
+    setNotifications(readInboxNotifications(notificationOwnerId));
+  }, [notificationOwnerId]);
+
+  useEffect(() => {
+    saveInboxNotifications(notificationOwnerId, notifications);
+  }, [notificationOwnerId, notifications]);
+
+  function pushInboxNotification(item: Omit<InboxNotification, 'createdAt' | 'unread'>) {
+    setNotifications(current => {
+      if (current.some(existing => existing.id === item.id)) return current;
+      return [
+        { ...item, createdAt: Date.now(), unread: true },
+        ...current,
+      ].slice(0, 40);
+    });
+  }
+
+  function markAllNotificationsRead() {
+    setNotifications(current => current.map(item => ({ ...item, unread: false })));
+  }
+
+  function markNotificationRead(id: string) {
+    setNotifications(current => current.map(item =>
+      item.id === id ? { ...item, unread: false } : item
+    ));
+  }
+
+  function dismissNotification(id: string) {
+    setNotifications(current => current.filter(item => item.id !== id));
+  }
+
+  const unreadNotificationCount = notifications.filter(item => item.unread).length;
+
+  useEffect(() => {
+    if (!update) return;
+
+    pushInboxNotification({
+      id: `release:${update.version}`,
+      kind: 'update',
+      title: `Liba Bilancia ${update.version} is available`,
+      body: 'A new release is ready. Open this notification to download or install it.',
+      action: 'update',
+    });
+  }, [update?.version]);
+
+  useEffect(() => {
+    if (!user?.id || !leaderboard.length) return;
+
+    const me = leaderboard.find(row => row.user_id === user.id);
+    if (!me) return;
+
+    const points = Number(me.total_points ?? 0);
+    const unlocked = getProfileMilestones(points);
+    if (!unlocked.length) return;
+
+    let lastNotifiedPoints = 0;
+    try {
+      lastNotifiedPoints = Number(localStorage.getItem(`${NOTIFICATION_MILESTONE_KEY}:${user.id}`) || '0');
+    } catch {}
+
+    const newlyUnlocked = unlocked.filter(item => item.points > lastNotifiedPoints);
+    if (!newlyUnlocked.length) return;
+
+    const highest = newlyUnlocked[newlyUnlocked.length - 1];
+
+    try {
+      localStorage.setItem(`${NOTIFICATION_MILESTONE_KEY}:${user.id}`, String(highest.points));
+    } catch {}
+
+    pushInboxNotification({
+      id: `milestone:${user.id}:${highest.id}`,
+      kind: 'milestone',
+      title: newlyUnlocked.length === 1
+        ? `Milestone unlocked — ${highest.label}`
+        : 'Multiple milestones unlocked',
+      body: newlyUnlocked.length === 1
+        ? `You reached ${formatPoints(highest.points)} leaderboard points. Your ${highest.title} prestige is now visible to everyone.`
+        : `You unlocked ${newlyUnlocked.map(item => item.label).join(', ')}. Your public profile prestige is now visible to everyone.`,
+    });
+  }, [leaderboard, user?.id]);
   useEffect(() => {
     let alive = true;
     void invoke<ActivityRecord[]>('get_wellbeing_records').then(records => { if (alive) setActivityRecords(records); }).catch(error => { console.warn('Could not load wellbeing history:', error); });
@@ -1118,7 +1283,7 @@ export default function App() {
     const unlisten = listen<{ app: string; warning: number }>('focus-warning', (event) => {
       const count = Number(event.payload?.warning ?? 1);
       const label = count > 1 ? `Warning ${count}` : 'Casual Focus warning';
-      setNotice(`${label} â€” ${event.payload?.app ?? 'That app'} is protected. Casual Focus will warn you, not close it.`);
+      setNotice(`${label} — ${event.payload?.app ?? 'That app'} is protected. Casual Focus will warn you, not close it.`);
     });
 
     return () => { void unlisten.then((off) => off()); };
@@ -1220,8 +1385,24 @@ export default function App() {
   const score = data ? scoreFor(data) : 0;
   const displayName = profileDisplayName || data?.settings.displayName || user?.user_metadata?.name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Liba Bilancia';
 
-  async function refreshLeaderboard() { if (!supabase) return; try { setLeaderboard(await fetchLeaderboard()); } catch (error) { console.error(error); setNotice('Could not load the global leaderboard.'); } }
-  useEffect(() => { if (view === 'Leaderboard' && user) void refreshLeaderboard(); }, [view, user]);
+  async function refreshLeaderboard() {
+    if (!supabase) return;
+
+    try {
+      const nextLeaderboard = await fetchLeaderboard();
+      setLeaderboard(nextLeaderboard);
+
+      const me = user ? nextLeaderboard.find(row => row.user_id === user.id) : null;
+      if (me) {
+        notifyProfileMilestone(me.user_id, Number(me.total_points ?? 0), setNotice);
+      }
+    } catch (error) {
+      console.error(error);
+      setNotice('Could not load the global leaderboard.');
+    }
+  }
+  useEffect(() => { if (!user || !isOnline) return; void refreshLeaderboard(); }, [user?.id, isOnline]);
+  useEffect(() => { if (view === 'Leaderboard' && user) void refreshLeaderboard(); }, [view, user?.id]);
 
   async function refreshSeasonProgress() {
     if (!user || !supabase || !isOnline) return;
@@ -1507,27 +1688,43 @@ export default function App() {
   async function equip(reward:Reward){
     if(!data)return;
     try{
-      const next = await equipReward(reward.id);
+      const next=await equipReward(reward.id);
       setData(next);
-
-      if(reward.kind === 'frame' && user && supabase && navigator.onLine){
-        try{
-          const { error } = await supabase
-            .from('profiles')
-            .update({ equipped_frame: reward.id, updated_at: new Date().toISOString() })
-            .eq('id', user.id);
-          if(error) throw error;
-          await refreshLeaderboard();
-        }catch(error){
-          console.warn('Public profile frame sync failed:', error);
-          setNotice(`${reward.name} equipped locally. Public profile sync will retry when online.`);
-          return;
-        }
+      if(reward.kind==='frame'&&user&&supabase&&isOnline){
+        try{await updateProfileEquippedFrame(reward.id);}
+        catch(error){console.warn('Public profile frame sync failed:',error);setNotice(`${reward.name} equipped locally. Public profile sync will retry when available.`);return;}
       }
-
       setNotice(`${reward.name} equipped.`);
     }catch(error){setNotice(error instanceof Error?error.message:'Could not equip that reward.');}
   }
+  async function exchangeCoinsForLeaderboardPoints(coins:number){
+    if(!data)return;
+    if(!user||!supabase||!isOnline){
+      setNotice('Connect to the internet to exchange Balance Coins for leaderboard points.');
+      return;
+    }
+    const amount=Math.floor(Number(coins));
+    if(!Number.isFinite(amount)||amount<10||amount%10!==0){
+      setNotice('Choose a Balance Coin amount in multiples of 10.');
+      return;
+    }
+    if(amount>data.settings.coins){
+      setNotice(`You need ${(amount-data.settings.coins).toLocaleString()} more Balance Coins.`);
+      return;
+    }
+    try{
+      const points=await exchangeBalanceCoinsForPoints(amount);
+      const next=await saveSettings({...data.settings,coins:data.settings.coins-amount});
+      setData(next);
+      setNotice(`Exchange complete - ${amount.toLocaleString()} Balance Coins became ${points.toLocaleString()} leaderboard points.`);
+      void refreshLeaderboard();
+      void refreshSeasonProgress();
+    }catch(error){
+      console.error('Balance Coin exchange failed:',error);
+      setNotice(error instanceof Error?error.message:'Could not exchange Balance Coins right now.');
+    }
+  }
+
   function previewWindowKey(now = new Date()) { const d = new Date(now); const day = d.getDay(); const mondayOffset = day === 0 ? -6 : 1 - day; d.setDate(d.getDate() + mondayOffset); return d.toISOString().slice(0,10); }
   function previewState() {
     try { const raw = localStorage.getItem('liba-bilancia-theme-previews'); const parsed = raw ? JSON.parse(raw) as { week?: string; dates?: string[] } : {}; const week = previewWindowKey(); const dates = parsed.week === week ? (parsed.dates ?? []) : []; return { week, dates }; } catch { return { week: previewWindowKey(), dates: [] as string[] }; }
@@ -1585,11 +1782,11 @@ export default function App() {
   };
   const rootClass=`app-shell ${sidebarCollapsed?'sidebar-collapsed':''} ${(focusRunning || focusCompleted)?'focus-active':''}`;
 
-  return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-')} data-view={view} onContextMenu={event=>event.preventDefault()}>
+return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-')} data-view={view} onContextMenu={event=>event.preventDefault()}>
     <aside className="sidebar">
       <div className="brand-row"><div className="brand" data-onboarding-target="brand"><BrandMark />{!sidebarCollapsed&&<div><strong>Liba Bilancia</strong><span>Own your screen time.</span></div>}</div><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?'Show sidebar':'Hide sidebar'} aria-label={sidebarCollapsed?'Show sidebar':'Hide sidebar'}><Icon name="menu" size={17}/></button></div>
             <div className="sidebar-nav-scroll"><nav className="nav-list">{([['Home','grid'],['Focus','focus'],['Insights','insights'],['Control','control'],['Wellbeing','activity'],['Challenges','target'],['Season','sparkles'],['Rewards','shop'],['Leaderboard','trophy'],['Journal','book-open'],['Settings','settings']] as [View,string][]).map(([id,icon])=>{const locked=Boolean(activitySession&&id!=='Wellbeing');return <button key={id} disabled={locked} className={`nav-item ${view===id?'active':''} ${locked?'session-locked-nav':''}`} onClick={()=>go(id)} title={locked?'Finish the current wellbeing activity first':id}><Icon name={icon}/>{!sidebarCollapsed&&<span>{id}</span>}</button>})}</nav></div>
-      <div className="sidebar-progress" data-onboarding-target="daily-focus" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'✓ Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met — keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">🔥 {streak}d</strong></div></div>
+      <div className="sidebar-progress" data-onboarding-target="daily-focus" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met - keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">Streak {streak}d</strong></div></div>
       <div className="sidebar-bottom"><div className="sidebar-account">
         <button type="button" className="sidebar-account-profile" title="Open profile settings" onClick={()=>go('Settings')}>
           <span className="sidebar-account-avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</span>
@@ -1598,12 +1795,92 @@ export default function App() {
         <button type="button" className="sidebar-account-signout" title="Sign out" aria-label="Sign out" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>
           <Icon name="log-out" size={15}/>{!sidebarCollapsed&&<span>Sign out</span>}
         </button>
-      </div><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{formatPoints(data.settings.coins)}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'▶':'Ⅱ'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
+      </div><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{formatPoints(data.settings.coins)}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'Resume':'Pause'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
     </aside>
 
     <main className="main-pane">
-      <header className="topbar"><div><h1>{view}</h1></div><div className="top-actions"><button className="command-btn" disabled={Boolean(activitySession)} onClick={()=>setPaletteOpen(true)}><span>Command</span><kbd>Ctrl K</kbd></button><div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div><button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Rewards" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span><div className="profile-chip"><button type="button" className="profile-main" title="Open Settings" onClick={()=>go('Settings')}><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div></div></header>
-      {!isOnline&&<div className="offline-banner"><strong>Offline mode</strong><span>Liba Bilancia keeps tracking locally. Sign-in, leaderboard sync, activity rewards and updates need an internet connection.</span></div>}{notice&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>×</span></button>}
+      <header className="topbar">
+        <div><h1>{view}</h1></div>
+        <div className="top-actions">
+          <div className="notification-zone">
+            <button
+              type="button"
+              className={`notification-bell ${notificationsOpen ? 'open' : ''}`}
+              disabled={Boolean(activitySession)}
+              aria-label={unreadNotificationCount ? `${unreadNotificationCount} unread notifications` : 'Notifications'}
+              aria-expanded={notificationsOpen}
+              onClick={()=>{
+                const next=!notificationsOpen;
+                setNotificationsOpen(next);
+                if(next&&unreadNotificationCount>0) markAllNotificationsRead();
+              }}
+            >
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4"/>
+              </svg>
+              {unreadNotificationCount>0&&<span className="notification-bell-dot" aria-hidden="true"/>}
+            </button>
+
+            {notificationsOpen&&<div className="notification-popover" role="dialog" aria-label="Notifications">
+              <div className="notification-popover-head">
+                <div>
+                  <span className="section-label">INBOX</span>
+                  <h3>Notifications</h3>
+                </div>
+                <div className="notification-popover-actions">
+                  {unreadNotificationCount>0&&<button type="button" className="notification-mark-btn" onClick={markAllNotificationsRead}>Mark read</button>}
+                  <button type="button" className="notification-close-btn" aria-label="Close notifications" onClick={()=>setNotificationsOpen(false)}>x</button>
+                </div>
+              </div>
+
+              <div className="notification-list">
+                {notifications.length
+                  ? notifications.map(item=><article key={item.id} className={`notification-item ${item.unread?'unread':''}`}>
+                      <button type="button" className="notification-item-main" onClick={()=>markNotificationRead(item.id)}>
+                        <span className={`notification-item-icon ${item.kind}`} aria-hidden="true">
+                          {item.kind==='milestone'?'M':item.kind==='update'?'U':item.kind==='sync'?'S':'i'}
+                        </span>
+                        <span className="notification-item-copy">
+                          <strong>{item.title}</strong>
+                          <span>{item.body}</span>
+                          <small>{notificationAge(item.createdAt)}</small>
+                        </span>
+                        {item.unread&&<i className="notification-unread-dot" aria-hidden="true"/>}
+                      </button>
+                      <div className="notification-item-actions">
+                        {item.action==='update'&&update&&<button
+                          type="button"
+                          className="primary-btn small"
+                          onClick={()=>{
+                            markNotificationRead(item.id);
+                            setNotificationsOpen(false);
+                            void (updateDownloaded ? installAvailableUpdate() : downloadAvailableUpdate());
+                          }}
+                        >
+                          {updateDownloaded?'Install':'View update'}
+                        </button>}
+                        <button type="button" className="notification-dismiss" onClick={()=>dismissNotification(item.id)} aria-label={`Dismiss ${item.title}`}>x</button>
+                      </div>
+                    </article>)
+                  : <div className="notification-empty">
+                      <div className="notification-empty-bell">!</div>
+                      <strong>You are all caught up.</strong>
+                      <span>Milestones, releases, and important events will appear here.</span>
+                    </div>}
+              </div>
+            </div>}
+          </div>
+
+          <div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div>
+          <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Rewards" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
+          <span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span>
+          <div className="profile-chip"><button type="button" className="profile-main" title="Open Settings" onClick={()=>go('Settings')}><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
+        </div>
+      </header>
+
+      {!isOnline&&<div className="offline-banner"><strong>Offline mode</strong><span>Liba Bilancia keeps tracking locally. Sign-in, leaderboard sync, activity rewards and updates need an internet connection.</span></div>}
+      {notice&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>x</span></button>}
+
       {update&&<div className={`update-banner ${updatePhase==='downloading'?'is-downloading':''}`} role="status">
         <div className="update-copy">
           <span className="section-label">{updatePhase==='downloading'?'Downloading update':updateDownloaded?'Update downloaded':updatePhase==='installing'?'Installing update':'Update available'}</span>
@@ -1613,29 +1890,30 @@ export default function App() {
             <div className="update-progress" role="progressbar" aria-label="Update download progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={updateContentLength&&updateContentLength>0?Math.min(100,Math.round(updateDownloadedBytes/updateContentLength*100)):undefined}>
               <span className={updateContentLength&&updateContentLength>0?'':'indeterminate'} style={updateContentLength&&updateContentLength>0?{width:`${Math.min(100,(updateDownloadedBytes/updateContentLength)*100)}%`}:undefined}/>
             </div>
-            <small>{updateContentLength&&updateContentLength>0?`${Math.min(100,Math.round(updateDownloadedBytes/updateContentLength*100))}% · ${formatUpdaterBytes(updateDownloadedBytes)} of ${formatUpdaterBytes(updateContentLength)}`:`${formatUpdaterBytes(updateDownloadedBytes)} downloaded · preparing progress total`}</small>
+            <small>{updateContentLength&&updateContentLength>0?`${Math.min(100,Math.round(updateDownloadedBytes/updateContentLength*100))}% - ${formatUpdaterBytes(updateDownloadedBytes)} of ${formatUpdaterBytes(updateContentLength)}`:`${formatUpdaterBytes(updateDownloadedBytes)} downloaded - preparing progress total`}</small>
           </div>}
-          {updateDownloaded&&<small className="update-complete-meta">Download complete · {formatUpdaterBytes(updateDownloadedBytes)}</small>}
+          {updateDownloaded&&<small className="update-complete-meta">Download complete - {formatUpdaterBytes(updateDownloadedBytes)}</small>}
           {updateError&&<div className="update-error" role="alert"><strong>Update failed</strong><pre>{updateError}</pre></div>}
         </div>
         <div className="update-actions">
           <button className="ghost-btn small" onClick={()=>void dismissAvailableUpdate()} disabled={updateBusy}>Later</button>
-          <button className="primary-btn small" onClick={()=>void (updateDownloaded?installAvailableUpdate():downloadAvailableUpdate())} disabled={updateBusy||updatePhase==='installing'}>{updatePhase==='downloading'?'Downloading…':updatePhase==='installing'?'Installing…':updateDownloaded?'Install & restart':'Download update'}</button>
+          <button className="primary-btn small" onClick={()=>void (updateDownloaded?installAvailableUpdate():downloadAvailableUpdate())} disabled={updateBusy||updatePhase==='installing'}>{updatePhase==='downloading'?'Downloading...':updatePhase==='installing'?'Installing...':updateDownloaded?'Install & restart':'Download update'}</button>
         </div>
       </div>}
+
       {quote&&<div className="motivation-toast"><div><span className="section-label">Lock In</span><strong>{quote}</strong><small>Liba Bilancia noticed a distraction pattern.</small></div><div className="motivation-actions"><button className="ghost-btn small" onClick={()=>setQuote(null)}>Dismiss</button><button className="primary-btn small" onClick={()=>{setQuote(null);void startFocus();}}>Start Focus</button></div></div>}
-      {view==='Home'&&<Overview data={data} score={score} today={today} topApps={topApps} streak={streak} onStartFocus={()=>void startFocus()} onGo={go} currentRemaining={currentRemaining} appName={appName}/>} 
+
+      {view==='Home'&&<Overview data={data} score={score} today={today} topApps={topApps} streak={streak} onStartFocus={()=>void startFocus()} onGo={go} currentRemaining={currentRemaining} appName={appName}/>}
       {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{setFocusRunning(false);setFocusRemaining(focusMinutes*60);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
-      {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>} 
+      {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>}
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity}/>}
-      {view==='Challenges'&&<ChallengesPage data={data} streak={streak} />}
+      {view==='Challenges'&&<ChallengesPage data={data} setData={setData} streak={streak}/>}
       {view==='Season'&&<SeasonPage progress={seasonProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
- 
-      {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview}/>} 
-      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} refresh={refreshLeaderboard}/>} 
-      {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData}/>} 
-      {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl} onRestartWorkshop={restartWorkshop}/>} 
+      {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints}/>}
+      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} refresh={refreshLeaderboard}/>}
+      {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData}/>}
+      {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl} onRestartWorkshop={restartWorkshop}/>}
     </main>
 
     {paletteOpen&&<CommandPalette onClose={()=>setPaletteOpen(false)} onGo={go} onStartFocus={()=>{setPaletteOpen(false);void startFocus();}}/>}
@@ -1653,8 +1931,6 @@ function PasswordRecoveryScreen({user,onComplete,onCancel}:{user:User;onComplete
   const [confirmPassword,setConfirmPassword]=useState('');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
-  const [pendingConfirmationEmail,setPendingConfirmationEmail]=useState('');
-  const [resetCooldown,setResetCooldown]=useState(0);
 
   const submit=async()=>{
     if(busy) return;
@@ -1982,7 +2258,7 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
     let secs=data.sessions
       .filter(session=>{const end=new Date(session.ended_at);return end>=day&&end<next;})
       .reduce((sum,session)=>sum+session.duration_secs,0);
-    if(index===dayLabels.length-1 && new Date().toDateString()===day.toDateString()) secs=Math.max(secs,today.tracked*60);
+    if(index===dayLabels.length-1 && new Date().toDateString()===day.toDateString()) secs=Math.max(secs,today.tracked);
     return {label,secs};
   });
   const maxWeek=Math.max(1,...weekBars.map(item=>item.secs));
@@ -2444,7 +2720,12 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
   const quickActivities=ACTIVITY_LIBRARY.filter(activity=>activity.minutes<=4).slice(0,4);
   return <div className="wellbeing-page"><section className="wellbeing-hero wellbeing-hero-soft panel" data-onboarding-target="wellbeing-hero"><div className="wellbeing-hero-copy"><div className="wellbeing-hero-mark" aria-hidden="true">🌿</div><div><span className="section-label">WELLBEING</span><h2>Make space for a better minute.</h2><p>Guided resets that change with you, so you can step away from the screen without having to think about the next step.</p></div></div><div className="wellbeing-score wellbeing-score-soft"><strong>{todayPoints}</strong><span>points today</span><small>{todayRecords.length}/3 rewarded sessions</small></div></section><section className="wellbeing-daily panel wellbeing-daily-soft"><div><span className="section-label">TODAY</span><h3>Your wellbeing rhythm</h3></div><div className="wellbeing-metrics"><div><strong>{todayRecords.length}</strong><span>completed</span></div><div><strong>{todayPoints}</strong><span>points</span></div><div><strong>{records.length}</strong><span>all-time sessions</span></div></div></section><section className="quick-wellbeing panel quick-wellbeing-soft" data-onboarding-target="quick-wellbeing"><div className="quick-wellbeing-head"><div><span className="section-label">QUICK RESET</span><h3>A few minutes can change the feel of the day.</h3><p>Pick something short when you need a small reset between tasks.</p></div><span className="quick-wellbeing-badge">3–4 min</span></div><div className="quick-wellbeing-grid">{quickActivities.map(activity=><article className="quick-wellbeing-card quick-wellbeing-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start reset</button></article>)}</div></section>{groups.map(group=><section className="wellbeing-group wellbeing-group-soft" key={group.category}><div className="wellbeing-group-head"><div className="wellbeing-group-title"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(group.category).emoji}</span><div><span className="section-label">{activityMeta(group.category).label}</span><h3>{activityMeta(group.category).description}</h3></div></div><span className="mini-pill">{group.items.length} activities</span></div><div className="activity-grid">{group.items.map(activity=><article className="activity-card panel activity-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><div className="activity-preview-steps">{activity.steps.slice(0,2).map(step=><span key={step.title}>{step.title}</span>)}</div><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start guided activity</button></article>)}</div></section>)}</div>;
 }
-function RewardsPage({data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void}){
+function RewardsPage({
+  onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>}) {
+  const [exchangePoints,setExchangePoints]=useState(10);
+  const exchangeCoinsNeeded=Math.max(0,Math.min(10000,Math.floor(Number(exchangePoints)||0)*10));
+  const exchangeValidation=exchangePoints<1?'Enter at least 1 leaderboard point.':exchangePoints>1000?'The maximum exchange is 1,000 leaderboard points at once.':exchangeCoinsNeeded>data.settings.coins?`Insufficient Balance Coins - you have ${formatPoints(data.settings.coins)}, but need ${formatPoints(exchangeCoinsNeeded)}.`:'';
+  const exchangeCanSubmit=!exchangeValidation&&exchangeCoinsNeeded>=10&&exchangeCoinsNeeded<=data.settings.coins;
   const owned=new Set(data.settings.ownedRewards);
   const collectionRef=useRef<HTMLElement|null>(null);
   const searchRef=useRef<HTMLInputElement|null>(null);
@@ -2466,13 +2747,47 @@ function RewardsPage({data,rewards:catalog,filter,setFilter,search,setSearch,pre
   const previewInfo=(()=>{try{const raw=localStorage.getItem('liba-bilancia-theme-previews');const parsed=raw?JSON.parse(raw) as {week?:string;dates?:string[]}:{};const day=new Date();const weekday=day.getDay();const mondayOffset=weekday===0?-6:1-weekday;day.setDate(day.getDate()+mondayOffset);const week=day.toISOString().slice(0,10);const dates=parsed.week===week?(parsed.dates??[]):[];return {used:dates.length,today:dates.includes(new Date().toDateString())};}catch{return {used:0,today:false};}})();
   return <div className="rewards-page rewards-v2">
     <section className="reward-hero panel" data-onboarding-target="rewards"><div><span className="section-label">REWARD LAB</span><h2>Build a workspace that feels like yours.</h2><p>Earn Balance Coins from Focus and wellbeing, then turn them into themes, profile frames, and Focus effects. Your visual theme follows you through Home, Focus, and the rest of the app.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Browse themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Clear search</button></div></div><div className="reward-wallet"><span>Balance Coins</span><strong>{formatPoints(data.settings.coins)}</strong><small>{owned.size} rewards owned</small></div></section>
+    <div className="coin-point-exchange">
+  <section className="coin-exchange-panel-v3 panel">
+  <div className="coin-exchange-v3-head">
+    <div>
+      <span className="section-label">LEADERBOARD EXCHANGE</span>
+      <h3>Choose your leaderboard points</h3>
+      <p>Enter the number of leaderboard points you want. Every 1 point costs 10 Balance Coins.</p>
+    </div>
+    <div className="coin-exchange-v3-rate"><span>RATE</span><strong>10</strong><small>coins / point</small></div>
+  </div>
+  <div className="coin-exchange-v3-grid">
+    <div className="coin-exchange-v3-input-card">
+      <div className="coin-exchange-v3-label">LEADERBOARD POINTS</div>
+      <div className="coin-exchange-v3-input-wrap">
+        <span className="coin-exchange-v3-mark">✦</span>
+        <input type="number" min="1" max="1000" step="1" value={exchangePoints} onChange={e=>setExchangePoints(Math.max(0,Math.min(1000,Math.floor(Number(e.target.value)||0))))} aria-label="Leaderboard points to exchange" />
+        <span className="coin-exchange-v3-unit">PTS</span>
+      </div>
+      <div className="coin-exchange-v3-presets">
+        {[10,25,50,100].map(value=><button type="button" key={value} className={exchangePoints===value?'selected':''} onClick={()=>setExchangePoints(value)}>{value}</button>)}
+      </div>
+      <small className="coin-exchange-v3-hint">Choose the exact amount of leaderboard points you want to receive.</small>
+    </div>
+    <div className="coin-exchange-v3-summary">
+      <div className="coin-exchange-v3-summary-row"><span>YOU RECEIVE</span><strong>+{formatPoints(exchangePoints)}<small> leaderboard pts</small></strong></div>
+      <div className="coin-exchange-v3-divider"/>
+      <div className="coin-exchange-v3-summary-row"><span>YOU SPEND</span><strong>{formatPoints(exchangeCoinsNeeded)}<small> Balance Coins</small></strong></div>
+      <div className="coin-exchange-v3-balance">Your balance: {formatPoints(data.settings.coins)} coins</div>
+      {exchangeValidation&&<div className="coin-exchange-v3-error">{exchangeValidation}</div>}
+      <button type="button" className="primary-btn coin-exchange-v3-submit" disabled={!exchangeCanSubmit} onClick={()=>void onExchange(exchangeCoinsNeeded)}><span>Exchange</span><b>→</b></button>
+    </div>
+  </div>
+</section>
+</div>
     <section ref={collectionRef} className="reward-collection panel" id="reward-collection"><div className="reward-toolbar-v2"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}<small>{catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your collection…" aria-label="Search rewards"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
     {featured&&<div className="reward-feature" style={{'--reward-accent':featured.accent} as CSSProperties}><div className="reward-feature-art"><div className="reward-glow"/><span>{featured.kind==='theme'?'Theme':featured.kind==='frame'?'Frame':'Effect'}</span></div><div className="reward-feature-copy"><span className="section-label">FEATURED</span><h3>{featured.name}</h3><p>{featured.description}</p><div className="reward-feature-meta"><strong>{featured.price===0?'Free':`${featured.price.toLocaleString()} coins`}</strong>{owned.has(featured.id)||featured.price===0?<button className="primary-btn small" onClick={()=>void (featured.kind==='theme'?onApplyTheme(featured.id):onEquip(featured))}>{featured.kind==='theme'&&data.settings.theme===featured.id?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={data.settings.coins<featured.price} onClick={()=>void onBuy(featured)}>{data.settings.coins<featured.price?'Not enough coins':'Unlock'}</button>}</div></div></div>}
-    <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;const previewBaseName=reward.name.replace(/ (Core|Flux)$/,'');const previewTheme=reward.kind==='theme'?(THEME_PALETTES[previewBaseName]??THEME_PALETTES.Obsidian):null;const rewardStyle={'--reward-accent':reward.accent,...(previewTheme?{'--reward-preview-bg':previewTheme.bg,'--reward-preview-panel':previewTheme.panel,'--reward-preview-panel2':previewTheme.panel2,'--reward-preview-line':previewTheme.line,'--reward-preview-accent2':previewTheme.accent2,'--reward-preview-text':previewBaseName==='Glass'?'#0f172a':'#e8eef7'}:{})} as CSSProperties;const cardClass=`reward-card-v2 ${isEquipped?'equipped':''} ${reward.kind==='theme'?'reward-theme-card':''}`;return <article key={reward.id} className={cardClass} style={rewardStyle}><div className={`reward-card-art ${reward.kind==='theme'?'reward-theme-art':''}`}>{reward.kind==='theme'?<span className="reward-theme-sigil" aria-hidden="true"><i/><b/></span>:<span>{reward.kind==='frame'?'F':'E'}</span>}</div><div className="reward-card-copy">'<div className="reward-card-title"><strong>{reward.name}</strong>{isEquipped&&<em>Active</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
+    <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;const previewBaseName=reward.name.replace(/ (Core|Flux)$/,'');const previewTheme=reward.kind==='theme'?themeForIndex(themeIndexFromId(reward.id),previewBaseName):null;const rewardStyle={'--reward-accent':previewTheme?.accent??reward.accent,...(previewTheme?{'--reward-preview-bg':previewTheme.bg,'--reward-preview-panel':previewTheme.panel,'--reward-preview-panel2':previewTheme.panel2,'--reward-preview-line':previewTheme.line,'--reward-preview-accent2':previewTheme.accent2,'--reward-preview-text':previewBaseName==='Glass'?'#0f172a':'#e8eef7'}:{})} as CSSProperties;const cardClass=`reward-card-v2 ${isEquipped?'equipped':''} ${reward.kind==='theme'?'reward-theme-card':''}`;return <article key={reward.id} className={cardClass} style={rewardStyle}><div className={`reward-card-art ${reward.kind==='theme'?'reward-theme-art':''}`}>{reward.kind==='theme'?<span className="reward-theme-sigil" aria-hidden="true"><i/><b/></span>:<span>{reward.kind==='frame'?'F':'E'}</span>}</div><div className="reward-card-copy"><div className="reward-card-title"><strong>{reward.name}</strong>{isEquipped&&<em>Active</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
   </div>;
 }
 
-function ChallengesPage({data,streak}:{data:TrackerData;streak:number}){
+function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:TrackerData|null)=>void;streak:number}){
   const todayKey=new Date().toDateString();
   const focusToday=data.focus_sessions.filter(item=>new Date(item.completed_at).toDateString()===todayKey);
   const completedThirty=focusToday.filter(item=>item.minutes>=30).length;
@@ -2778,8 +3093,15 @@ function ChallengesPage({data,streak}:{data:TrackerData;streak:number}){
       cursor: nextCursor
     });
 
+    setData({
+      ...data,
+      settings: {
+        ...data.settings,
+        coins: (data.settings.coins || 0) + reward
+      }
+    });
     setNoticeForChallenge(
-      `Challenge complete â€” +${reward} Balance Coins. A new challenge is ready.`
+      `Challenge complete — +${reward} Balance Coins. A new challenge is ready.`
     );
   };
 
@@ -2879,14 +3201,11 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
   if(me&&meIndex>=25)visibleRows.push(me);
 
   const [profile,setProfile]=useState<{row:AvatarLeaderboardRow;rank:number}|null>(null);
-
-  const openProfile=(row:AvatarLeaderboardRow)=>{
-    setProfile({row,rank:rows.findIndex(item=>item.user_id===row.user_id)+1});
-  };
+  const openProfile=(row:AvatarLeaderboardRow)=>setProfile({row,rank:rows.findIndex(item=>item.user_id===row.user_id)+1});
 
   useEffect(()=>{
     if(!profile)return;
-    const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape')setProfile(null);};
+    const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape')setProfile(null)};
     window.addEventListener('keydown',onKey);
     return()=>window.removeEventListener('keydown',onKey);
   },[profile]);
@@ -2894,97 +3213,60 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
   const memberSince=profile?.row.created_at
     ? new Date(profile.row.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'})
     : 'Member';
+  const profilePoints=profile?Number(profile.row.total_points??0):0;
+  const currentMilestone=profile?getCurrentProfileMilestone(profilePoints):null;
+  const nextMilestone=profile?getNextProfileMilestone(profilePoints):null;
+  const base=currentMilestone?.points??0;
+  const target=nextMilestone?.points??base;
+  const progress=nextMilestone?Math.max(0,Math.min(100,((profilePoints-base)/Math.max(1,target-base))*100)):100;
+  const frame=profile?.row.equipped_frame||'frame:classic';
 
   return <div className="leaderboard-v2">
     <section className="leaderboard-hero panel" data-onboarding-target="leaderboard">
-      <div>
-        <span className="section-label">LEADERBOARD</span>
-        <h2>Progress is better with people around you.</h2>
-        <p>Keep your focus, consistency, and healthy routines moving forward. Spending Balance Coins never lowers your rank.</p>
-      </div>
-      <div className="leaderboard-me">
-        <span>Your rank</span>
-        <strong>{me?'#'+(meIndex+1):'—'}</strong>
-        <small>{me?formatPoints(me.total_points)+' points':'No rank yet'}</small>
-      </div>
+      <div><span className="section-label">LEADERBOARD</span><h2>Progress is better with people around you.</h2><p>Keep your focus, consistency, and healthy routines moving forward. Spending Balance Coins never lowers your rank.</p></div>
+      <div className="leaderboard-me"><span>Your rank</span><strong>{me?'#'+(meIndex+1):'—'}</strong><small>{me?formatPoints(me.total_points)+' points':'No rank yet'}</small></div>
     </section>
 
-    <section className="leaderboard-podium panel">
-      <div className="podium-grid">
-        {topThree.map((row,index)=><button type="button" className={'podium-card place-'+(index+1)} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
+    <section className="leaderboard-podium panel"><div className="podium-grid">
+      {topThree.map((row,index)=>{
+        const badge=getCurrentProfileMilestone(Number(row.total_points??0));
+        return <button type="button" className={'podium-card place-'+(index+1)} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
           <span className={'podium-medal medal-'+(index+1)} aria-label={(index===0?'Gold':index===1?'Silver':'Bronze')+' medal'}>{index===0?'🥇':index===1?'🥈':'🥉'}</span>
           <span className="podium-place">#{index+1}</span>
-          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large" frame={row.equipped_frame}/>
-          <strong>{row.display_name}</strong>
+          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large"/>
+          <strong>{row.display_name}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong>
           <small>{formatPoints(row.total_points)} pts</small>
-        </button>)}
-      </div>
-    </section>
+        </button>;
+      })}
+    </div></section>
 
     <section className="panel leader-main-v2">
-      <div className="panel-head">
-        <div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div>
-        <button className="ghost-btn small" onClick={()=>void refresh()}>Refresh</button>
-      </div>
-      {rows.length
-        ? visibleRows.map(row=><button type="button" className={'leader-row-v2 '+(row.user_id===userId?'me':'')} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
-            <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
-            <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar" frame={row.equipped_frame}/>
-            <div className="leader-copy"><strong>{row.display_name}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
-            <b>{formatPoints(row.total_points)}</b>
-          </button>)
-        : <div className="empty">No leaderboard rows yet.</div>}
+      <div className="panel-head"><div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div><button className="ghost-btn small" onClick={()=>void refresh()}>Refresh</button></div>
+      {rows.length?visibleRows.map(row=>{
+        return <button type="button" className={'leader-row-v2 '+(row.user_id===userId?'me':'')} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
+          <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
+          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar"/>
+          <div className="leader-copy"><strong>{row.display_name}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
+          <b>{formatPoints(row.total_points)}</b>
+        </button>;
+      }):<div className="empty">No leaderboard rows yet.</div>}
     </section>
 
     {profile&&<div className="leader-profile-backdrop" role="presentation" onClick={()=>setProfile(null)}>
       <section className="leader-profile-card panel" role="dialog" aria-modal="true" aria-labelledby="leader-profile-title" onClick={event=>event.stopPropagation()}>
         <button type="button" className="close-dialog-dismiss leader-profile-close" onClick={()=>setProfile(null)} aria-label="Close profile">×</button>
-        {(() => {
-          const points = Number(profile.row.total_points || 0);
-          const currentMilestone = getCurrentProfileMilestone(points);
-          const nextMilestone = getNextProfileMilestone(points);
-          const unlockedMilestones = getProfileMilestones(points);
-          return <>
-            <div className="leader-profile-top">
-              <div className={`leader-profile-avatar-wrap milestone-${currentMilestone?.id || 'none'} ${profile.row.equipped_frame && profile.row.equipped_frame !== 'frame:classic' ? 'has-profile-frame' : ''}`}>
-                <AvatarImage url={profile.row.avatar_url} name={profile.row.display_name} className="leader-profile-avatar" frame={profile.row.equipped_frame}/>
-                {currentMilestone && <span className={`leader-profile-milestone-dot ${currentMilestone.tone}`} title={currentMilestone.description} aria-label={currentMilestone.label}>{currentMilestone.tone === 'legend' ? 'âœ¦' : currentMilestone.tone === 'gold' ? 'â˜…' : 'âœ§'}</span>}
-              </div>
-              <div>
-                <span className="section-label">PUBLIC PROFILE</span>
-                <h3 id="leader-profile-title">{profile.row.display_name}</h3>
-                <small>Member since {memberSince}</small>
-                {currentMilestone && <div className={`leader-profile-title-badge ${currentMilestone.tone}`}><strong>{currentMilestone.label}</strong><span>{currentMilestone.title}</span></div>}
-              </div>
-            </div>
+        <div className="leader-profile-top">
+          <div className={`leader-profile-avatar-frame ${currentMilestone?.id==='locked-in'?'milestone-locked-in':currentMilestone?.id==='elite'?'milestone-elite':currentMilestone?.id==='legend'?'milestone-legend':''}`} data-frame={frame}>
+            <AvatarImage url={profile.row.avatar_url} name={profile.row.display_name} className="leader-profile-avatar"/>
+          </div>
+          <div className="leader-profile-identity"><span className="section-label">PUBLIC PROFILE</span><div className="leader-profile-name-row"><h3 id="leader-profile-title">{profile.row.display_name}</h3>{Number(profile.row.total_points??0)>=1000&&<span className="leader-verified-badge profile" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</div><span className="leader-profile-meta">Member since {memberSince}</span></div>
+        </div>
 
-            <div className="leader-profile-stats">
-              <div><span>GLOBAL RANK</span><strong>#{profile.rank}</strong></div>
-              <div><span>LEADERBOARD POINTS</span><strong>{formatPoints(points)}</strong></div>
-            </div>
+        <div className="leader-profile-stats"><div><span>GLOBAL RANK</span><strong>#{profile.rank}</strong></div><div><span>PROGRESS POINTS</span><strong>{formatPoints(profilePoints)}</strong></div></div>
 
-            <div className="leader-profile-progression">
-              <div className="leader-profile-progression-head">
-                <span>PROFILE PROGRESSION</span>
-                <strong>{nextMilestone ? `${formatPoints(nextMilestone.points)} next` : 'Complete'}</strong>
-              </div>
-              <div className="leader-profile-progress-track"><span style={{width:`${nextMilestone ? Math.min(100, Math.max(0, ((points - (PROFILE_MILESTONES[PROFILE_MILESTONES.findIndex(item => item === nextMilestone) - 1]?.points || 0)) / Math.max(1, nextMilestone.points - (PROFILE_MILESTONES[PROFILE_MILESTONES.findIndex(item => item === nextMilestone) - 1]?.points || 0))) * 100)) : 100}%`}}/></div>
-              <small>{profileProgressLabel(points)}</small>
-            </div>
+        {nextMilestone&&<div className="leader-profile-progress"><small>{formatPoints(nextMilestone.points-profilePoints)} points to {nextMilestone.label}</small><div className="leader-profile-progress-track"><span style={{width:`${progress}%`}}/></div></div>}
 
-            <div className="leader-profile-unlocks">
-              <div className="leader-profile-unlocks-head"><span>UNLOCKED PRESTIGE</span><small>{unlockedMilestones.length}/{PROFILE_MILESTONES.length}</small></div>
-              <div className="leader-profile-unlock-list">
-                {PROFILE_MILESTONES.map(item => {
-                  const unlocked = points >= item.points;
-                  return <span key={item.id} className={`leader-profile-unlock ${unlocked ? `unlocked ${item.tone}` : 'locked'}`}><b>{unlocked ? 'âœ“' : 'â€¢'}</b>{item.label}<small>{formatPoints(item.points)}</small></span>;
-                })}
-              </div>
-            </div>
-
-            <p className="leader-profile-note">Prestige milestones come from leaderboard progress and cannot be purchased. Profile frames come from the Balance Coin shop.</p>
-          </>;
-        })()}
+        <div className="leader-profile-signal"><span className="leader-profile-signal-dot"/><span><strong>LOCKED IN</strong><small>Focus signal</small></span></div><p className="leader-profile-note">Milestones are earned automatically from leaderboard points. Profile frames are Balance Coin cosmetics and are visible to other leaderboard members.</p>
       </section>
     </div>}
   </div>;
@@ -3109,7 +3391,7 @@ function AvatarPicker({user,currentUrl,onSaved}:{user:User|null;currentUrl:strin
   };
   const remove=async()=>{setBusy(true);setError('');try{await removeProfileAvatar();onSaved('');setOpen(false);stopCamera();}catch(err){setError(err instanceof Error?err.message:'Could not remove the profile picture.');}finally{setBusy(false);}};
 
-  return <>{<div className="profile-picture-panel"><div className="profile-picture-preview">{currentUrl?<img src={currentUrl} alt="Profile"/>:user?.email?.slice(0,1).toUpperCase()||'L'}</div><div className="profile-picture-copy"><strong>Profile picture</strong><p>Use a picture from this device or take a selfie with your webcam. Your avatar is shown to signed-in members on the leaderboard.</p><div className="profile-picture-actions"><button type="button" className="primary-btn" onClick={()=>{setError('');setOpen(true)}}>Change picture</button>{currentUrl&&<button type="button" className="ghost-btn" onClick={()=>{setError('');void remove()}} disabled={busy}>Remove</button>}</div></div></div>}
+  return <>{<div className="profile-picture-panel" data-onboarding-target="profile-picture"><div className="profile-picture-preview">{currentUrl?<img src={currentUrl} alt="Profile"/>:user?.email?.slice(0,1).toUpperCase()||'L'}</div><div className="profile-picture-copy"><strong>Profile picture</strong><p>Use a picture from this device or take a selfie with your webcam. Your avatar is shown to signed-in members on the leaderboard.</p><div className="profile-picture-actions"><button type="button" className="primary-btn" onClick={()=>{setError('');setOpen(true)}}>Change picture</button>{currentUrl&&<button type="button" className="ghost-btn" onClick={()=>{setError('');void remove()}} disabled={busy}>Remove</button>}</div></div></div>}
   <input ref={fileRef} type="file" accept="image/*" hidden onChange={e=>{handleFile(e.target.files?.[0]??null);e.currentTarget.value='';}}/>
   {open&&<div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="avatar-picker-title"><div className="avatar-picker-modal"><div className="panel-head"><div><span className="section-label">PROFILE PICTURE</span><h3 id="avatar-picker-title">Choose your picture</h3></div><button className="close-dialog-dismiss" onClick={()=>{setOpen(false);stopCamera();}} aria-label="Close">×</button></div><p className="avatar-picker-note">Pick a device image or use your webcam. Liba Bilancia crops it to a clean square and stores it in your private profile-picture area.</p>{!cameraActive?<div className="avatar-choice-grid"><button type="button" className="avatar-choice-card" onClick={chooseDevice}><span>🖼️</span><strong>Choose from device</strong><small>PNG, JPG, WEBP and other image files.</small></button><button type="button" className="avatar-choice-card" onClick={()=>void startCamera()}><span>📷</span><strong>Use webcam</strong><small>Take a fresh selfie inside Liba Bilancia.</small></button></div>:<div className="camera-box"><div className={`camera-preview ${cameraReady?'ready':''}`}><video ref={videoRef} autoPlay muted playsInline/><div className="camera-frame" aria-hidden="true"/><span className="camera-status">{cameraReady?'Live preview ready':'Starting camera…'}</span></div><div className="camera-actions"><button type="button" className="primary-btn" onClick={()=>void takePhoto()} disabled={busy}>Take photo</button><button type="button" className="ghost-btn" onClick={stopCamera} disabled={busy}>Back</button><button type="button" className="ghost-btn" onClick={()=>void startCamera()} disabled={busy}>Retry camera</button></div></div>}{error&&<div className="login-error avatar-error">{error}</div>}{busy&&<div className="avatar-uploading">Saving profile picture…</div>}</div></div>}
 </>;
@@ -3118,9 +3400,31 @@ function AvatarPicker({user,currentUrl,onSaved}:{user:User|null;currentUrl:strin
 function FeedbackHub({user}:{user:User|null}){
   const [category,setCategory]=useState<'bug'|'concern'|'suggestion'|'general'>('suggestion');
   const [message,setMessage]=useState('');
+  const [attachments,setAttachments]=useState<File[]>([]);
+  const [attachmentPreviews,setAttachmentPreviews]=useState<string[]>([]);
+  const [attachmentError,setAttachmentError]=useState('');
   const [busy,setBusy]=useState(false);
   const [result,setResult]=useState<string|null>(null);
+  const fileRef=useRef<HTMLInputElement|null>(null);
   const maxLength=2000;
+  const maxAttachmentBytes=1.5*1024*1024;
+  useEffect(()=>{
+    const urls=attachments.map(file=>URL.createObjectURL(file));
+    setAttachmentPreviews(urls);
+    return()=>urls.forEach(url=>URL.revokeObjectURL(url));
+  },[attachments]);
+  function addAttachments(files:FileList|File[]){
+    const incoming=Array.from(files);
+    setAttachmentError('');
+    const accepted:File[]=[];
+    for(const file of incoming){
+      if(attachments.length+accepted.length>=2){setAttachmentError('You can attach up to two images.');break;}
+      if(!['image/png','image/jpeg','image/webp','image/gif'].includes(file.type)){setAttachmentError('Choose a PNG, JPG, WEBP, or GIF image.');continue;}
+      if(file.size>maxAttachmentBytes){setAttachmentError('Each image must be 1.5 MB or smaller.');continue;}
+      accepted.push(file);
+    }
+    if(accepted.length)setAttachments(current=>[...current,...accepted].slice(0,2));
+  }
   async function submit(){
     const clean=message.trim();
     setResult(null);
@@ -3128,57 +3432,30 @@ function FeedbackHub({user}:{user:User|null}){
     if(clean.length<5){setResult('Please write a little more so the feedback is useful.');return;}
     setBusy(true);
     try{
-      await submitFeedback(category,clean);
-      setMessage('');
+      const encoded=await Promise.all(attachments.map(async file=>({filename:file.name,contentType:file.type,contentBase64:await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(new Error('Could not read an attached image.'));reader.onload=()=>{const value=String(reader.result??'');const comma=value.indexOf(',');if(comma<0){reject(new Error('Could not prepare an attached image.'));return;}resolve(value.slice(comma+1));};reader.readAsDataURL(file);})})));
+      await submitFeedback(category,clean,encoded);
+      setMessage('');setAttachments([]);setAttachmentError('');
       setResult('Thanks — your feedback was sent successfully.');
     }catch(error){
       console.error(error);
       setResult(error instanceof Error?error.message:'Could not send feedback right now.');
     }finally{setBusy(false);}
   }
-  return <section className="panel full-width feedback-panel">
-    <div className="panel-head">
-      <div>
-        <span className="section-label">FEEDBACK HUB</span>
-        <h3>Help shape Liba Bilancia</h3>
-      </div>
-      <span className="mini-pill">Private channel</span>
-    </div>
+  return <section className="panel full-width feedback-panel" data-onboarding-target="feedback-hub">
+    <div className="panel-head"><div><span className="section-label">FEEDBACK HUB</span><h3>Help shape Liba Bilancia</h3></div><span className="mini-pill">Private channel</span></div>
     <p className="muted-copy feedback-intro">Found a bug, have a concern, or have an idea that would make Liba Bilancia better? Send it here. Your message is linked to your signed-in account so it can be followed up without putting an email password inside the app.</p>
     <div className="feedback-grid">
-      <label className="field">
-        <span>Feedback type</span>
-        <select value={category} onChange={e=>setCategory(e.target.value as typeof category)}>
-          <option value="suggestion">Suggestion</option>
-          <option value="bug">Bug report</option>
-          <option value="concern">Concern</option>
-          <option value="general">General feedback</option>
-        </select>
-      </label>
-      <div className="feedback-account">
-        <span className="section-label">SIGNED-IN ACCOUNT</span>
-        <strong>{user?.email||'Not signed in'}</strong>
-        <small>Used only so feedback can be tied to your account.</small>
-      </div>
+      <label className="field"><span>Feedback type</span><select value={category} onChange={e=>setCategory(e.target.value as typeof category)}><option value="suggestion">Suggestion</option><option value="bug">Bug report</option><option value="concern">Concern</option><option value="general">General feedback</option></select></label>
+      <div className="feedback-account"><span className="section-label">SIGNED-IN ACCOUNT</span><strong>{user?.email||'Not signed in'}</strong><small>Used only so feedback can be tied to your account.</small></div>
     </div>
-    <label className="field feedback-message-field">
-      <span>Your message</span>
-      <textarea
-        value={message}
-        onChange={e=>setMessage(e.target.value.slice(0,maxLength))}
-        maxLength={maxLength}
-        rows={6}
-        placeholder="Tell us what happened, what you would change, or what you would love to see next…"
-      />
-    </label>
-    <div className="feedback-footer">
-      <span className="feedback-counter">{message.length.toLocaleString()} / {maxLength}</span>
-      <button type="button" className="primary-btn" onClick={()=>void submit()} disabled={busy||!user||message.trim().length<5}>{busy?'Sending…':'Send feedback'}</button>
-    </div>
-    {result&&<div className={`feedback-result ${result.startsWith('Thanks')?'success':'error'}`}>{result}</div>}
+    <label className="field feedback-message-field"><span>Your message</span><textarea value={message} onChange={e=>setMessage(e.target.value.slice(0,maxLength))} onPaste={e=>{const images=Array.from(e.clipboardData.items).filter(item=>item.type.startsWith('image/')).map(item=>item.getAsFile()).filter((file):file is File=>Boolean(file));if(images.length){e.preventDefault();addAttachments(images);}}} maxLength={maxLength} rows={6} placeholder="Tell us what happened, what you would change, or what you would love to see next…"/></label>
+    <div className="feedback-attachments"><div className="feedback-attachment-copy"><strong>Screenshots</strong><small>Add up to two images, or paste one from your clipboard.</small></div><input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple hidden onChange={e=>{if(e.target.files)addAttachments(e.target.files);e.currentTarget.value='';}}/><button type="button" className="ghost-btn small" onClick={()=>fileRef.current?.click()} disabled={attachments.length>=2}>＋ Add images</button></div>
+    {attachments.length>0&&<div className="feedback-attachment-list">{attachments.map((file,index)=><div className="feedback-attachment-card" key={`${file.name}-${file.lastModified}-${index}`}><img src={attachmentPreviews[index]} alt={`Screenshot attachment ${index+1}`}/><div><strong>{file.name}</strong><small>{(file.size/1024).toFixed(0)} KB</small></div><button type="button" className="ghost-btn small" aria-label={`Remove ${file.name}`} onClick={()=>setAttachments(current=>current.filter((_,i)=>i!==index))}>Remove</button></div>)}</div>}
+    {attachmentError&&<div className="feedback-result error" role="alert">{attachmentError}</div>}
+    <div className="feedback-footer"><span className="feedback-counter">{message.length.toLocaleString()} / {maxLength}</span><button type="button" className="primary-btn" onClick={()=>void submit()} disabled={busy||!user||message.trim().length<5}>{busy?'Sending…':'Send feedback'}</button></div>
+    {result&&<div className={`feedback-result ${result.startsWith('Thanks')?'success':'error'}`} role="status">{result}</div>}
   </section>;
 }
-
 function SettingsPage({data,setData,user,appearance,onAppearanceChange,onSaveDisplayName,onCheckForUpdates,updateCheckBusy,profileAvatarUrl,onAvatarSaved,onRestartWorkshop}:{data:TrackerData;setData:(data:TrackerData)=>void;user:User|null;appearance:AppearancePreference;onAppearanceChange:(value:AppearancePreference)=>void;onSaveDisplayName:(name:string)=>Promise<void>;onCheckForUpdates:()=>Promise<void>;updateCheckBusy:boolean;profileAvatarUrl:string;onAvatarSaved:(url:string)=>void;onRestartWorkshop:()=>void}){
   const [busy,setBusy]=useState(false); const [name,setName]=useState(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');
   const [appVersion,setAppVersion]=useState('—');
@@ -3186,7 +3463,7 @@ function SettingsPage({data,setData,user,appearance,onAppearanceChange,onSaveDis
   useEffect(()=>{setName(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');},[data.settings.displayName]);
   async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
   const knownApps=[...new Set(data.sessions.map(s=>s.exe))].filter(isProtectedCandidate).sort().slice(0,40);
-  return <div className="settings-grid"><section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">12 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface with a spotlight on each feature. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section><section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><section className="panel full-width"><div className="panel-head"><div><span className="section-label">Categories</span><h3>Teach Liba Bilancia your apps</h3></div><small>Liba Bilancia and Windows system processes are excluded.</small></div>{knownApps.length?knownApps.map(exe=>{const current=data.settings.categoryOverrides[exe]??data.sessions.find(s=>s.exe===exe)?.category??'Neutral';return <div className="category-row" key={exe}><span>{friendlyAppName(exe,exe)}</span><SmartSelect value={current} onChange={v=>void saveCategory(exe,v).then(setData)} options={categories.map(c=>({value:c,label:c}))} ariaLabel={`Category for ${friendlyAppName(exe,exe)}`}/></div>}):<div className="empty">Use the computer for a bit and app categories will appear here.</div>}</section><FeedbackHub user={user}/></div>;}
+  return <div className="settings-grid"><section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">16 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface, including journal customization, app categories, and feedback tools. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section><section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><section className="panel full-width settings-categories-panel" data-onboarding-target="settings-categories"><div className="panel-head"><div><span className="section-label">Categories</span><h3>Teach Liba Bilancia your apps</h3></div><small>Liba Bilancia and Windows system processes are excluded.</small></div><p className="muted-copy category-intro">These labels shape your daily score: Productive time raises your productivity measure, while Distracting time counts toward your distraction limit. Communication, Media, and Neutral stay organized in your activity history without changing those two totals.</p><div className="category-key"><span><i className="productive-dot"/>Productive</span><span><i className="distracting-dot"/>Distracting</span><span>Communication · Media · Neutral: tracked for context</span></div>{knownApps.length?knownApps.map(exe=>{const current=data.settings.categoryOverrides[exe]??data.sessions.find(s=>s.exe===exe)?.category??'Neutral';return <div className="category-row" key={exe}><span>{friendlyAppName(exe,exe)}</span><SmartSelect value={current} onChange={v=>void saveCategory(exe,v).then(setData)} options={categories.map(c=>({value:c,label:c}))} ariaLabel={`Category for ${friendlyAppName(exe,exe)}`}/></div>}):<div className="empty">Use the computer for a bit and app categories will appear here.</div>}</section><FeedbackHub user={user}/></div>;}
 
 
 
@@ -3227,6 +3504,22 @@ type JournalEnvelope = {
 type JournalLoadResult = { vault: JournalEnvelope | null; invalid: boolean };
 
 const JOURNAL_KDF_ITERATIONS = 310000;
+type JournalUnlockGuard = {failedAttempts:number; lockedUntil:number};
+const JOURNAL_LOCKOUT_MS = 60 * 60 * 1000;
+function journalUnlockGuardKey(storageKey:string){return storageKey+'::unlock-guard-v1';}
+function readJournalUnlockGuard(key:string):JournalUnlockGuard{
+  try{
+    const value=JSON.parse(localStorage.getItem(key)||'{}') as Partial<JournalUnlockGuard>;
+    const lockedUntil=typeof value.lockedUntil==='number'&&Number.isFinite(value.lockedUntil)&&value.lockedUntil>Date.now()?value.lockedUntil:0;
+    const failedAttempts=typeof value.failedAttempts==='number'&&Number.isFinite(value.failedAttempts)?Math.max(0,Math.min(3,Math.floor(value.failedAttempts))):0;
+    return {failedAttempts:lockedUntil?failedAttempts:failedAttempts===3?0:failedAttempts,lockedUntil};
+  }catch{return {failedAttempts:0,lockedUntil:0};}
+}
+function saveJournalUnlockGuard(key:string,value:JournalUnlockGuard){try{localStorage.setItem(key,JSON.stringify(value));}catch{}}
+function formatJournalLockRemaining(ms:number){
+  const totalSeconds=Math.max(0,Math.ceil(ms/1000));
+  return String(Math.floor(totalSeconds/60)).padStart(2,'0')+':'+String(totalSeconds%60).padStart(2,'0');
+}
 
 function readJournalEnvelope(storageKey: string): JournalLoadResult {
   try {
@@ -3315,16 +3608,27 @@ const JOURNAL_COSMETICS: JournalCosmetic[] = [
   {id:'cover-linen',kind:'cover',name:'Linen',description:'Soft paper texture with a calm feel.',price:120},
   {id:'cover-dusk',kind:'cover',name:'Dusk',description:'A subtle evening tone with a little character.',price:150},
   {id:'cover-atlas',kind:'cover',name:'Atlas',description:'A structured editorial look for big ideas.',price:220},
+  {id:'cover-aurora',kind:'cover',name:'Aurora Nights',description:'A luminous northern-light glow for your late-night pages.',price:340},
+  {id:'cover-celestial',kind:'cover',name:'Celestial',description:'A deep-space cover dusted with a quiet constellation shimmer.',price:420},
+  {id:'cover-velvet',kind:'cover',name:'Velvet Bloom',description:'Plum velvet tones with a soft rose-gold glow.',price:380},
   {id:'background-clean',kind:'background',name:'Clean',description:'The original journal surface.',price:0},
   {id:'background-paper',kind:'background',name:'Paper',description:'A warm paper texture without the noise.',price:80},
   {id:'background-ruled',kind:'background',name:'Ruled',description:'Soft writing lines to keep thoughts tidy.',price:110},
   {id:'background-grid',kind:'background',name:'Grid',description:'A subtle planning grid for structured notes.',price:140},
   {id:'background-night',kind:'background',name:'Night',description:'A low-light writing surface for evening use.',price:180},
+  {id:'background-aurora',kind:'background',name:'Aurora Glass',description:'A cool glassy page with an aurora wash around the edges.',price:300},
+  {id:'background-starlight',kind:'background',name:'Starlight',description:'A midnight page with tiny luminous guide points.',price:320},
+  {id:'background-rose',kind:'background',name:'Rose Atelier',description:'Warm blush paper with a soft editorial finish.',price:280},
   {id:'font-system',kind:'font',name:'System',description:'The default crisp interface font.',price:0},
   {id:'font-serif',kind:'font',name:'Serif',description:'A reflective book-like journal voice.',price:70},
   {id:'font-rounded',kind:'font',name:'Rounded',description:'Friendly and relaxed without feeling childish.',price:120},
   {id:'font-mono',kind:'font',name:'Mono',description:'A focused typewriter feel for notes and logs.',price:100},
   {id:'font-writer',kind:'font',name:'Writer',description:'A softer handwritten-style system stack.',price:160},
+  {id:'font-editorial',kind:'font',name:'Editorial',description:'A refined literary serif for thoughtful entries.',price:240},
+  {id:'font-notebook',kind:'font',name:'Notebook',description:'A relaxed handwritten feel for everyday pages.',price:280},
+  {id:'font-garamond',kind:'font',name:'Garamond',description:'A classic book face with graceful letterforms.',price:320},
+  {id:'font-handwritten',kind:'font',name:'Handwritten',description:'A personal pen-and-paper feel for reflective notes.',price:340},
+  {id:'font-typewriter',kind:'font',name:'Typewriter',description:'A crisp vintage mono face for focused logs.',price:300},
 ];
 const JOURNAL_COSMETIC_DEFAULTS: JournalCosmeticsState = {cover:'cover-classic',background:'background-clean',font:'font-system',owned:['cover-classic','background-clean','font-system']};
 function journalCosmeticsStorageKey(userId:string){return `${JOURNAL_COSMETICS_KEY}:${userId}`;}
@@ -3355,6 +3659,10 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const unlockGuardKey=journalUnlockGuardKey(storageKey);
+  const [unlockGuard,setUnlockGuard]=useState<JournalUnlockGuard>(()=>readJournalUnlockGuard(unlockGuardKey));
+  const [lockoutClock,setLockoutClock]=useState(()=>Date.now());
+  const unlockLockRemaining=Math.max(0,unlockGuard.lockedUntil-lockoutClock);
   const [search, setSearch] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
@@ -3367,6 +3675,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   const [cosmeticPreviewId,setCosmeticPreviewId]=useState<string|null>(null);
   const [cosmeticBusy,setCosmeticBusy]=useState(false);
   useEffect(()=>{setCosmetics(readJournalCosmetics(userId));setCosmeticPreviewId(null);},[userId]);
+  useEffect(()=>{if(!unlockGuard.lockedUntil)return;const timer=window.setInterval(()=>{const now=Date.now();setLockoutClock(now);if(now>=unlockGuard.lockedUntil)window.clearInterval(timer);},1000);return()=>window.clearInterval(timer);},[unlockGuard.lockedUntil]);
 
 
   const effectiveCosmetics=useMemo(()=>{const next={...cosmetics};const preview=cosmeticPreviewId?JOURNAL_COSMETICS.find(i=>i.id===cosmeticPreviewId):null;if(preview){if(preview.kind==='cover')next.cover=preview.id;if(preview.kind==='background')next.background=preview.id;if(preview.kind==='font')next.font=preview.id;}return next;},[cosmetics,cosmeticPreviewId]);
@@ -3380,7 +3689,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
     if(cosmeticBusy)return;
     setCosmeticBusy(true);setError('');setNotice('');
     try{
-      const nextData=await saveSettings({...data.settings,coins:data.settings.coins-item.price});
+      const nextData=await spendBalanceCoins(item.price);
       const nextCosmetics={...cosmetics,owned:Array.from(new Set([...cosmetics.owned,item.id]))};
       if(item.kind==='cover')nextCosmetics.cover=item.id;if(item.kind==='background')nextCosmetics.background=item.id;if(item.kind==='font')nextCosmetics.font=item.id;
       setData(nextData);persistCosmetics(nextCosmetics);setCosmeticPreviewId(null);setNotice(`${item.name} unlocked for ${item.price.toLocaleString()} Balance Coins.`);
@@ -3412,6 +3721,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
       const key = await deriveJournalKey(passphrase, salt, JOURNAL_KDF_ITERATIONS);
       const envelope = await encryptJournalEntries([], key, salt, JOURNAL_KDF_ITERATIONS);
       localStorage.setItem(storageKey, JSON.stringify(envelope));
+      try{localStorage.removeItem(unlockGuardKey);}catch{} setUnlockGuard({failedAttempts:0,lockedUntil:0});
       setVault(envelope); setJournalKey(key); setEntries([]); setUnlocked(true);
       setPassphrase(''); setConfirmPassphrase(''); setVaultLoadError('');
       setNotice('Your private journal is ready on this device.');
@@ -3423,15 +3733,30 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   async function unlockVault() {
     setError(''); setNotice('');
     if (!vault) return;
+    const currentGuard=readJournalUnlockGuard(unlockGuardKey);
+    const remaining=currentGuard.lockedUntil-Date.now();
+    if (remaining>0) { setUnlockGuard(currentGuard); setError('Journal temporarily locked. Try again in '+formatJournalLockRemaining(remaining)+'.'); return; }
+    if (currentGuard.lockedUntil) { try{localStorage.removeItem(unlockGuardKey);}catch{} setUnlockGuard({failedAttempts:0,lockedUntil:0}); }
     if (!passphrase) { setError('Enter your journal passphrase.'); return; }
     setBusy(true);
     try {
       const salt = journalBase64ToBytes(vault.salt);
       const key = await deriveJournalKey(passphrase, salt, vault.iterations || JOURNAL_KDF_ITERATIONS);
       const decrypted = await decryptJournalEntries(vault, key);
+      try{localStorage.removeItem(unlockGuardKey);}catch{}
+      setUnlockGuard({failedAttempts:0,lockedUntil:0});
       setJournalKey(key); setEntries(decrypted); setUnlocked(true); setPassphrase(''); setVaultLoadError('');
     } catch {
-      setError('That passphrase did not unlock this journal. Your saved entries have not been changed.');
+      const failedAttempts=currentGuard.failedAttempts+1;
+      if(failedAttempts>=3){
+        const nextGuard={failedAttempts:3,lockedUntil:Date.now()+JOURNAL_LOCKOUT_MS};
+        saveJournalUnlockGuard(unlockGuardKey,nextGuard);setUnlockGuard(nextGuard);setLockoutClock(Date.now());
+        setError('Incorrect passphrase. The journal is locked for 1 hour after 3 incorrect attempts.');
+      }else{
+        const nextGuard={failedAttempts,lockedUntil:0};
+        saveJournalUnlockGuard(unlockGuardKey,nextGuard);setUnlockGuard(nextGuard);
+        setError('Incorrect passphrase. '+(3-failedAttempts)+' attempts remaining.');
+      }
     } finally { setBusy(false); }
   }
 
@@ -3497,8 +3822,8 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   function deleteVault() {
     if (!window.confirm('This permanently deletes every encrypted journal entry on this device. This cannot be undone. Continue?')) return;
-    try { localStorage.removeItem(storageKey); } catch { /* handled by resetting this view */ }
-    setVault(null); setJournalKey(null); setEntries([]); setUnlocked(false); setPassphrase(''); setConfirmPassphrase('');
+    try { localStorage.removeItem(storageKey); localStorage.removeItem(unlockGuardKey); } catch { /* handled by resetting this view */ }
+    setVault(null); setJournalKey(null); setEntries([]); setUnlocked(false); setPassphrase(''); setConfirmPassphrase(''); setUnlockGuard({failedAttempts:0,lockedUntil:0});
     clearDraft(); setVaultLoadError(''); setError(''); setNotice('The local journal vault was deleted.');
   }
 
@@ -3506,19 +3831,21 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   if (!unlocked) {
     return <div className="journal-page">
-      <section className="journal-lock-card panel">
+      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover}>
         <div className="journal-lock-icon" aria-hidden="true">🔐</div>
         <span className="section-label">PRIVATE JOURNAL</span>
         <h2>{vault ? 'Welcome back to your journal.' : 'A space that stays yours.'}</h2>
         <p className="journal-lock-copy">Your entries are encrypted on this device before they are saved. They are not uploaded to Supabase or included in leaderboard data.</p>
         {vaultLoadError && <div className="journal-message error">{vaultLoadError}</div>}
+        {error&&<div className="journal-message error" role="alert">{error}</div>}
+        {vault&&unlockLockRemaining>0&&<div className="journal-lockout" role="status"><strong>Journal temporarily locked</strong><span>Too many incorrect passphrases. Try again in {formatJournalLockRemaining(unlockLockRemaining)}.</span></div>}
         <div className="journal-lock-form">
-          <label className="field"><span>{vault ? 'Journal passphrase' : 'Create a journal passphrase'}</span><input type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} autoComplete={vault ? 'current-password' : 'new-password'} onKeyDown={e=>{if(e.key==='Enter'&&!busy)void (vault?unlockVault():createVault())}} placeholder="At least 10 characters"/></label>
+          <label className="field"><span>{vault ? 'Journal passphrase' : 'Create a journal passphrase'}</span><input type="password" value={passphrase} onChange={e=>setPassphrase(e.target.value)} autoComplete={vault ? 'current-password' : 'new-password'} disabled={Boolean(vault&&unlockLockRemaining>0)} onKeyDown={e=>{if(e.key==='Enter'&&!busy)void (vault?unlockVault():createVault())}} placeholder="At least 10 characters"/></label>
           {!vault && <label className="field"><span>Confirm passphrase</span><input type="password" value={confirmPassphrase} onChange={e=>setConfirmPassphrase(e.target.value)} autoComplete="new-password" onKeyDown={e=>{if(e.key==='Enter'&&!busy)void createVault()}} placeholder="Enter it again"/></label>}
-          <button className="primary-btn" type="button" disabled={busy||Boolean(vaultLoadError)||!passphrase||(!vault&&!confirmPassphrase)} onClick={()=>void (vault?unlockVault():createVault())}>{busy ? 'Please wait…' : vault ? 'Unlock journal' : 'Create private journal'}</button>
+          <button className="primary-btn" type="button" disabled={busy||Boolean(vaultLoadError)||!passphrase||(!vault&&!confirmPassphrase)||unlockLockRemaining>0} onClick={()=>void (vault?unlockVault():createVault())}>{busy ? 'Please wait…' : vault ? 'Unlock journal' : 'Create private journal'}</button>
         </div>
         <div className="journal-security-note"><strong>Important:</strong> Your passphrase is never stored. If you forget it, the encrypted entries cannot be recovered. Keep it somewhere safe. This journal is local to this Windows user profile and does not sync to other devices.</div>
-        {(vault || vaultLoadError) && <button type="button" className="journal-reset-link" onClick={deleteVault}>Delete this encrypted journal and start over</button>}
+        {(vault || vaultLoadError) && <button type="button" className="journal-reset-link" disabled={unlockLockRemaining>0} onClick={deleteVault}>Delete this encrypted journal and start over</button>}
       </section>
     </div>;
   }
@@ -3528,7 +3855,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
       <div className="journal-hero-copy"><span className="section-label">PRIVATE JOURNAL</span><h2>Your space. Your thoughts.</h2><p>Write things down, reflect on your day, and keep the entries private to this device.</p>
         <div className="journal-style-summary"><span>{JOURNAL_COSMETICS.find(i=>i.id===effectiveCosmetics.cover)?.name} cover</span><i>·</i><span>{JOURNAL_COSMETICS.find(i=>i.id===effectiveCosmetics.background)?.name} page</span><i>·</i><span>{JOURNAL_COSMETICS.find(i=>i.id===effectiveCosmetics.font)?.name} type</span>{cosmeticPreviewId&&<em>Previewing</em>}</div>
       </div>
-      <div className="journal-hero-actions"><span className="journal-coin-balance">✦ {formatPoints(data.settings.coins)} Balance Coins</span><span className="journal-encrypted-pill">🔒 Encrypted on this device</span><button type="button" className="ghost-btn small" onClick={()=>setCustomizerOpen(v=>!v)}>{customizerOpen?'Close customization':'Customize journal'}</button><button type="button" className="ghost-btn small" onClick={lockJournal}>Lock journal</button><button type="button" className="primary-btn" onClick={startNewEntry}>＋ New entry</button></div>
+      <div className="journal-hero-actions"><span className="journal-encrypted-pill">🔒 Encrypted on this device</span><button type="button" className="ghost-btn small" data-onboarding-target="journal-customization" onClick={()=>setCustomizerOpen(v=>!v)}>{customizerOpen?'Close customization':'Customize journal'}</button><button type="button" className="ghost-btn small" onClick={lockJournal}>Lock journal</button><button type="button" className="primary-btn" onClick={startNewEntry}>＋ New entry</button></div>
     </section>
     {customizerOpen&&<section className="journal-customizer panel">
       <div className="journal-customizer-head"><div><span className="section-label">JOURNAL CUSTOMIZATION</span><h3>Make your pages feel like yours.</h3><p>Preview any style first. Unlock it with Balance Coins when you are ready.</p></div>{cosmeticPreviewId&&<button type="button" className="ghost-btn small" onClick={()=>setCosmeticPreviewId(null)}>Clear preview</button>}</div>
@@ -3553,7 +3880,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
           <div className="journal-editor-head"><div><span className="section-label">{creating?'NEW ENTRY':'EDITING ENTRY'}</span><strong>{creating?'A fresh page':selectedEntry?.createdAt?`Created ${dateLabel(selectedEntry.createdAt)}`:'Journal entry'}</strong></div>{editingId&&<button type="button" className="journal-delete-btn" onClick={()=>void deleteEntry()} disabled={busy}>Delete entry</button>}</div>
           <label className="field"><span>Title</span><input maxLength={90} value={draftTitle} onChange={e=>setDraftTitle(e.target.value)} placeholder="Give this entry a title…"/></label>
           <label className="field journal-body-field"><span>What's on your mind?</span><textarea value={draftBody} onChange={e=>setDraftBody(e.target.value)} rows={13} placeholder="Start wherever you are. It doesn't need to be perfect…"/></label>
-          <div className="journal-editor-footer"><label className="field journal-mood-field"><span>Mood</span><select value={draftMood} onChange={e=>setDraftMood(e.target.value as JournalMood)}>{JOURNAL_MOODS.map(mood=><option key={mood.id} value={mood.id}>{mood.emoji} {mood.label}</option>)}</select></label><button type="button" className="primary-btn" onClick={()=>void saveEntry()} disabled={busy||!draftBody.trim()}>{busy?'Encrypting…':'Save entry'}</button></div>
+          <div className="journal-editor-footer"><label className="field journal-mood-field"><span>Mood</span><SmartSelect value={draftMood} onChange={value=>setDraftMood(value as JournalMood)} options={JOURNAL_MOODS.map(mood=>({value:mood.id,label:`${mood.emoji} ${mood.label}`}))} ariaLabel="Entry mood"/></label><button type="button" className="primary-btn" onClick={()=>void saveEntry()} disabled={busy||!draftBody.trim()}>{busy?'Encrypting…':'Save entry'}</button></div>
         </> : <div className="journal-empty-editor"><div aria-hidden="true">✍️</div><h3>Your next page is waiting.</h3><p>Choose an entry on the left or start a new one. Your writing is encrypted before it is saved.</p><button type="button" className="primary-btn" onClick={startNewEntry}>Write an entry</button></div>}
         {error&&<div className="journal-message error">{error}</div>}
         {notice&&<div className="journal-message success">{notice}</div>}
@@ -3585,7 +3912,11 @@ function Onboarding({onDone,onNavigate,currentView}:{onDone:()=>void;onNavigate:
     {id:'season',view:'Season',icon:'✦',title:'Season is the long game',body:'Season Points track your verified progress toward the current Season finale. The Season page shows the goal, milestones, and final reward.',target:'season',placement:'bottom'},
     {id:'leaderboard',view:'Leaderboard',icon:'🏆',title:'See where you stand',body:'The leaderboard compares verified progress with other Liba Bilancia members. Your rank is about the habits you build, not how many coins you spend.',target:'leaderboard',placement:'bottom'},
     {id:'journal',view:'Journal',icon:'📖',title:'Keep a private space',body:'Your journal is encrypted on this device. Your passphrase is never stored, so keep it somewhere safe—you cannot recover an encrypted journal without it.',target:'journal',placement:'bottom'},
+    {id:'journal-style',view:'Journal',icon:'🎨',title:'Style the journal pages',body:'Open customization to choose a cover, page texture, and typeface. Your chosen cover also sets the look of the locked journal screen.',target:'journal-customization',placement:'bottom'},
     {id:'settings',view:'Settings',icon:'⚙',title:'Make Liba Bilancia yours',body:'Settings is where you control appearance, your profile, daily rules, notifications, updates, and the workshop itself. You can restart this tour whenever you need it.',target:'settings-appearance',placement:'bottom'},
+    {id:'app-categories',view:'Settings',icon:'🗂',title:'Teach categories what matters',body:'Productive and Distracting labels affect your daily score and distraction totals. Communication, Media, and Neutral help organize your activity history.',target:'settings-categories',placement:'bottom'},
+    {id:'feedback',view:'Settings',icon:'💬',title:'Share feedback with context',body:'Use the Feedback Hub to send a suggestion, concern, or bug report. You can attach up to two screenshots or paste them from your clipboard.',target:'feedback-hub',placement:'top'},
+    {id:'profile-picture',view:'Settings',icon:'📷',title:'Set a profile picture',body:'Choose an image from your device or use the webcam. In the camera view, the capture controls stay below the live preview.',target:'profile-picture',placement:'bottom'},
   ];
 
   const [step,setStep]=useState(0);

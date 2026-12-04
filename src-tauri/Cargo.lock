@@ -789,7 +789,7 @@ dependencies = [
 
 [[package]]
 name = "digital-balance"
-version = "1.7.0"
+version = "1.7.8"
 dependencies = [
  "chrono",
  "once_cell",
