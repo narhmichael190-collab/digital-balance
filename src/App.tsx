@@ -48,6 +48,7 @@ import {
   saveCategory,
   saveSettings,
   spendBalanceCoins,
+  refundBalanceCoins,
   setFocusProtection,
   setTrackingPaused,
 } from './lib/tauri';
@@ -183,6 +184,7 @@ type InboxNotification = {
   createdAt: number;
   unread: boolean;
   action?: 'update';
+  remoteId?: string;
 };
 
 const NOTIFICATION_STORAGE_KEY = 'liba-bilancia-notification-inbox-v3';
@@ -756,6 +758,35 @@ export default function App() {
   }, [notificationOwnerId]);
 
   useEffect(() => {
+    const client = supabase;
+    if (!user?.id || !client) return;
+    let active = true;
+    const loadRemoteInbox = async () => {
+      const { data: rows, error } = await client
+        .from('user_notifications')
+        .select('id, kind, title, body, created_at, read_at')
+        .eq('user_id', user.id)
+        .is('dismissed_at', null)
+        .order('created_at', { ascending: false })
+        .limit(40);
+      if (!active || error || !rows) return;
+      const remoteItems: InboxNotification[] = rows.map(row => ({
+        id: `server:${row.id}`,
+        remoteId: row.id,
+        kind: row.kind as InboxNotification['kind'],
+        title: row.title,
+        body: row.body,
+        createdAt: new Date(row.created_at).getTime(),
+        unread: !row.read_at,
+      }));
+      setNotifications(current => [...remoteItems, ...current.filter(item => !item.remoteId)].slice(0, 40));
+    };
+    void loadRemoteInbox();
+    const timer = window.setInterval(() => void loadRemoteInbox(), 60_000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.id]);
+
+  useEffect(() => {
     saveInboxNotifications(notificationOwnerId, notifications);
   }, [notificationOwnerId, notifications]);
 
@@ -771,16 +802,30 @@ export default function App() {
 
   function markAllNotificationsRead() {
     setNotifications(current => current.map(item => ({ ...item, unread: false })));
+    if (user?.id && supabase) {
+      void supabase.from('user_notifications').update({ read_at: new Date().toISOString() })
+        .eq('user_id', user.id).is('read_at', null).is('dismissed_at', null);
+    }
   }
 
   function markNotificationRead(id: string) {
     setNotifications(current => current.map(item =>
       item.id === id ? { ...item, unread: false } : item
     ));
+    const remoteId = notifications.find(item => item.id === id)?.remoteId;
+    if (remoteId && user?.id && supabase) {
+      void supabase.from('user_notifications').update({ read_at: new Date().toISOString() })
+        .eq('id', remoteId).eq('user_id', user.id);
+    }
   }
 
   function dismissNotification(id: string) {
     setNotifications(current => current.filter(item => item.id !== id));
+    const remoteId = notifications.find(item => item.id === id)?.remoteId;
+    if (remoteId && user?.id && supabase) {
+      void supabase.from('user_notifications').update({ dismissed_at: new Date().toISOString() })
+        .eq('id', remoteId).eq('user_id', user.id);
+    }
   }
 
   const unreadNotificationCount = notifications.filter(item => item.unread).length;
@@ -1712,15 +1757,25 @@ export default function App() {
       setNotice(`You need ${(amount-data.settings.coins).toLocaleString()} more Balance Coins.`);
       return;
     }
+    let coinsDebited=false;
     try{
-      const points=await exchangeBalanceCoinsForPoints(amount);
-      const next=await saveSettings({...data.settings,coins:data.settings.coins-amount});
-      setData(next);
+      const debitedData=await spendBalanceCoins(amount);
+      coinsDebited=true;
+      setData(debitedData);
+      const points=await exchangeBalanceCoinsForPoints(amount,crypto.randomUUID());
       setNotice(`Exchange complete - ${amount.toLocaleString()} Balance Coins became ${points.toLocaleString()} leaderboard points.`);
       void refreshLeaderboard();
       void refreshSeasonProgress();
     }catch(error){
       console.error('Balance Coin exchange failed:',error);
+      if(coinsDebited){
+        try{setData(await refundBalanceCoins(amount));}
+        catch(refundError){
+          console.error('Balance Coin exchange rollback failed:',refundError);
+          setNotice('The exchange could not be confirmed and your Balance Coins could not be restored. Please contact support before trying again.');
+          return;
+        }
+      }
       setNotice(error instanceof Error?error.message:'Could not exchange Balance Coins right now.');
     }
   }
@@ -1787,15 +1842,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       <div className="brand-row"><div className="brand" data-onboarding-target="brand"><BrandMark />{!sidebarCollapsed&&<div><strong>Liba Bilancia</strong><span>Own your screen time.</span></div>}</div><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?'Show sidebar':'Hide sidebar'} aria-label={sidebarCollapsed?'Show sidebar':'Hide sidebar'}><Icon name="menu" size={17}/></button></div>
             <div className="sidebar-nav-scroll"><nav className="nav-list">{([['Home','grid'],['Focus','focus'],['Insights','insights'],['Control','control'],['Wellbeing','activity'],['Challenges','target'],['Season','sparkles'],['Rewards','shop'],['Leaderboard','trophy'],['Journal','book-open'],['Settings','settings']] as [View,string][]).map(([id,icon])=>{const locked=Boolean(activitySession&&id!=='Wellbeing');return <button key={id} disabled={locked} className={`nav-item ${view===id?'active':''} ${locked?'session-locked-nav':''}`} onClick={()=>go(id)} title={locked?'Finish the current wellbeing activity first':id}><Icon name={icon}/>{!sidebarCollapsed&&<span>{id}</span>}</button>})}</nav></div>
       <div className="sidebar-progress" data-onboarding-target="daily-focus" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met - keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">Streak {streak}d</strong></div></div>
-      <div className="sidebar-bottom"><div className="sidebar-account">
-        <button type="button" className="sidebar-account-profile" title="Open profile settings" onClick={()=>go('Settings')}>
-          <span className="sidebar-account-avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</span>
-          {!sidebarCollapsed&&<span className="sidebar-account-copy"><strong>{displayName}</strong><small>Profile &amp; settings</small></span>}
-        </button>
-        <button type="button" className="sidebar-account-signout" title="Sign out" aria-label="Sign out" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>
-          <Icon name="log-out" size={15}/>{!sidebarCollapsed&&<span>Sign out</span>}
-        </button>
-      </div><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{formatPoints(data.settings.coins)}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'Resume':'Pause'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
+      <div className="sidebar-bottom"><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{formatPoints(data.settings.coins)}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'Resume':'Pause'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
     </aside>
 
     <main className="main-pane">
@@ -2723,9 +2770,10 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
 function RewardsPage({
   onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>}) {
   const [exchangePoints,setExchangePoints]=useState(10);
-  const exchangeCoinsNeeded=Math.max(0,Math.min(10000,Math.floor(Number(exchangePoints)||0)*10));
-  const exchangeValidation=exchangePoints<1?'Enter at least 1 leaderboard point.':exchangePoints>1000?'The maximum exchange is 1,000 leaderboard points at once.':exchangeCoinsNeeded>data.settings.coins?`Insufficient Balance Coins - you have ${formatPoints(data.settings.coins)}, but need ${formatPoints(exchangeCoinsNeeded)}.`:'';
-  const exchangeCanSubmit=!exchangeValidation&&exchangeCoinsNeeded>=10&&exchangeCoinsNeeded<=data.settings.coins;
+  const [exchangeBusy,setExchangeBusy]=useState(false);
+  const exchangeCoinsNeeded=Math.max(0,Math.min(3000,Math.floor(Number(exchangePoints)||0)*10));
+  const exchangeValidation=exchangePoints<1?'Enter at least 1 leaderboard point.':exchangePoints>300?'The daily exchange limit is 300 leaderboard points.':exchangeCoinsNeeded>data.settings.coins?`Insufficient Balance Coins - you have ${formatPoints(data.settings.coins)}, but need ${formatPoints(exchangeCoinsNeeded)}.`:'';
+  const exchangeCanSubmit=!exchangeBusy&&!exchangeValidation&&exchangeCoinsNeeded>=10&&exchangeCoinsNeeded<=data.settings.coins;
   const owned=new Set(data.settings.ownedRewards);
   const collectionRef=useRef<HTMLElement|null>(null);
   const searchRef=useRef<HTMLInputElement|null>(null);
@@ -2753,7 +2801,7 @@ function RewardsPage({
     <div>
       <span className="section-label">LEADERBOARD EXCHANGE</span>
       <h3>Choose your leaderboard points</h3>
-      <p>Enter the number of leaderboard points you want. Every 1 point costs 10 Balance Coins.</p>
+      <p>Exchange up to 300 leaderboard points per day. Every 1 point costs 10 Balance Coins.</p>
     </div>
     <div className="coin-exchange-v3-rate"><span>RATE</span><strong>10</strong><small>coins / point</small></div>
   </div>
@@ -2762,13 +2810,13 @@ function RewardsPage({
       <div className="coin-exchange-v3-label">LEADERBOARD POINTS</div>
       <div className="coin-exchange-v3-input-wrap">
         <span className="coin-exchange-v3-mark">✦</span>
-        <input type="number" min="1" max="1000" step="1" value={exchangePoints} onChange={e=>setExchangePoints(Math.max(0,Math.min(1000,Math.floor(Number(e.target.value)||0))))} aria-label="Leaderboard points to exchange" />
+        <input type="number" min="1" max="300" step="1" value={exchangePoints} onChange={e=>setExchangePoints(Math.max(0,Math.min(300,Math.floor(Number(e.target.value)||0))))} aria-label="Leaderboard points to exchange" />
         <span className="coin-exchange-v3-unit">PTS</span>
       </div>
       <div className="coin-exchange-v3-presets">
-        {[10,25,50,100].map(value=><button type="button" key={value} className={exchangePoints===value?'selected':''} onClick={()=>setExchangePoints(value)}>{value}</button>)}
+        {[10,25,50,100,300].map(value=><button type="button" key={value} className={exchangePoints===value?'selected':''} onClick={()=>setExchangePoints(value)}>{value}</button>)}
       </div>
-      <small className="coin-exchange-v3-hint">Choose the exact amount of leaderboard points you want to receive.</small>
+      <small className="coin-exchange-v3-hint">Choose an amount within your 300-point daily allowance.</small>
     </div>
     <div className="coin-exchange-v3-summary">
       <div className="coin-exchange-v3-summary-row"><span>YOU RECEIVE</span><strong>+{formatPoints(exchangePoints)}<small> leaderboard pts</small></strong></div>
@@ -2776,7 +2824,7 @@ function RewardsPage({
       <div className="coin-exchange-v3-summary-row"><span>YOU SPEND</span><strong>{formatPoints(exchangeCoinsNeeded)}<small> Balance Coins</small></strong></div>
       <div className="coin-exchange-v3-balance">Your balance: {formatPoints(data.settings.coins)} coins</div>
       {exchangeValidation&&<div className="coin-exchange-v3-error">{exchangeValidation}</div>}
-      <button type="button" className="primary-btn coin-exchange-v3-submit" disabled={!exchangeCanSubmit} onClick={()=>void onExchange(exchangeCoinsNeeded)}><span>Exchange</span><b>→</b></button>
+      <button type="button" className="primary-btn coin-exchange-v3-submit" disabled={!exchangeCanSubmit} onClick={async()=>{setExchangeBusy(true);try{await onExchange(exchangeCoinsNeeded);}finally{setExchangeBusy(false);}}}><span>{exchangeBusy?'Exchanging…':'Exchange'}</span><b>→</b></button>
     </div>
   </div>
 </section>

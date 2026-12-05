@@ -1746,6 +1746,18 @@ fn spend_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerDat
 }
 
 #[tauri::command]
+fn refund_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerData, String> {
+    if amount == 0 || amount > 50_000 {
+        return Err("Choose a valid Balance Coin amount.".into());
+    }
+
+    let mut tracker = state.0.lock().unwrap();
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(amount);
+    tracker.persist();
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn save_category(
     state: State<AppState>,
     exe: String,
@@ -2378,6 +2390,13 @@ fn quit_app(app: AppHandle) {
 
 pub fn run() {
     let builder = tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.show();
+                let _ = window.unminimize();
+                let _ = window.set_focus();
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
@@ -2504,6 +2523,7 @@ pub fn run() {
             get_protection_apps,
             save_settings,
             spend_balance_coins,
+            refund_balance_coins,
             save_category,
             set_tracking_paused,
             complete_focus_session,

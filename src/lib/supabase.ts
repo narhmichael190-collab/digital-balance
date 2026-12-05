@@ -346,12 +346,18 @@ export async function updateProfileEquippedFrame(frameId: string) {
   if (error) throw error;
 }
 
-export async function exchangeBalanceCoinsForPoints(coins: number) {
+export async function exchangeBalanceCoinsForPoints(coins: number, exchangeId: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  if (!Number.isFinite(coins) || coins < 10 || coins % 10 !== 0) {
+  if (!Number.isFinite(coins) || coins < 10 || coins > 3000 || coins % 10 !== 0) {
     throw new Error('Exchange Balance Coins in multiples of 10.');
   }
-  const { data, error } = await supabase.rpc('exchange_balance_coins_for_points', { p_coins: Math.round(coins) });
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(exchangeId)) {
+    throw new Error('Could not verify this exchange. Please try again.');
+  }
+  const args = { p_coins: Math.round(coins), p_exchange_id: exchangeId };
+  let { data, error } = await supabase.rpc('exchange_balance_coins_for_points', args);
+  // Retry once with the same ID so a lost response cannot create a second credit.
+  if (error) ({ data, error } = await supabase.rpc('exchange_balance_coins_for_points', args));
   if (error) throw error;
   return Number(data ?? 0);
 }

@@ -1,6 +1,6 @@
 [package]
 name = "digital-balance"
-version = "1.7.8"
+version = "1.7.9"
 description = "Liba Bilancia Windows productivity app"
 authors = ["Liba Bilancia"]
 edition = "2021"
@@ -14,6 +14,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
 tauri-plugin-autostart = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-opener = "2"
