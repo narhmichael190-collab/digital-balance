@@ -5,9 +5,11 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getVersion } from '@tauri-apps/api/app';
+import { resolveResource } from '@tauri-apps/api/path';
+import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import {
-  awardFocusPoints,
+  syncOfflineFocusPoints as syncOfflineFocusPointsRpc,
   claimActivityReward,
   ensureProfile,
   getCurrentProfile,
@@ -29,6 +31,7 @@ import {
   removeProfileAvatar,
   submitFeedback,
   fetchCurrentSeasonProgress,
+  CURRENT_SEASON_GOAL,
   claimCurrentSeasonReward,
   exchangeBalanceCoinsForPoints,
   updateProfileEquippedFrame,
@@ -55,6 +58,17 @@ import {
 import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAction, LimitScope, Reward, TrackerData } from './lib/types';
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
+
+type FocusAlarmDefinition = { id: string; name: string; description: string; price: number; soundFile: string; previewPath: string; glyph: string };
+const FOCUS_ALARMS: FocusAlarmDefinition[] = [
+  { id: 'focus-alarm:default', name: 'Default', description: 'Liba\'s clean native completion tone.', price: 0, soundFile: 'resources/focus-alarms/default.wav', previewPath: '/focus-alarms/default.wav', glyph: '◌' },
+  { id: 'focus-alarm:soft-bell', name: 'Soft Bell', description: 'A warm, gentle two-note finish signal.', price: 100, soundFile: 'resources/focus-alarms/soft-bell.wav', previewPath: '/focus-alarms/soft-bell.wav', glyph: '◍' },
+  { id: 'focus-alarm:digital-chime', name: 'Digital Chime', description: 'A crisp three-step digital cadence.', price: 150, soundFile: 'resources/focus-alarms/digital-chime.wav', previewPath: '/focus-alarms/digital-chime.wav', glyph: '⌁' },
+  { id: 'focus-alarm:aurora', name: 'Aurora', description: 'A soft rising arpeggio for a calm finish.', price: 200, soundFile: 'resources/focus-alarms/aurora.wav', previewPath: '/focus-alarms/aurora.wav', glyph: '✦' },
+];
+const FOCUS_ALARM_STORAGE_KEY = 'liba-bilancia-focus-alarm-v1';
+function focusAlarmStorageKey(ownerId: string) { return FOCUS_ALARM_STORAGE_KEY + ':' + ownerId; }
+function focusAlarmById(id: string) { return FOCUS_ALARMS.find(item => item.id === id) ?? FOCUS_ALARMS[0]; }
 const MODE_META: Record<AppMode, { short: string; action: string; idlePhase: string; phases: Record<'dawn' | 'flow' | 'deep' | 'late' | 'finish', string> }> = {
   Casual: {
     short: 'Warn only',
@@ -87,12 +101,6 @@ async function resendSignupConfirmation(email: string) {
   if (error) throw error;
 }
 
-async function syncOfflineFocusPoints(_eventId: string, minutes: number) {
-  // Compatibility fallback for projects whose supabase.ts predates the
-  // idempotent offline-sync helper. The queue still syncs through the same
-  // server-side Focus points RPC already used for online sessions.
-  return awardFocusPoints(minutes);
-}
 function formatPoints(value: number): string {
   if (!Number.isFinite(value)) return '0';
 
@@ -464,10 +472,11 @@ const ACTIVITY_LIBRARY: ActivityDefinition[] = [
     {title:'Breathe out',detail:'Breathe out slowly and let your shoulders soften.'}
   ]},
   { id:'grounding-5', category:'BREATHE', title:'Five-senses grounding', summary:'A short mindfulness reset you can do anywhere.', minutes:4, purpose:'Bring attention back to the present moment when your mind feels crowded.', steps:[
-    {title:'See',detail:'Notice five things around you without judging them.'},
+    {title:'See',detail:'Let your eyes travel slowly across the room and notice five things.'},
+    {title:'Hear',detail:'Pause and notice three sounds, near or far. The app is not listening.'},
     {title:'Feel',detail:'Notice four physical sensations, like your feet or the chair.'},
-    {title:'Hear',detail:'Notice three sounds, near or far.'},
-    {title:'Finish',detail:'Notice one slow breath and one thing you appreciate right now.'}
+    {title:'Smell',detail:'Notice a scent in the air, or simply the quality of the air around you.'},
+    {title:'Taste',detail:'Notice a lingering taste or the feeling of your mouth at rest.'}
   ]},
   { id:'desk-stretch', category:'FLOW', title:'Neck & shoulder reset', summary:'Gentle mobility for study sessions and screen-heavy days.', minutes:6, purpose:'Release stiffness and build awareness of posture.', steps:[
     {title:'Shoulder rolls',detail:'Roll both shoulders slowly backward, then forward.'},
@@ -543,14 +552,16 @@ function activityPhasePlan(activity:ActivityDefinition): ActivityPhase[] {
 
   const total = activity.minutes * 60;
   const count = activity.steps.length;
-  const weights = activity.category === 'ENERGISE'
+  const weights = activity.id === 'grounding-5'
+    ? Array.from({length:count},()=>1)
+    : activity.category === 'ENERGISE'
     ? [0.21, 0.24, 0.26, 0.29]
     : activity.category === 'FLOW'
       ? [0.23, 0.24, 0.26, 0.27]
       : activity.category === 'UNPLUG'
         ? [0.22, 0.24, 0.26, 0.28]
         : [0.25, 0.25, 0.25, 0.25];
-  const normalized = weights.slice(0, count);
+  const normalized = count > weights.length ? Array.from({length:count},()=>1) : weights.slice(0, count);
   const weightSum = normalized.reduce((sum, value) => sum + value, 0) || count;
   const durations = normalized.map((value) => Math.max(1, Math.round(total * (value / weightSum))));
   let drift = total - durations.reduce((sum, value) => sum + value, 0);
@@ -660,6 +671,7 @@ function readOfflineFocusQueue(): PendingOfflineFocusEvent[] {
     if (!Array.isArray(value)) return [];
     return value.filter((item): item is PendingOfflineFocusEvent =>
       Boolean(item && typeof item.id === 'string' && typeof item.userId === 'string' &&
+      typeof item.createdAt === 'string' && Number.isFinite(Date.parse(item.createdAt)) &&
       Number.isFinite(Number(item.minutes)) && Number(item.minutes) >= 5)
     );
   } catch {
@@ -671,12 +683,12 @@ function saveOfflineFocusQueue(queue: PendingOfflineFocusEvent[]) {
   try { localStorage.setItem(OFFLINE_FOCUS_QUEUE_KEY, JSON.stringify(queue)); } catch {}
 }
 
-function queueOfflineFocusPoints(userId: string, minutes: number) {
+function queueOfflineFocusPoints(userId: string, minutes: number, id?: string, createdAt?: string) {
   const event: PendingOfflineFocusEvent = {
-    id: crypto.randomUUID?.() || `offline-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+    id: id || crypto.randomUUID?.() || `offline-${Date.now()}-${Math.random().toString(16).slice(2)}`,
     userId,
     minutes: Math.max(5, Math.min(180, Math.round(minutes))),
-    createdAt: new Date().toISOString(),
+    createdAt: createdAt || new Date().toISOString(),
   };
   const queue = readOfflineFocusQueue();
   queue.push(event);
@@ -700,6 +712,8 @@ export default function App() {
   const [protectionAppsLoading, setProtectionAppsLoading] = useState(false);
   const [protectionAppsError, setProtectionAppsError] = useState('');
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(()=>new Set());
   const [seasonProgress, setSeasonProgress] = useState({ points: 0, rewardClaimed: false });
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [seasonError, setSeasonError] = useState('');
@@ -714,7 +728,11 @@ export default function App() {
   const [focusRemaining, setFocusRemaining] = useState(25 * 60);
   const [focusRunning, setFocusRunning] = useState(false);
   const [focusCompleted, setFocusCompleted] = useState(false);
+  const [equippedFocusAlarmId, setEquippedFocusAlarmId] = useState('focus-alarm:default');
+  const focusEndAtRef = useRef<number | null>(null);
+  const focusCompletionLockRef = useRef(false);
   const [focusApps, setFocusApps] = useState<string[]>([]);
+
   const [shopFilter, setShopFilter] = useState<'theme' | 'frame' | 'effect'>('theme');
   const [themeSearch, setThemeSearch] = useState('');
   const [themePreview, setThemePreview] = useState<string | null>(null);
@@ -726,7 +744,7 @@ export default function App() {
   const [focusFullscreen, setFocusFullscreen] = useState(false);
   const modeChangeRef = useRef(0);
   const [activityRecords, setActivityRecords] = useState<ActivityRecord[]>([]);
-  const [activitySession, setActivitySession] = useState<{id:string;startedAt:number;elapsed:number;step:number} | null>(null);
+  const [activitySession, setActivitySession] = useState<{id:string;startedAt:number;elapsed:number;step:number;paused:boolean} | null>(null);
   const activityTimerRef = useRef<number | null>(null);
   const activityBackendStepRef = useRef(0);
   const activityBackendSyncRef = useRef(false);
@@ -749,6 +767,18 @@ export default function App() {
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [offlineProfile, setOfflineProfile] = useState<OfflineProfileSnapshot | null>(() => readOfflineProfile());
+
+  // Load the account-scoped Focus completion alarm after auth/profile hydration.
+  useEffect(() => {
+    const ownerId = user?.id ?? offlineProfile?.id;
+    if (!ownerId) { setEquippedFocusAlarmId('focus-alarm:default'); return; }
+    try {
+      const saved = localStorage.getItem(focusAlarmStorageKey(ownerId));
+      setEquippedFocusAlarmId(FOCUS_ALARMS.some(item => item.id === saved) ? String(saved) : 'focus-alarm:default');
+    } catch {
+      setEquippedFocusAlarmId('focus-alarm:default');
+    }
+  }, [user?.id, offlineProfile?.id]);
 
   useEffect(() => { dataRef.current = data; }, [data]);
   const notificationOwnerId = user?.id ?? 'local-device';
@@ -888,13 +918,13 @@ export default function App() {
   }, [activitySession, view]);
 
   useEffect(() => {
-    if (!activitySession) return;
+    if (!activitySession || activitySession.paused) return;
     if (activityTimerRef.current) window.clearInterval(activityTimerRef.current);
     activityTimerRef.current = window.setInterval(() => {
       setActivitySession(current => current ? { ...current, elapsed: Math.max(0, Math.floor((Date.now() - current.startedAt) / 1000)) } : current);
     }, 250);
     return () => { if (activityTimerRef.current) window.clearInterval(activityTimerRef.current); };
-  }, [activitySession?.id, activitySession?.startedAt]);
+  }, [activitySession?.id, activitySession?.startedAt, activitySession?.paused]);
 
   useEffect(() => {
     if (!activitySession) return;
@@ -1324,6 +1354,38 @@ export default function App() {
     void flushOfflineFocusQueue();
   }, [isOnline, user?.id]);
 
+  useEffect(()=>{
+    if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
+    let active=true;
+    const channel=supabase.channel('leaderboard-presence',{config:{presence:{key:user.id}}});
+    let subscribed=false;
+    const updatePresence=()=>{
+      const ids=new Set<string>();
+      for(const presences of Object.values(channel.presenceState())){
+        for(const presence of presences){
+          const id=(presence as {user_id?:unknown}).user_id;
+          if(typeof id==='string')ids.add(id);
+        }
+      }
+      if(active)setOnlineUserIds(ids);
+    };
+    const updateActivity=()=>{
+      if(!subscribed)return;
+      if(document.visibilityState==='visible'&&document.hasFocus()){
+        void channel.track({user_id:user.id,active_at:new Date().toISOString()});
+      }else{
+        void channel.untrack();
+      }
+    };
+    channel.on('presence',{event:'sync'},updatePresence).subscribe(status=>{
+      if(status==='SUBSCRIBED'){subscribed=true;updateActivity();}
+    });
+    document.addEventListener('visibilitychange',updateActivity);
+    window.addEventListener('focus',updateActivity);
+    window.addEventListener('blur',updateActivity);
+    return()=>{active=false;subscribed=false;document.removeEventListener('visibilitychange',updateActivity);window.removeEventListener('focus',updateActivity);window.removeEventListener('blur',updateActivity);void channel.untrack();void supabase?.removeChannel(channel);};
+  },[isOnline,user?.id]);
+
   useEffect(() => {
     const unlisten = listen<{ app: string; warning: number }>('focus-warning', (event) => {
       const count = Number(event.payload?.warning ?? 1);
@@ -1364,10 +1426,19 @@ export default function App() {
 
   useEffect(() => {
     if (!focusRunning) return;
-    if (focusRemaining <= 0) { void finishFocus(); return; }
-    const id = window.setInterval(() => setFocusRemaining((value) => Math.max(0, value - 1)), 1000);
+
+    const tick = () => {
+      const endAt = focusEndAtRef.current;
+      if (!endAt) return;
+      const remaining = Math.max(0, Math.ceil((endAt - Date.now()) / 1000));
+      setFocusRemaining(remaining);
+      if (remaining <= 0) void finishFocus();
+    };
+
+    tick();
+    const id = window.setInterval(tick, 250);
     return () => window.clearInterval(id);
-  }, [focusRunning, focusRemaining]);
+  }, [focusRunning]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -1431,19 +1502,22 @@ export default function App() {
   const displayName = profileDisplayName || data?.settings.displayName || user?.user_metadata?.name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Liba Bilancia';
 
   async function refreshLeaderboard() {
-    if (!supabase) return;
+    if (!supabase || !user || !isOnline) return;
 
+    setLeaderboardLoading(true);
     try {
       const nextLeaderboard = await fetchLeaderboard();
       setLeaderboard(nextLeaderboard);
 
-      const me = user ? nextLeaderboard.find(row => row.user_id === user.id) : null;
+      const me = nextLeaderboard.find(row => row.user_id === user.id);
       if (me) {
         notifyProfileMilestone(me.user_id, Number(me.total_points ?? 0), setNotice);
       }
     } catch (error) {
-      console.error(error);
-      setNotice('Could not load the global leaderboard.');
+      console.error('Leaderboard refresh failed:', error);
+      setNotice('Could not refresh the global leaderboard. Check your connection and try again.');
+    } finally {
+      setLeaderboardLoading(false);
     }
   }
   useEffect(() => { if (!user || !isOnline) return; void refreshLeaderboard(); }, [user?.id, isOnline]);
@@ -1463,13 +1537,13 @@ export default function App() {
   useEffect(() => { if (view === 'Season' && user) void refreshSeasonProgress(); }, [view, user, isOnline]);
 
   async function claimSeasonFinale() {
-    if (!data || seasonClaimBusy) return;
+    if (!data || seasonClaimBusy || seasonProgress.points < CURRENT_SEASON_GOAL || seasonProgress.rewardClaimed) return;
     setSeasonClaimBusy(true);
     try {
       const result = await claimCurrentSeasonReward();
       if (!result.claimed) {
         await refreshSeasonProgress();
-        setNotice(result.alreadyClaimed ? 'The First Light cache has already been claimed on this account.' : 'Reach 5,000 Season Points before opening the cache.');
+        setNotice(result.alreadyClaimed ? 'The First Light cache has already been claimed on this account.' : `Reach ${CURRENT_SEASON_GOAL.toLocaleString()} Season Points before opening the cache.`);
         return;
       }
       const next = await saveSettings({ ...data.settings, coins: data.settings.coins + result.coins });
@@ -1497,7 +1571,7 @@ export default function App() {
 
     for (const item of mine) {
       try {
-        const result = await syncOfflineFocusPoints(item.id, item.minutes);
+        const result = await syncOfflineFocusPointsRpc(item.id, item.minutes, item.createdAt);
         points += result.points;
         synced += 1;
       } catch (error) {
@@ -1610,47 +1684,136 @@ export default function App() {
   }
 
   async function finishFocus() {
+    if (focusCompletionLockRef.current) return;
     if (!focusRunning && focusRemaining > 0) return;
+    focusCompletionLockRef.current = true;
+    const completedMinutes = focusMinutes;
     setFocusRunning(false);
+    focusEndAtRef.current = null;
     await setFocusProtection(false, focusApps, data?.settings.mode ?? 'Smart').catch(()=>undefined);
     try {
       const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart');
       let nextData = result.data;
       let cloudMessage = `+${result.coins} Balance Coins.`;
       const syncUserId = user?.id || offlineProfile?.id;
+      const syncEventId = crypto.randomUUID?.() || `focus-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+      const syncCreatedAt = new Date().toISOString();
 
       if (syncUserId && user && supabase && isOnline) {
         try {
-          const cloud = await awardFocusPoints(focusMinutes);
+          const cloud = await syncOfflineFocusPointsRpc(syncEventId, focusMinutes, syncCreatedAt);
           nextData = await claimProgressRewards(nextData);
           await refreshSeasonProgress();
           cloudMessage = `+${result.coins} Balance Coins and +${cloud.points} leaderboard points secured.`;
         } catch (error) {
           console.warn('Cloud reward sync failed; queueing the session for later:', error);
-          queueOfflineFocusPoints(syncUserId, focusMinutes);
+          queueOfflineFocusPoints(syncUserId, focusMinutes, syncEventId, syncCreatedAt);
           setNotice(`Focus complete locally — ${cloudMessage} Leaderboard points are queued until the connection returns.`);
         }
       } else if (syncUserId) {
-        queueOfflineFocusPoints(syncUserId, focusMinutes);
+        queueOfflineFocusPoints(syncUserId, focusMinutes, syncEventId, syncCreatedAt);
         cloudMessage = `+${result.coins} Balance Coins. Leaderboard points queued for sync.`;
       }
       setNotice(`Focus complete — ${cloudMessage}`);
+      void notifyFocusCompletion(completedMinutes, equippedFocusAlarmId);
       setFocusCompleted(true);
-      setFocusRemaining(focusMinutes * 60);
+      setFocusRemaining(completedMinutes * 60);
       setData(nextData);
       window.setTimeout(()=>{ setFocusCompleted(false); void restoreFocusWindow(); },3200);
-    } catch(error){ console.error(error); setNotice('Focus finished, but the local session could not be saved.'); await restoreFocusWindow(); }
+    } catch(error){ console.error(error); focusCompletionLockRef.current = false; setNotice('Focus finished, but the local session could not be saved.'); await restoreFocusWindow(); }
   }
+  function focusAlarmOwnerId() { return user?.id ?? offlineProfile?.id ?? 'local'; }
+
+  function previewFocusAlarm(alarm: FocusAlarmDefinition) {
+    try {
+      const audio = new Audio(alarm.previewPath);
+      audio.volume = 0.72;
+      void audio.play().catch(() => setNotice('Preview unavailable — the alarm is still available for Focus completion notifications.'));
+    } catch {
+      setNotice('Preview unavailable — the alarm is still available for Focus completion notifications.');
+    }
+  }
+
+  function equipFocusAlarm(id: string) {
+    const alarm = focusAlarmById(id);
+    const isOwned = id === 'focus-alarm:default' || Boolean(data?.settings.ownedRewards.includes(id));
+    if (!isOwned) { setNotice('Buy this Focus alarm before equipping it.'); return; }
+    const ownerId = focusAlarmOwnerId();
+    try { localStorage.setItem(focusAlarmStorageKey(ownerId), id); } catch {}
+    setEquippedFocusAlarmId(alarm.id);
+    setNotice(`${alarm.name} is now your Focus completion alarm.`);
+  }
+
+  async function buyFocusAlarm(alarm: FocusAlarmDefinition) {
+    if (!data) return;
+    if (alarm.id === 'focus-alarm:default') { equipFocusAlarm(alarm.id); return; }
+    if (data.settings.ownedRewards.includes(alarm.id)) { equipFocusAlarm(alarm.id); return; }
+    if (data.settings.coins < alarm.price) { setNotice(`You need ${formatPoints(alarm.price - data.settings.coins)} more Balance Coins.`); return; }
+    try {
+      const next = await purchaseReward(alarm.id);
+      setData(next);
+      const ownerId = focusAlarmOwnerId();
+      try { localStorage.setItem(focusAlarmStorageKey(ownerId), alarm.id); } catch {}
+      setEquippedFocusAlarmId(alarm.id);
+      setNotice(`${alarm.name} unlocked and equipped.`);
+    } catch (error) {
+      console.error('Focus alarm purchase failed:', error);
+      setNotice(error instanceof Error ? error.message : 'Could not purchase this Focus alarm.');
+    }
+  }
+
+  async function ensureFocusNotificationPermission() {
+    if (!data?.settings.notificationsEnabled) return false;
+    try {
+      if (await isPermissionGranted()) return true;
+      return (await requestPermission()) === 'granted';
+    } catch {
+      return false;
+    }
+  }
+
+  async function notifyFocusCompletion(minutes: number, alarmId: string) {
+    if (!data?.settings.notificationsEnabled) return;
+    try {
+      let granted = await isPermissionGranted();
+      if (!granted) {
+        const permission = await requestPermission();
+        granted = permission === 'granted';
+      }
+      if (!granted) return;
+      const alarm = focusAlarmById(alarmId);
+      const sound = await resolveResource(alarm.soundFile).catch(() => '');
+      sendNotification({
+        title: 'Focus session complete',
+        body: `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} of focused time achieved.`,
+        ...(sound ? { sound } : {}),
+      });
+    } catch (error) {
+      console.warn('Native Focus completion notification failed:', error);
+    }
+  }
+
   async function startFocus() {
     if(activitySession){ setNotice('Finish the current wellbeing activity before starting Focus.'); return; }
     if(!data)return;
     await enterFocusWindow();
+    void ensureFocusNotificationPermission();
     go('Focus');
-    setFocusRemaining(focusRemaining<=0?focusMinutes*60:focusRemaining);
+    const nextRemaining = focusRemaining > 0 ? Math.min(focusMinutes * 60, focusRemaining) : focusMinutes * 60;
+    focusCompletionLockRef.current = false;
+    focusEndAtRef.current = Date.now() + nextRemaining * 1000;
+    setFocusRemaining(nextRemaining);
     setFocusRunning(true);
     await setFocusProtection(true,focusApps,data.settings.mode).then(setData).catch(()=>undefined);
   }
-  async function pauseFocus() { setFocusRunning(false); await setFocusProtection(false,focusApps,data?.settings.mode ?? 'Smart').catch(()=>undefined); }
+  async function pauseFocus() {
+    if (focusEndAtRef.current) {
+      setFocusRemaining(Math.max(0, Math.ceil((focusEndAtRef.current - Date.now()) / 1000)));
+    }
+    focusEndAtRef.current = null;
+    setFocusRunning(false);
+    await setFocusProtection(false,focusApps,data?.settings.mode ?? 'Smart').catch(()=>undefined);
+  }
   async function changeMode(mode: AppMode) {
     if(!data || data.settings.mode===mode) return;
     if(focusRunning){
@@ -1693,7 +1856,7 @@ export default function App() {
       const startedAt = Date.now();
       setPaletteOpen(false);
       setView('Wellbeing');
-      setActivitySession({id, startedAt, elapsed:0, step:started.completedSteps});
+      setActivitySession({id, startedAt, elapsed:0, step:started.completedSteps, paused:false});
     } catch (error) {
       setNotice(wellbeingErrorMessage(error));
     }
@@ -1705,6 +1868,14 @@ export default function App() {
     activityBackendSyncRef.current = false;
     setActivitySession(null);
     void invoke('cancel_wellbeing_activity').catch(error => console.warn('Could not cancel wellbeing activity:', error));
+  }
+  async function toggleActivityPause(){
+    if(!activitySession)return;
+    const paused=!activitySession.paused;
+    try{
+      const elapsed=await invoke<number>('set_wellbeing_paused',{paused});
+      setActivitySession(current=>current?{...current,elapsed,paused,startedAt:paused?current.startedAt:Date.now()-elapsed*1000}:current);
+    }catch(error){setNotice(wellbeingErrorMessage(error,'Could not pause this activity. Please try again.'));}
   }
   async function completeActivity() {
     if (!data || !activitySession) return;
@@ -1776,7 +1947,14 @@ export default function App() {
           return;
         }
       }
-      setNotice(error instanceof Error?error.message:'Could not exchange Balance Coins right now.');
+      const failureMessage = typeof error==='string'
+        ? error
+        : error&&typeof error==='object'&&'message' in error&&typeof error.message==='string'
+          ? error.message
+          : error&&typeof error==='object'&&'details' in error&&typeof error.details==='string'
+            ? error.details
+            : 'Could not exchange Balance Coins right now.';
+      setNotice(failureMessage);
     }
   }
 
@@ -1951,14 +2129,14 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {quote&&<div className="motivation-toast"><div><span className="section-label">Lock In</span><strong>{quote}</strong><small>Liba Bilancia noticed a distraction pattern.</small></div><div className="motivation-actions"><button className="ghost-btn small" onClick={()=>setQuote(null)}>Dismiss</button><button className="primary-btn small" onClick={()=>{setQuote(null);void startFocus();}}>Start Focus</button></div></div>}
 
       {view==='Home'&&<Overview data={data} score={score} today={today} topApps={topApps} streak={streak} onStartFocus={()=>void startFocus()} onGo={go} currentRemaining={currentRemaining} appName={appName}/>}
-      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{setFocusRunning(false);setFocusRemaining(focusMinutes*60);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
+      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{focusCompletionLockRef.current=false;focusEndAtRef.current=null;setFocusRunning(false);setFocusRemaining(focusMinutes*60);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
       {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>}
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
-      {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity}/>}
+      {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity} onTogglePause={()=>void toggleActivityPause()}/>}
       {view==='Challenges'&&<ChallengesPage data={data} setData={setData} streak={streak}/>}
       {view==='Season'&&<SeasonPage progress={seasonProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
-      {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints}/>}
-      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} refresh={refreshLeaderboard}/>}
+      {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
+      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
       {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData}/>}
       {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl} onRestartWorkshop={restartWorkshop}/>}
     </main>
@@ -2742,7 +2920,42 @@ function ControlPage({data,topApps,runningApps,protectionApps,protectionAppsLoad
   </div>;
 }
 
-function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onComplete,onCancel}:{records:ActivityRecord[];todayRecords:ActivityRecord[];todayPoints:number;session:{id:string;startedAt:number;elapsed:number;step:number}|null;onStart:(id:string)=>void;onComplete:()=>void;onCancel:()=>void}){
+function ActivityVisualizer({activity,phase,countdown}:{activity:ActivityDefinition;phase:ActivityPhase & {elapsedInPhase:number;progress:number;index:number};countdown:number}){
+  const breathing=activity.id==='box-breathing';
+  const grounding=activity.id==='grounding-5';
+  const screenReset=activity.id==='desk-reset'&&phase.index===0;
+  const walk=activity.id==='walk-reset';
+  const movement=['desk-stretch','morning-flow','march-break','balance-break','walk-reset'].includes(activity.id)||(activity.id==='desk-reset'&&phase.index===1);
+  const breathScale=phase.kind==='inhale'?1.25:phase.kind==='exhale'?.83:1;
+  const visualStep=grounding?activity.steps[phase.index]?.title.toLowerCase()??'see':phase.title.toLowerCase().replaceAll(' ','-');
+  const shift=Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*18;
+  const balanceCue=phase.progress<20?'SHIFT RIGHT':phase.progress<48?'RETURN TO CENTER':phase.progress<72?'SHIFT LEFT':'CENTER & SETTLE';
+  return <div className={`wellbeing-visual ${activity.id} ${breathing?'breath-visual':grounding?'sense-visual':screenReset?'eye-visual':walk?'walk-visual':movement?'move-visual':'calm-visual'} sense-${visualStep} phase-${phase.index} ${phase.kind}`} style={{'--phase-duration':`${Math.max(1,phase.duration)}s`,'--phase-progress':`${Math.min(100,phase.progress)}%`,'--breath-scale':breathScale,'--weight-shift':`${shift}px`} as React.CSSProperties} aria-hidden="true">
+    {breathing?<><span className="breath-halo"/><span className="breath-ring breath-ring-outer"/><span className="breath-ring breath-ring-mid"/><span className="breath-core"><b>{phase.kind==='inhale'?'IN':phase.kind==='exhale'?'OUT':'·'}</b></span></>:null}
+    {grounding&&visualStep==='see'?<><span className="tracking-path"/><span className="tracking-center"/><span className="tracking-target" style={{'--track-x':`${Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*70}px`,'--track-y':`${Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI)*12}px`} as React.CSSProperties}/><span className="sense-current">FOLLOW THE TARGET</span></>:null}
+    {grounding&&visualStep==='hear'?<><span className="sound-wave wave-one"/><span className="sound-wave wave-two"/><span className="sound-wave wave-three"/><span className="sound-center">LISTEN</span><span className="sense-current">NOTICE · DO NOT SEARCH</span></>:null}
+    {grounding&&visualStep==='feel'?<><span className="touch-surface"/><span className="touch-ripple ripple-one"/><span className="touch-ripple ripple-two"/><span className="touch-point"/><span className="sense-current">NOTICE WHAT SUPPORTS YOU</span></>:null}
+    {grounding&&visualStep==='smell'?<><span className="scent-vessel"/><span className="scent-trail trail-one"/><span className="scent-trail trail-two"/><span className="scent-trail trail-three"/><i className="scent-particle particle-one"/><i className="scent-particle particle-two"/><i className="scent-particle particle-three"/><span className="sense-current">NOTICE THE AIR AROUND YOU</span></>:null}
+    {grounding&&visualStep==='taste'?<><span className="taste-orbit orbit-one"/><span className="taste-orbit orbit-two"/><span className="taste-drop"/><span className="sense-current">NOTICE · NO RUSH</span></>:null}
+    {screenReset?<><span className="eye-guide-line"/><span className="eye-target" style={{'--target-x':`${Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*34}px`,'--target-y':`${Math.cos((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*15}px`} as React.CSSProperties}/><span className="eye-direction">LOOK AWAY · SOFT FOCUS</span></>:null}
+    {movement?<><svg className={`movement-figure figure-${activity.id}`} viewBox="0 0 180 180" role="presentation">
+      <ellipse className="figure-shadow" cx="90" cy="157" rx="46" ry="7"/>
+      <g className="figure-person" style={{'--weight-shift':`${shift}px`} as React.CSSProperties}>
+        <g className="figure-legs"><path className="figure-leg leg-left" d="M79 103 C76 117 73 132 70 146"/><path className="figure-leg leg-right" d="M101 103 C104 117 107 132 110 146"/><path className="figure-foot foot-left" d="M70 143 C68 149 61 150 57 153 C55 156 58 158 63 158 L79 158 C83 157 81 152 76 149Z"/><path className="figure-foot foot-right" d="M110 143 C112 149 119 150 123 153 C125 156 122 158 117 158 L101 158 C97 157 99 152 104 149Z"/></g>
+        <g className="figure-arms"><path className="figure-arm arm-left" d="M70 61 C63 68 59 77 58 86 L55 101"/><path className="figure-arm arm-right" d="M110 61 C117 68 121 77 122 86 L125 101"/><ellipse className="figure-hand hand-left" cx="55" cy="103" rx="5" ry="7"/><ellipse className="figure-hand hand-right" cx="125" cy="103" rx="5" ry="7"/></g>
+        <path className="figure-neck" d="M83 43 Q90 48 97 43 L98 58 Q90 63 82 58Z"/>
+        <path className="figure-torso" d="M75 54 Q82 50 90 51 Q98 50 105 54 L113 65 L106 72 L105 105 Q90 113 75 105 L74 72 L67 65Z"/>
+        <path className="figure-shirt-detail" d="M83 55 Q90 61 97 55"/>
+        <ellipse className="figure-head" cx="90" cy="31" rx="14" ry="16"/>
+      </g>
+      <path className="figure-ground-line" d="M48 161 Q90 165 132 161"/>
+    </svg><span className="movement-ground"/><span className="movement-cue">{activity.id==='balance-break'&&phase.index===1?balanceCue:activity.id==='balance-break'&&phase.index===2?'HOLD · USE SUPPORT IF NEEDED':activity.id==='desk-stretch'?'GENTLE RANGE':activity.id==='morning-flow'?'FOLLOW THE POSE':activity.id==='march-break'?'EASY, CONTROLLED MOVEMENT':'MOVE AT YOUR PACE'}</span></>:null}
+    {walk?<><span className="walk-sky"/><span className="walk-sun"/><span className="walk-hill hill-back"/><span className="walk-hill hill-front"/><span className="walk-path"/><span className="walk-caption">STEP AWAY · NOTICE THE WORLD</span></>:null}
+    {!breathing&&!grounding&&!screenReset&&!walk&&!movement?<><span className="calm-orbit"/><span className="calm-point"/><span className="calm-sweep"/></>:null}
+  </div>;
+}
+
+function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onComplete,onCancel,onTogglePause}:{records:ActivityRecord[];todayRecords:ActivityRecord[];todayPoints:number;session:{id:string;startedAt:number;elapsed:number;step:number;paused:boolean}|null;onStart:(id:string)=>void;onComplete:()=>void;onCancel:()=>void;onTogglePause:()=>void}){
   if(session){
     const activity=activityDefinition(session.id);
     const total=activity.minutes*60;
@@ -2751,15 +2964,24 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
     const phaseCountdown=Math.max(0,Math.ceil(phase.remaining));
     const finished=session.elapsed>=total && session.step>=3;
     const isBreathing=activity.id==='box-breathing';
-    const stepProgress=isBreathing?Math.min(4,Math.max(1,Math.floor(((phase.cycle??1)-1)/4)+1)):Math.min(4,phase.index+1);
-    return <div className="wellbeing-page wellbeing-session-page">
+    const stepProgress=isBreathing?Math.min(4,Math.max(1,Math.floor(((phase.cycle??1)-1)/4)+1)):Math.min(activity.steps.length,phase.index+1);
+    return <div className={`wellbeing-page wellbeing-session-page ${session.paused?'session-paused':''}`}>
       <section className={`panel wellbeing-session-card ${isBreathing?'is-breathing':''}`}>
-        <div className="wellbeing-session-top"><div className="wellbeing-session-heading"><div className="wellbeing-session-kicker"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(activity.category).emoji}</span><span>{activityMeta(activity.category).label}</span></div><h2>{activity.title}</h2><p>{activity.purpose}</p></div><button className="ghost-btn small" onClick={onCancel}>Exit</button></div>
+        <div className="wellbeing-session-top"><div className="wellbeing-session-heading"><div className="wellbeing-session-kicker"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(activity.category).emoji}</span><span>{activityMeta(activity.category).label}</span></div><h2>{activity.title}</h2><p>{activity.purpose}</p></div><div className="wellbeing-top-actions"><button className="ghost-btn small" onClick={onTogglePause}>{session.paused?'Resume':'Pause'}</button><button className="ghost-btn small" onClick={onCancel}>Exit</button></div></div>
         <div className="wellbeing-session-progress-head"><span>{Math.round(progress)}% complete</span><span>{Math.max(0,Math.ceil(total-session.elapsed))} sec left</span></div>
         <div className="wellbeing-progress wellbeing-progress-soft"><span style={{width:`${progress}%`}}/></div>
-        {isBreathing ? <div className={`breathing-guidance ${phase.kind}`}><div className="breathing-orb" aria-hidden="true"><span>{phaseCountdown}</span></div><div className="breathing-copy"><span className="breathing-label">{phase.kind==='inhale'?'BREATHE IN':phase.kind==='exhale'?'BREATHE OUT':'SETTLE'}</span><h3>{phase.title}</h3><p>{phase.detail}</p>{phase.cycle&&<small>Cycle {phase.cycle} of 15 · the rhythm gently increases as you go</small>}</div></div> : <div className="activity-step activity-step-soft"><div className="step-number">{String(stepProgress).padStart(2,'0')}</div><div><span className="guided-overline">CURRENT STEP</span><h3>{phase.title}</h3><p>{phase.detail}</p><small>{phase.cue ?? 'Next part starts automatically when this part is complete.'}</small></div><div className="phase-countdown" aria-label={`${phaseCountdown} seconds remaining`}><strong>{phaseCountdown}</strong><span>sec</span></div></div>}
+        <div className={`wellbeing-guided-stage visual-${activity.id}`}>
+          <ActivityVisualizer activity={activity} phase={phase} countdown={phaseCountdown}/>
+          <div className="wellbeing-stage-copy">
+            <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'INHALE':phase.kind==='exhale'?'EXHALE':'SETTLE') : `STEP ${stepProgress} OF ${activity.steps.length}`}</span>
+            <h3>{phase.title}</h3><p>{phase.detail}</p>
+            {isBreathing&&phase.cycle&&<small>Cycle {phase.cycle} of 15 · follow a comfortable rhythm</small>}
+            {!isBreathing&&<small>{session.paused?'Paused · resume when you are ready.':phase.cue ?? 'Move at a comfortable pace. You can stay still whenever you need.'}</small>}
+          </div>
+          <span className="wellbeing-phase-clock" aria-label={`${phaseCountdown} seconds in this step`}>{String(phaseCountdown).padStart(2,'0')}<small>SEC</small></span>
+        </div>
         {isBreathing ? <div className="breathing-cycle-strip" aria-label={`Breathing cycle ${phase.cycle??1} of 15`}>{Array.from({length:15},(_,index)=><span key={index} className={`${index < (phase.cycle??1)-1 ? 'done' : ''} ${index === (phase.cycle??1)-1 ? 'current' : ''}`}/>)}</div> : <div className="activity-step-list activity-step-list-soft">{activity.steps.map((step,i)=><div key={step.title} className={`activity-step-dot ${i<stepProgress-1?'done':''} ${i===stepProgress-1?'current':''}`}><span>{i<stepProgress-1?'✓':String(i+1)}</span><strong>{step.title}</strong></div>)}</div>}
-        <div className="wellbeing-session-actions wellbeing-session-actions-soft"><div><span className="wellbeing-auto-note">The guidance moves forward on its own.</span><small>Stay comfortable. You do not need to force the pace.</small></div><button className="primary-btn" disabled={!finished} onClick={onComplete}>{finished?'Complete activity':'Keep going'}</button></div>
+        <div className="wellbeing-session-actions wellbeing-session-actions-soft"><div><span className="wellbeing-auto-note">{session.paused?'Session paused':'Guidance follows your session timer.'}</span><small>Stay comfortable. You can exit whenever you need.</small></div><button className="primary-btn" disabled={!finished||session.paused} onClick={onComplete}>{finished?'Complete activity':'Keep going'}</button></div>
       </section>
     </div>;
   }
@@ -2768,7 +2990,7 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
   return <div className="wellbeing-page"><section className="wellbeing-hero wellbeing-hero-soft panel" data-onboarding-target="wellbeing-hero"><div className="wellbeing-hero-copy"><div className="wellbeing-hero-mark" aria-hidden="true">🌿</div><div><span className="section-label">WELLBEING</span><h2>Make space for a better minute.</h2><p>Guided resets that change with you, so you can step away from the screen without having to think about the next step.</p></div></div><div className="wellbeing-score wellbeing-score-soft"><strong>{todayPoints}</strong><span>points today</span><small>{todayRecords.length}/3 rewarded sessions</small></div></section><section className="wellbeing-daily panel wellbeing-daily-soft"><div><span className="section-label">TODAY</span><h3>Your wellbeing rhythm</h3></div><div className="wellbeing-metrics"><div><strong>{todayRecords.length}</strong><span>completed</span></div><div><strong>{todayPoints}</strong><span>points</span></div><div><strong>{records.length}</strong><span>all-time sessions</span></div></div></section><section className="quick-wellbeing panel quick-wellbeing-soft" data-onboarding-target="quick-wellbeing"><div className="quick-wellbeing-head"><div><span className="section-label">QUICK RESET</span><h3>A few minutes can change the feel of the day.</h3><p>Pick something short when you need a small reset between tasks.</p></div><span className="quick-wellbeing-badge">3–4 min</span></div><div className="quick-wellbeing-grid">{quickActivities.map(activity=><article className="quick-wellbeing-card quick-wellbeing-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start reset</button></article>)}</div></section>{groups.map(group=><section className="wellbeing-group wellbeing-group-soft" key={group.category}><div className="wellbeing-group-head"><div className="wellbeing-group-title"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(group.category).emoji}</span><div><span className="section-label">{activityMeta(group.category).label}</span><h3>{activityMeta(group.category).description}</h3></div></div><span className="mini-pill">{group.items.length} activities</span></div><div className="activity-grid">{group.items.map(activity=><article className="activity-card panel activity-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><div className="activity-preview-steps">{activity.steps.slice(0,2).map(step=><span key={step.title}>{step.title}</span>)}</div><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start guided activity</button></article>)}</div></section>)}</div>;
 }
 function RewardsPage({
-  onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>}) {
+  onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
   const [exchangePoints,setExchangePoints]=useState(10);
   const [exchangeBusy,setExchangeBusy]=useState(false);
   const exchangeCoinsNeeded=Math.max(0,Math.min(3000,Math.floor(Number(exchangePoints)||0)*10));
@@ -2829,6 +3051,38 @@ function RewardsPage({
   </div>
 </section>
 </div>
+    <section className="reward-collection panel" style={{marginTop:18}}>
+      <div className="reward-toolbar-v2">
+        <div>
+          <span className="section-label">FOCUS COMPLETION</span>
+          <h3 style={{margin:'4px 0 2px'}}>Focus completion alarms</h3>
+          <p style={{margin:0,maxWidth:760}}>Your alarm is delivered as a native Windows notification, so it can still alert you while Liba is minimized or behind another app.</p>
+        </div>
+        <span className="mini-pill">{focusAlarmById(equippedFocusAlarmId).name} equipped</span>
+      </div>
+      <div className="reward-grid-v2">
+        {focusAlarms.map(alarm=>{
+          const isDefault = alarm.id === 'focus-alarm:default';
+          const isOwned = isDefault || data.settings.ownedRewards.includes(alarm.id);
+          const isEquipped = equippedFocusAlarmId === alarm.id;
+          const insufficient = data.settings.coins < alarm.price;
+          return <article key={alarm.id} className={`reward-card-v2 ${isEquipped?'equipped':''}`}>
+            <div className="reward-card-art"><span aria-hidden="true">{alarm.glyph}</span></div>
+            <div className="reward-card-copy">
+              <div className="reward-card-title"><strong>{alarm.name}</strong>{isEquipped&&<em>Equipped</em>}</div>
+              <p>{alarm.description}</p>
+              <div className="reward-card-bottom">
+                <span>{alarm.price===0?'Free':`${alarm.price.toLocaleString()} coins`}</span>
+                <div>
+                  <button type="button" className="text-btn" onClick={()=>onPreviewFocusAlarm(alarm)}>Preview</button>
+                  {isOwned ? <button type="button" className="primary-btn small" disabled={isEquipped} onClick={()=>onEquipFocusAlarm(alarm.id)}>{isEquipped?'Equipped':'Equip'}</button> : <button type="button" className="primary-btn small" disabled={insufficient} onClick={()=>void onBuyFocusAlarm(alarm)}>{insufficient?'Need '+(alarm.price-data.settings.coins).toLocaleString():'Buy'}</button>}
+                </div>
+              </div>
+            </div>
+          </article>;
+        })}
+      </div>
+    </section>
     <section ref={collectionRef} className="reward-collection panel" id="reward-collection"><div className="reward-toolbar-v2"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}<small>{catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your collection…" aria-label="Search rewards"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
     {featured&&<div className="reward-feature" style={{'--reward-accent':featured.accent} as CSSProperties}><div className="reward-feature-art"><div className="reward-glow"/><span>{featured.kind==='theme'?'Theme':featured.kind==='frame'?'Frame':'Effect'}</span></div><div className="reward-feature-copy"><span className="section-label">FEATURED</span><h3>{featured.name}</h3><p>{featured.description}</p><div className="reward-feature-meta"><strong>{featured.price===0?'Free':`${featured.price.toLocaleString()} coins`}</strong>{owned.has(featured.id)||featured.price===0?<button className="primary-btn small" onClick={()=>void (featured.kind==='theme'?onApplyTheme(featured.id):onEquip(featured))}>{featured.kind==='theme'&&data.settings.theme===featured.id?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={data.settings.coins<featured.price} onClick={()=>void onBuy(featured)}>{data.settings.coins<featured.price?'Not enough coins':'Unlock'}</button>}</div></div></div>}
     <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;const previewBaseName=reward.name.replace(/ (Core|Flux)$/,'');const previewTheme=reward.kind==='theme'?themeForIndex(themeIndexFromId(reward.id),previewBaseName):null;const rewardStyle={'--reward-accent':previewTheme?.accent??reward.accent,...(previewTheme?{'--reward-preview-bg':previewTheme.bg,'--reward-preview-panel':previewTheme.panel,'--reward-preview-panel2':previewTheme.panel2,'--reward-preview-line':previewTheme.line,'--reward-preview-accent2':previewTheme.accent2,'--reward-preview-text':previewBaseName==='Glass'?'#0f172a':'#e8eef7'}:{})} as CSSProperties;const cardClass=`reward-card-v2 ${isEquipped?'equipped':''} ${reward.kind==='theme'?'reward-theme-card':''}`;return <article key={reward.id} className={cardClass} style={rewardStyle}><div className={`reward-card-art ${reward.kind==='theme'?'reward-theme-art':''}`}>{reward.kind==='theme'?<span className="reward-theme-sigil" aria-hidden="true"><i/><b/></span>:<span>{reward.kind==='frame'?'F':'E'}</span>}</div><div className="reward-card-copy"><div className="reward-card-title"><strong>{reward.name}</strong>{isEquipped&&<em>Active</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
@@ -3077,8 +3331,11 @@ function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:T
   );
 
   const claimed: Record<string, boolean> = {};
+  const [claimingId, setClaimingId] = useState<string | null>(null);
 
-  const claim = (id: string, reward: number) => {
+  const claim = async (id: string, reward: number) => {
+    if (claimingId) return;
+
     const match = id.match(/^slot(\d+):/);
     if (!match) return;
 
@@ -3104,53 +3361,66 @@ function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:T
       return;
     }
 
-    const currentTypes = challengeRotation.slots.map(
-      slot => slot.type
-    );
+    setClaimingId(id);
 
-    let nextCursor = challengeRotation.cursor + 1;
-    let nextType = challengePool[
-      nextCursor % challengePool.length
-    ].type;
+    try {
+      const currentCoins = Math.max(0, Number(data.settings.coins) || 0);
+      const nextData = await saveSettings({
+        ...data.settings,
+        coins: currentCoins + reward
+      });
 
-    let attempts = 0;
+      const currentTypes = challengeRotation.slots.map(
+        slot => slot.type
+      );
 
-    while (
-      currentTypes.includes(nextType) &&
-      attempts < challengePool.length
-    ) {
-      nextCursor += 1;
-      nextType = challengePool[
+      let nextCursor = challengeRotation.cursor + 1;
+      let nextType = challengePool[
         nextCursor % challengePool.length
       ].type;
-      attempts += 1;
-    }
 
-    const nextSlots = challengeRotation.slots.map(
-      (slot, index) =>
-        index === slotIndex
-          ? {
-              type: nextType,
-              version: slot.version + 1
-            }
-          : slot
-    );
+      let attempts = 0;
 
-    persistChallengeRotation({
-      slots: nextSlots,
-      cursor: nextCursor
-    });
-
-    setData({
-      ...data,
-      settings: {
-        ...data.settings,
-        coins: (data.settings.coins || 0) + reward
+      while (
+        currentTypes.includes(nextType) &&
+        attempts < challengePool.length
+      ) {
+        nextCursor += 1;
+        nextType = challengePool[
+          nextCursor % challengePool.length
+        ].type;
+        attempts += 1;
       }
-    });
-    setNoticeForChallenge(
-      `Challenge complete — +${reward} Balance Coins. A new challenge is ready.`
-    );
+
+      const nextSlots = challengeRotation.slots.map(
+        (slot, index) =>
+          index === slotIndex
+            ? {
+                type: nextType,
+                version: slot.version + 1
+              }
+            : slot
+      );
+
+      persistChallengeRotation({
+        slots: nextSlots,
+        cursor: nextCursor
+      });
+
+      setData(nextData);
+      setNoticeForChallenge(
+        `Challenge complete — +${reward} Balance Coins. A new challenge is ready.`
+      );
+    } catch (error) {
+      console.error('Challenge reward claim failed:', error);
+      setNoticeForChallenge(
+        error instanceof Error
+          ? error.message
+          : 'Could not claim this challenge reward. Your challenge is still available.'
+      );
+    } finally {
+      setClaimingId(null);
+    }
   };
 
   const [message, setMessage] = useState('');
@@ -3168,7 +3438,7 @@ function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:T
   return <div className="challenges-page" data-onboarding-target="challenges">
     <section className="challenge-hero panel"><div><span className="section-label">CHALLENGES</span><h2>Make the streak mean something.</h2><p>Challenges reward consistent Focus, not simply opening the app. Focus sessions with controls active are what build your streak.</p></div><div className="streak-hero"><span>Current streak</span><strong>🔥 {streak}</strong><small>{streak===0?'Complete a Focus session today to begin.':streak===1?'One day down. Come back tomorrow.':'Keep the run alive.'}</small></div></section>
     <section className="challenge-rules panel"><div className="challenge-rule"><strong>1</strong><span><b>Focus counts.</b> A completed Focus session creates the day's streak entry.</span></div><div className="challenge-rule"><strong>2</strong><span><b>Controls matter.</b> The session starts protection through the existing Focus control system.</span></div><div className="challenge-rule"><strong>3</strong><span><b>Don't farm it.</b> Complete a challenge and it is immediately replaced with a fresh one. There is always another challenge waiting.</span></div></section>
-    <section className="challenge-grid">{challenges.map(challenge=>{const done=challenge.progress>=challenge.goal;const wasClaimed=Boolean(claimed[challenge.id]);return <article className={`challenge-card panel ${done?'complete':''}`} key={challenge.id}><div className="challenge-card-top"><span className="challenge-icon">{challenge.icon}</span><span className="challenge-eyebrow">{challenge.eyebrow}</span><span className={`challenge-state ${done?'ready':''}`}>{done?(wasClaimed?'Claimed':'Ready'):`${challenge.progress}/${challenge.goal}`}</span></div><h3>{challenge.title}</h3><p>{challenge.detail}</p><div className="challenge-progress"><span style={{width:`${Math.min(100,(challenge.progress/challenge.goal)*100)}%`}}/></div><div className="challenge-bottom"><strong>+{challenge.reward} coins</strong>{done&&!wasClaimed?<button className="primary-btn small" onClick={()=>claim(challenge.id,challenge.reward)}>Claim reward</button>:<small>{wasClaimed?'Reward claimed for this period':done?'Complete':'Keep going'}</small>}</div></article>})}</section>
+    <section className="challenge-grid">{challenges.map(challenge=>{const done=challenge.progress>=challenge.goal;const wasClaimed=Boolean(claimed[challenge.id]);return <article className={`challenge-card panel ${done?'complete':''}`} key={challenge.id}><div className="challenge-card-top"><span className="challenge-icon">{challenge.icon}</span><span className="challenge-eyebrow">{challenge.eyebrow}</span><span className={`challenge-state ${done?'ready':''}`}>{done?(wasClaimed?'Claimed':'Ready'):`${challenge.progress}/${challenge.goal}`}</span></div><h3>{challenge.title}</h3><p>{challenge.detail}</p><div className="challenge-progress"><span style={{width:`${Math.min(100,(challenge.progress/challenge.goal)*100)}%`}}/></div><div className="challenge-bottom"><strong>+{challenge.reward} coins</strong>{done&&!wasClaimed?<button className="primary-btn small" onClick={()=>void claim(challenge.id,challenge.reward)} disabled={claimingId===challenge.id}>{claimingId===challenge.id?'Saving…':'Claim reward'}</button>:<small>{wasClaimed?'Reward claimed for this period':done?'Complete':'Keep going'}</small>}</div></article>})}</section>
     {message&&<button className="notice challenge-notice" onClick={()=>setMessage('')}><span>{message}</span><span>×</span></button>}
     <section className="challenge-note panel"><span>💡</span><div><strong>Streak rewards get better later.</strong><p>We’ll use higher streak milestones to unlock stronger coin bonuses and exclusive cosmetics, while leaderboard points continue to come from verified Focus progress.</p></div></section>
   </div>;
@@ -3176,7 +3446,7 @@ function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:T
 
 const SEASON_ONE_END = new Date('2026-12-28T23:59:59');
 function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{progress:{points:number;rewardClaimed:boolean};loading:boolean;error:string;online:boolean;claiming:boolean;onRefresh:()=>Promise<void>;onClaim:()=>Promise<void>}){
-  const goal=5000;
+  const goal=CURRENT_SEASON_GOAL;
   const points=Math.max(0,progress.points);
   const percent=Math.min(100,Math.round(points/goal*100));
   const daysLeft=Math.max(0,Math.ceil((SEASON_ONE_END.getTime()-Date.now())/(1000*60*60*24)));
@@ -3184,7 +3454,7 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
     {points:1000,label:'First signal',copy:'Your season is underway.',icon:'✦'},
     {points:2500,label:'Steady momentum',copy:'Halfway to the cache.',icon:'⚡'},
     {points:4000,label:'Almost there',copy:'The final signal is close.',icon:'◈'},
-    {points:5000,label:'The First Light cache',copy:'A season finale reward is ready.',icon:'✧'},
+    {points:goal,label:'The First Light cache',copy:'A season finale reward is ready.',icon:'✧'},
   ];
   return <div className="season-page">
     <section className="season-hero panel" data-onboarding-target="season">
@@ -3218,12 +3488,12 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
       <div className="season-cache-seal" aria-hidden="true">{progress.rewardClaimed?'✓':points>=goal?'✦':'?'}</div>
       <div className="season-cache-copy">
         <span className="section-label">{progress.rewardClaimed?'CACHE OPENED':points>=goal?'SIGNAL DECODED':'SEALED TRANSMISSION'}</span>
-        <h3>{progress.rewardClaimed?'The First Light cache is yours.':points>=goal?'The signal is ready.':'Something is waiting at 5,000.'}</h3>
+        <h3>{progress.rewardClaimed?'The First Light cache is yours.':points>=goal?'The signal is ready.':`Something is waiting at ${goal.toLocaleString()}.`}</h3>
         <p>{progress.rewardClaimed?'You have claimed the Season 01 finale reward on this account.':points>=goal?'You reached the season goal. Open the cache to reveal your reward.':'Keep earning verified points. The contents stay hidden until the season goal is reached.'}</p>
         {points>=goal&&!progress.rewardClaimed&&<button className="primary-btn season-reveal-btn" onClick={()=>void onClaim()} disabled={claiming}>{claiming?'Opening cache…':'Reveal season reward'}</button>}
         {progress.rewardClaimed&&<div className="season-reward-revealed"><strong>+1,000 Balance Coins</strong><span>FIRST LIGHT · SEASON 01</span></div>}
       </div>
-      <div className="season-cache-side"><span>FINALE REWARD</span><strong>{progress.rewardClaimed?'REVEALED':points>=goal?'READY':'???'}</strong><small>{progress.rewardClaimed?'Added to your Balance Coins':points>=goal?'Your signal has been decoded':'Locked until 5,000 points'}</small></div>
+      <div className="season-cache-side"><span>FINALE REWARD</span><strong>{progress.rewardClaimed?'REVEALED':points>=goal?'READY':'???'}</strong><small>{progress.rewardClaimed?'Added to your Balance Coins':points>=goal?'Your signal has been decoded':`Locked until ${goal.toLocaleString()} points`}</small></div>
     </section>
 
     <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score.</p></section>
@@ -3236,11 +3506,18 @@ type AvatarLeaderboardRow = LeaderboardRow & {
   equipped_frame?: string | null;
 };
 
-function AvatarImage({url,name,className,frame}:{url?:string|null;name:string;className:string;frame?:string|null}){
-  return <div className={className} data-profile-frame={frame || 'frame:classic'}>{url?<img src={url} alt=""/>:name.slice(0,1).toUpperCase()}</div>;
+function AvatarImage({url,name,className}:{url?:string|null;name:string;className:string}){
+  return <span className={className}>{url?<img src={url} alt=""/>:name.slice(0,1).toUpperCase()}</span>;
 }
 
-function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;refresh:()=>Promise<void>}){
+function AvatarWithFrame({row,size='row',milestone}:{row:AvatarLeaderboardRow;size?:'row'|'podium'|'profile';milestone?:string}){
+  return <span className={`avatar-with-frame avatar-with-frame-${size} ${milestone?`avatar-with-frame-${milestone}`:''}`} data-frame={row.equipped_frame||'frame:classic'}>
+    <AvatarImage url={row.avatar_url} name={row.display_name} className="avatar-with-frame-image"/>
+    <i className="avatar-with-frame-art" aria-hidden="true"/>
+  </span>;
+}
+
+function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:LeaderboardRow[];userId:string;onlineUserIds:Set<string>;refresh:()=>Promise<void>;loading:boolean}){
   const rows=data as AvatarLeaderboardRow[];
   const meIndex=rows.findIndex(row=>row.user_id===userId);
   const me=meIndex>=0?rows[meIndex]:undefined;
@@ -3267,7 +3544,6 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
   const base=currentMilestone?.points??0;
   const target=nextMilestone?.points??base;
   const progress=nextMilestone?Math.max(0,Math.min(100,((profilePoints-base)/Math.max(1,target-base))*100)):100;
-  const frame=profile?.row.equipped_frame||'frame:classic';
 
   return <div className="leaderboard-v2">
     <section className="leaderboard-hero panel" data-onboarding-target="leaderboard">
@@ -3277,24 +3553,23 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
 
     <section className="leaderboard-podium panel"><div className="podium-grid">
       {topThree.map((row,index)=>{
-        const badge=getCurrentProfileMilestone(Number(row.total_points??0));
         return <button type="button" className={'podium-card place-'+(index+1)} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
           <span className={'podium-medal medal-'+(index+1)} aria-label={(index===0?'Gold':index===1?'Silver':'Bronze')+' medal'}>{index===0?'🥇':index===1?'🥈':'🥉'}</span>
           <span className="podium-place">#{index+1}</span>
-          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar large"/>
-          <strong>{row.display_name}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong>
+          <AvatarWithFrame row={row} size="podium"/>
+          <strong>{row.display_name}{onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong>
           <small>{formatPoints(row.total_points)} pts</small>
         </button>;
       })}
     </div></section>
 
     <section className="panel leader-main-v2">
-      <div className="panel-head"><div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div><button className="ghost-btn small" onClick={()=>void refresh()}>Refresh</button></div>
+      <div className="panel-head"><div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div><button className="ghost-btn small" disabled={loading} onClick={()=>void refresh()}>{loading?'Refreshing…':'Refresh'}</button></div>
       {rows.length?visibleRows.map(row=>{
         return <button type="button" className={'leader-row-v2 '+(row.user_id===userId?'me':'')} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
           <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
-          <AvatarImage url={row.avatar_url} name={row.display_name} className="leader-avatar"/>
-          <div className="leader-copy"><strong>{row.display_name}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
+          <AvatarWithFrame row={row}/>
+          <div className="leader-copy"><strong>{row.display_name}{onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
           <b>{formatPoints(row.total_points)}</b>
         </button>;
       }):<div className="empty">No leaderboard rows yet.</div>}
@@ -3304,9 +3579,7 @@ function Leaderboard({data,userId,refresh}:{data:LeaderboardRow[];userId:string;
       <section className="leader-profile-card panel" role="dialog" aria-modal="true" aria-labelledby="leader-profile-title" onClick={event=>event.stopPropagation()}>
         <button type="button" className="close-dialog-dismiss leader-profile-close" onClick={()=>setProfile(null)} aria-label="Close profile">×</button>
         <div className="leader-profile-top">
-          <div className={`leader-profile-avatar-frame ${currentMilestone?.id==='locked-in'?'milestone-locked-in':currentMilestone?.id==='elite'?'milestone-elite':currentMilestone?.id==='legend'?'milestone-legend':''}`} data-frame={frame}>
-            <AvatarImage url={profile.row.avatar_url} name={profile.row.display_name} className="leader-profile-avatar"/>
-          </div>
+          <AvatarWithFrame row={profile.row} size="profile" milestone={currentMilestone?.id}/>
           <div className="leader-profile-identity"><span className="section-label">PUBLIC PROFILE</span><div className="leader-profile-name-row"><h3 id="leader-profile-title">{profile.row.display_name}</h3>{Number(profile.row.total_points??0)>=1000&&<span className="leader-verified-badge profile" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</div><span className="leader-profile-meta">Member since {memberSince}</span></div>
         </div>
 

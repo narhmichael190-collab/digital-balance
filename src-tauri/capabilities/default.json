@@ -23,6 +23,7 @@
     "core:app:allow-app-hide",
     "core:app:allow-app-show",
     "core:app:allow-exit",
-    "updater:default"
+    "updater:default",
+    "notification:default"
   ]
 }

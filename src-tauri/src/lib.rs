@@ -224,6 +224,15 @@ struct ActiveWellbeing {
     id: String,
     started: Instant,
     completed_steps: u8,
+    paused_at: Option<Instant>,
+    paused_total: Duration,
+}
+
+impl ActiveWellbeing {
+    fn elapsed(&self) -> Duration {
+        let end = self.paused_at.unwrap_or_else(Instant::now);
+        end.duration_since(self.started).saturating_sub(self.paused_total)
+    }
 }
 
 #[derive(Debug)]
@@ -399,6 +408,10 @@ fn reward_price(id: &str) -> Option<u32> {
         "effect:nebula" => 1200,
         "effect:prism" => 1500,
         "effect:golden" => 1800,
+        "focus-alarm:default" => 0,
+        "focus-alarm:soft-bell" => 100,
+        "focus-alarm:digital-chime" => 150,
+        "focus-alarm:aurora" => 200,
         _ => return None,
     })
 }
@@ -2193,6 +2206,8 @@ fn start_wellbeing_activity(
         id: id.clone(),
         started: Instant::now(),
         completed_steps: 0,
+        paused_at: None,
+        paused_total: Duration::ZERO,
     });
 
     Ok(serde_json::json!({
@@ -2222,7 +2237,7 @@ fn advance_wellbeing_step(
         wellbeing_duration_secs(&active.id).unwrap_or(180);
 
     let progress = {
-        let elapsed = active.started.elapsed().as_secs();
+        let elapsed = active.elapsed().as_secs();
         ((elapsed.saturating_mul(100) / duration.max(1)).min(100))
             as u8
     };
@@ -2251,6 +2266,22 @@ fn advance_wellbeing_step(
         "completedSteps": active.completed_steps,
         "progress": progress
     }))
+}
+
+#[tauri::command]
+fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<u64, String> {
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let Some(active) = tracker.wellbeing_active.as_mut() else {
+        return Err("No wellbeing activity is running.".into());
+    };
+    if paused {
+        if active.paused_at.is_none() {
+            active.paused_at = Some(Instant::now());
+        }
+    } else if let Some(paused_at) = active.paused_at.take() {
+        active.paused_total += paused_at.elapsed();
+    }
+    Ok(active.elapsed().as_secs())
 }
 
 #[tauri::command]
@@ -2284,7 +2315,7 @@ fn complete_wellbeing_activity(
     let duration =
         wellbeing_duration_secs(&active.id).unwrap_or(180);
 
-    let elapsed = active.started.elapsed().as_secs();
+    let elapsed = active.elapsed().as_secs();
     let progress =
         ((elapsed.saturating_mul(100) / duration.max(1)).min(100))
             as u8;
@@ -2398,6 +2429,7 @@ pub fn run() {
             }
         }))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_autostart::init(
@@ -2537,6 +2569,7 @@ pub fn run() {
             get_wellbeing_records,
             start_wellbeing_activity,
             advance_wellbeing_step,
+            set_wellbeing_paused,
             cancel_wellbeing_activity,
             complete_wellbeing_activity,
             delete_local_data,
