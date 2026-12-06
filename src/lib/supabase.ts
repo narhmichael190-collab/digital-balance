@@ -273,19 +273,7 @@ export async function updateProfileUsername(username: string) {
 
 
 export const CURRENT_SEASON_ID = 'season-01-first-light';
-export const CURRENT_SEASON_GOAL = 5000;
-
-async function recordSeasonPoints(points: number) {
-  if (!supabase || !Number.isFinite(points) || points <= 0) return;
-  const { error } = await supabase.rpc('record_season_points', {
-    p_season_id: CURRENT_SEASON_ID,
-    p_points: Math.round(points),
-  });
-  if (error) {
-    // Seasonal tracking must never block the existing verified points reward.
-    console.warn('Could not record Season Points. Apply the Season 01 SQL setup:', error);
-  }
-}
+export const CURRENT_SEASON_GOAL = 6000;
 
 export type SeasonProgress = { points: number; rewardClaimed: boolean };
 export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
@@ -330,7 +318,6 @@ export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus
     coins: Number(row.coins ?? 0),
     claimed: Boolean(row.claimed),
   };
-  if (result.claimed && result.points > 0) await recordSeasonPoints(result.points);
   return result;
 }
 
@@ -405,13 +392,18 @@ export async function fetchLeaderboard() {
     avatar_url: await signedAvatarUrl(row.avatar_path),
   })));
 }
-export async function awardFocusPoints(minutes: number) {
-  if (!supabase) return { points: 0 };
-  const { data, error } = await supabase.rpc('award_focus_points', { p_minutes: Math.round(minutes) });
+export async function syncOfflineFocusPoints(eventId: string, minutes: number, createdAt: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  if (!eventId || eventId.length > 100 || !Number.isFinite(minutes) || minutes < 5 || !Number.isFinite(Date.parse(createdAt))) {
+    throw new Error('Could not verify this offline Focus session.');
+  }
+  const { data, error } = await supabase.rpc('sync_offline_focus_points', {
+    p_event_id: eventId,
+    p_minutes: Math.max(5, Math.min(180, Math.round(minutes))),
+    p_created_at: createdAt,
+  });
   if (error) throw error;
-  const points = Number(data ?? 0);
-  await recordSeasonPoints(points);
-  return { points };
+  return { points: Number(data ?? 0) };
 }
 
 
