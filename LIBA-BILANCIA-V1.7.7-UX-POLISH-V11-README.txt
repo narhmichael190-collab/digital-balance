@@ -1,0 +1,23 @@
+LIBA BILANCIA V1.7.7 UX POLISH V11
+
+This patch is a UI/interaction follow-up to V10.
+
+Fixes:
+- Top bar now labels the chip as "Leaderboard pts".
+- Replaces the legacy coins-first exchange UI with a points-first control.
+- The amount field is explicitly the number of leaderboard points the user wants.
+- Shows the exact Balance Coin cost before exchange.
+- Adds quick point presets and a more polished exchange terminal.
+- Successful exchanges await leaderboard refresh so the top-bar counter updates promptly.
+- Public profile badge now sits beside the display name as a visual milestone badge.
+- Member-since metadata is separated from the avatar.
+- Replaces the plain FOCUSED pill with a visual "Focus Signal / Locked in" status rail.
+- Adds a stronger visual treatment to the profile identity area.
+
+Run from the project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\APPLY-LIBA-BILANCIA-V1.7.7-UX-POLISH-V11.ps1
+npm.cmd run build
+
+This patch does not change the app version number.

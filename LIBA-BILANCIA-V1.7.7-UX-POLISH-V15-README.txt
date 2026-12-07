@@ -1,0 +1,9 @@
+LIBA BILANCIA V1.7.7 UX POLISH V15
+
+V15 fixes the V14 validator issue by finding the actual leaderboard username JSX node directly instead of requiring a specific wrapper class.
+
+Run from the project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\APPLY-LIBA-BILANCIA-V1.7.7-UX-POLISH-V15.ps1
+npm.cmd run build

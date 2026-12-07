@@ -1,0 +1,10 @@
+Liba Bilancia V1.7.7 UX Polish V10
+
+Run from the project root:
+cd "C:\Users\Angel Narh\Desktop\liba-bilancia-v1.4.3-package"
+Set-ExecutionPolicy -Scope Process Bypass
+.\APPLY-LIBA-BILANCIA-V1.7.7-UX-POLISH-V10.ps1
+npm.cmd run build
+
+V10 specifically restores the missing exchangeCoinsForLeaderboardPoints handler and wires RewardsPage to it.
+Run the included SQL in Supabase only if the existing progression/coin-exchange migration has not already been applied.

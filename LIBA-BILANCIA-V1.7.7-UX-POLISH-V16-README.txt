@@ -1,0 +1,19 @@
+LIBA BILANCIA V1.7.7 UX POLISH V16
+
+This patch replaces the V15 matcher with a stable current-tree target.
+
+Changes:
+- Keeps exactly one point-first leaderboard exchange panel, including duplicate cleanup.
+- Refreshes leaderboard points when a signed-in user/app comes online, not only when opening Leaderboard.
+- Removes FOCUSED / VERIFIED text from the public leaderboard UI.
+- Adds a black/gold tick milestone badge to the public profile and leaderboard row.
+- Keeps the blue LOCKED IN signal on the public profile card only.
+- Adds spacing polish for the profile metadata.
+
+Run from the Liba Bilancia project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\APPLY-LIBA-BILANCIA-V1.7.7-UX-POLISH-V16.ps1
+npm.cmd run build
+
+Do not run V14 or V15 first.

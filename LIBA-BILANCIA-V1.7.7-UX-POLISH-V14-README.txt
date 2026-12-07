@@ -1,0 +1,16 @@
+LIBA BILANCIA V1.7.7 UX POLISH V14
+
+Fixes:
+- Keeps exactly one leaderboard exchange panel.
+- Removes the old duplicate exchange panel when present.
+- Refreshes leaderboard points on app open/login/reconnect, not only on Leaderboard view.
+- Removes literal FOCUSED and VERIFIED labels from leaderboard rows/podium.
+- Adds a recognizable black + gold tick milestone badge beside qualifying names.
+- Shows the same milestone badge on the public profile card and global leaderboard row.
+- Keeps the blue LOCKED IN focus signal only inside the public profile card.
+
+Run from the project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\APPLY-LIBA-BILANCIA-V1.7.7-UX-POLISH-V14.ps1
+npm.cmd run build

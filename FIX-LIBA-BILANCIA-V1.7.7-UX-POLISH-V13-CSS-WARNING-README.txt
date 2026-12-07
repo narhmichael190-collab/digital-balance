@@ -1,0 +1,14 @@
+LIBA BILANCIA V1.7.7 V13 CSS WARNING REPAIR
+
+This is a surgical repair for the V13 CSS minifier warning:
+Expected "{" but found end of file
+
+The V13 CSS append accidentally left a literal \n sequence at the very end
+of src\app.css. This repair removes that one trailing sequence and checks
+CSS brace balance before writing.
+
+Run from the project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\FIX-LIBA-BILANCIA-V1.7.7-UX-POLISH-V13-CSS-WARNING.ps1
+npm.cmd run build

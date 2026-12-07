@@ -1,0 +1,9 @@
+LIBA BILANCIA V1.7.7 UX POLISH V17
+
+Run from the Liba Bilancia project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\APPLY-LIBA-BILANCIA-V1.7.7-UX-POLISH-V17.ps1
+npm.cmd run build
+
+V17 is built for the V13 state already on your project. Do not run V14-V16 first.

@@ -67,6 +67,9 @@ export type LeaderboardRow = {
   display_name: string;
   total_points: number;
   created_at: string;
+  avatar_path?: string | null;
+  avatar_url?: string | null;
+  equipped_frame?: string | null;
 };
 
 export type Reward = {

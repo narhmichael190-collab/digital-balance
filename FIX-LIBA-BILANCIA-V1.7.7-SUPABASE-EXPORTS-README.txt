@@ -1,0 +1,10 @@
+LIBA BILANCIA V1.7.7 SUPABASE EXPORT REPAIR
+
+Restores only the missing:
+- updateProfileEquippedFrame
+- exchangeBalanceCoinsForPoints
+
+Run:
+Set-ExecutionPolicy -Scope Process Bypass
+.\FIX-LIBA-BILANCIA-V1.7.7-SUPABASE-EXPORTS.ps1
+npm.cmd run build

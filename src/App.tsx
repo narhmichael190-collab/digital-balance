@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+﻿import { useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
@@ -59,17 +59,217 @@ import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAct
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
-type FocusAlarmDefinition = { id: string; name: string; description: string; price: number; soundFile: string; previewPath: string; glyph: string };
+type FocusAlarmDefinition = {
+  id: string;
+  name: string;
+  description: string;
+  price: number;
+  soundFile: string;
+  previewPath: string;
+  glyph: string;
+};
+
 const FOCUS_ALARMS: FocusAlarmDefinition[] = [
-  { id: 'focus-alarm:default', name: 'Default', description: 'Liba\'s clean native completion tone.', price: 0, soundFile: 'resources/focus-alarms/default.wav', previewPath: '/focus-alarms/default.wav', glyph: '◌' },
-  { id: 'focus-alarm:soft-bell', name: 'Soft Bell', description: 'A warm, gentle two-note finish signal.', price: 100, soundFile: 'resources/focus-alarms/soft-bell.wav', previewPath: '/focus-alarms/soft-bell.wav', glyph: '◍' },
-  { id: 'focus-alarm:digital-chime', name: 'Digital Chime', description: 'A crisp three-step digital cadence.', price: 150, soundFile: 'resources/focus-alarms/digital-chime.wav', previewPath: '/focus-alarms/digital-chime.wav', glyph: '⌁' },
-  { id: 'focus-alarm:aurora', name: 'Aurora', description: 'A soft rising arpeggio for a calm finish.', price: 200, soundFile: 'resources/focus-alarms/aurora.wav', previewPath: '/focus-alarms/aurora.wav', glyph: '✦' },
+  {
+    id: "focus-alarm:aurora-rise",
+    name: "Aurora Rise",
+    description: "Liba's standard Focus completion alarm.",
+    price: 250,
+    soundFile: "resources/focus-alarms/aurora-rise.wav",
+    previewPath: "/focus-alarms/aurora-rise.wav",
+    glyph: "◌"
+  },
+  {
+    id: "focus-alarm:aurora",
+    name: "Aurora",
+    description: "Focus completion alarm — Aurora.",
+    price: 200,
+    soundFile: "resources/focus-alarms/aurora.wav",
+    previewPath: "/focus-alarms/aurora.wav",
+    glyph: "⌁"
+  },
+  {
+    id: "focus-alarm:calm-steps",
+    name: "Calm Steps",
+    description: "Focus completion alarm — Calm Steps.",
+    price: 250,
+    soundFile: "resources/focus-alarms/calm-steps.wav",
+    previewPath: "/focus-alarms/calm-steps.wav",
+    glyph: "✦"
+  },
+  {
+    id: "focus-alarm:deep-chime",
+    name: "Deep Chime",
+    description: "Focus completion alarm — Deep Chime.",
+    price: 250,
+    soundFile: "resources/focus-alarms/deep-chime.wav",
+    previewPath: "/focus-alarms/deep-chime.wav",
+    glyph: "◈"
+  },
+  {
+    id: "focus-alarm:default",
+    name: "Default",
+    description: "Focus completion alarm — Default.",
+    price: 0,
+    soundFile: "resources/focus-alarms/default.wav",
+    previewPath: "/focus-alarms/default.wav",
+    glyph: "✧"
+  },
+  {
+    id: "focus-alarm:digital-chime",
+    name: "Digital Chime",
+    description: "Focus completion alarm — Digital Chime.",
+    price: 150,
+    soundFile: "resources/focus-alarms/digital-chime.wav",
+    previewPath: "/focus-alarms/digital-chime.wav",
+    glyph: "◍"
+  },
+  {
+    id: "focus-alarm:double-bell",
+    name: "Double Bell",
+    description: "Focus completion alarm — Double Bell.",
+    price: 350,
+    soundFile: "resources/focus-alarms/double-bell.wav",
+    previewPath: "/focus-alarms/double-bell.wav",
+    glyph: "◇"
+  },
+  {
+    id: "focus-alarm:focus-tone",
+    name: "Focus Tone",
+    description: "Focus completion alarm — Focus Tone.",
+    price: 350,
+    soundFile: "resources/focus-alarms/focus-tone.wav",
+    previewPath: "/focus-alarms/focus-tone.wav",
+    glyph: "✺"
+  },
+  {
+    id: "focus-alarm:gentle-pulse",
+    name: "Gentle Pulse",
+    description: "Focus completion alarm — Gentle Pulse.",
+    price: 350,
+    soundFile: "resources/focus-alarms/gentle-pulse.wav",
+    previewPath: "/focus-alarms/gentle-pulse.wav",
+    glyph: "❖"
+  },
+  {
+    id: "focus-alarm:glass-tick",
+    name: "Glass Tick",
+    description: "Focus completion alarm — Glass Tick.",
+    price: 500,
+    soundFile: "resources/focus-alarms/glass-tick.wav",
+    previewPath: "/focus-alarms/glass-tick.wav",
+    glyph: "◉"
+  },
+  {
+    id: "focus-alarm:horizon-bell",
+    name: "Horizon Bell",
+    description: "Focus completion alarm — Horizon Bell.",
+    price: 500,
+    soundFile: "resources/focus-alarms/horizon-bell.wav",
+    previewPath: "/focus-alarms/horizon-bell.wav",
+    glyph: "◌"
+  },
+  {
+    id: "focus-alarm:morning-glow",
+    name: "Morning Glow",
+    description: "Focus completion alarm — Morning Glow.",
+    price: 500,
+    soundFile: "resources/focus-alarms/morning-glow.wav",
+    previewPath: "/focus-alarms/morning-glow.wav",
+    glyph: "⌁"
+  },
+  {
+    id: "focus-alarm:orbit-chime",
+    name: "Orbit Chime",
+    description: "Focus completion alarm — Orbit Chime.",
+    price: 500,
+    soundFile: "resources/focus-alarms/orbit-chime.wav",
+    previewPath: "/focus-alarms/orbit-chime.wav",
+    glyph: "✦"
+  },
+  {
+    id: "focus-alarm:quiet-echo",
+    name: "Quiet Echo",
+    description: "Focus completion alarm — Quiet Echo.",
+    price: 700,
+    soundFile: "resources/focus-alarms/quiet-echo.wav",
+    previewPath: "/focus-alarms/quiet-echo.wav",
+    glyph: "◈"
+  },
+  {
+    id: "focus-alarm:silver-bell",
+    name: "Silver Bell",
+    description: "Focus completion alarm — Silver Bell.",
+    price: 700,
+    soundFile: "resources/focus-alarms/silver-bell.wav",
+    previewPath: "/focus-alarms/silver-bell.wav",
+    glyph: "✧"
+  },
+  {
+    id: "focus-alarm:soft-bell",
+    name: "Soft Bell",
+    description: "Focus completion alarm — Soft Bell.",
+    price: 100,
+    soundFile: "resources/focus-alarms/soft-bell.wav",
+    previewPath: "/focus-alarms/soft-bell.wav",
+    glyph: "◍"
+  },
+  {
+    id: "focus-alarm:soft-triple",
+    name: "Soft Triple",
+    description: "Focus completion alarm — Soft Triple.",
+    price: 700,
+    soundFile: "resources/focus-alarms/soft-triple.wav",
+    previewPath: "/focus-alarms/soft-triple.wav",
+    glyph: "◇"
+  },
+  {
+    id: "focus-alarm:starlight",
+    name: "Starlight",
+    description: "Focus completion alarm — Starlight.",
+    price: 900,
+    soundFile: "resources/focus-alarms/starlight.wav",
+    previewPath: "/focus-alarms/starlight.wav",
+    glyph: "✺"
+  },
+  {
+    id: "focus-alarm:velvet-bloom",
+    name: "Velvet Bloom",
+    description: "Focus completion alarm — Velvet Bloom.",
+    price: 900,
+    soundFile: "resources/focus-alarms/velvet-bloom.wav",
+    previewPath: "/focus-alarms/velvet-bloom.wav",
+    glyph: "❖"
+  },
+  {
+    id: "focus-alarm:warm-pulse",
+    name: "Warm Pulse",
+    description: "Focus completion alarm — Warm Pulse.",
+    price: 900,
+    soundFile: "resources/focus-alarms/warm-pulse.wav",
+    previewPath: "/focus-alarms/warm-pulse.wav",
+    glyph: "◉"
+  },
+  {
+    id: "focus-alarm:zen-gong",
+    name: "Zen Gong",
+    description: "Focus completion alarm — Zen Gong.",
+    price: 900,
+    soundFile: "resources/focus-alarms/zen-gong.wav",
+    previewPath: "/focus-alarms/zen-gong.wav",
+    glyph: "◌"
+  }
 ];
+
 const FOCUS_ALARM_STORAGE_KEY = 'liba-bilancia-focus-alarm-v1';
-function focusAlarmStorageKey(ownerId: string) { return FOCUS_ALARM_STORAGE_KEY + ':' + ownerId; }
-function focusAlarmById(id: string) { return FOCUS_ALARMS.find(item => item.id === id) ?? FOCUS_ALARMS[0]; }
-const MODE_META: Record<AppMode, { short: string; action: string; idlePhase: string; phases: Record<'dawn' | 'flow' | 'deep' | 'late' | 'finish', string> }> = {
+
+function focusAlarmStorageKey(ownerId: string) {
+  return FOCUS_ALARM_STORAGE_KEY + ':' + ownerId;
+}
+
+function focusAlarmById(id: string) {
+  return FOCUS_ALARMS.find(item => item.id === id) ?? FOCUS_ALARMS[0];
+}const MODE_META: Record<AppMode, { short: string; action: string; idlePhase: string; phases: Record<'dawn' | 'flow' | 'deep' | 'late' | 'finish', string> }> = {
   Casual: {
     short: 'Warn only',
     action: 'Start gently',
@@ -729,11 +929,12 @@ export default function App() {
   const [focusRunning, setFocusRunning] = useState(false);
   const [focusCompleted, setFocusCompleted] = useState(false);
   const [equippedFocusAlarmId, setEquippedFocusAlarmId] = useState('focus-alarm:default');
+    const focusAlarmAudioRef = useRef<HTMLAudioElement | null>(null);
   const focusEndAtRef = useRef<number | null>(null);
   const focusCompletionLockRef = useRef(false);
   const [focusApps, setFocusApps] = useState<string[]>([]);
 
-  const [shopFilter, setShopFilter] = useState<'theme' | 'frame' | 'effect'>('theme');
+  const [shopFilter, setShopFilter] = useState<'theme'|'frame'|'effect'|'alarm'>('theme');
   const [themeSearch, setThemeSearch] = useState('');
   const [themePreview, setThemePreview] = useState<string | null>(null);
   const [quote, setQuote] = useState<string | null>(null);
@@ -1724,16 +1925,31 @@ export default function App() {
   }
   function focusAlarmOwnerId() { return user?.id ?? offlineProfile?.id ?? 'local'; }
 
-  function previewFocusAlarm(alarm: FocusAlarmDefinition) {
-    try {
-      const audio = new Audio(alarm.previewPath);
-      audio.volume = 0.72;
-      void audio.play().catch(() => setNotice('Preview unavailable — the alarm is still available for Focus completion notifications.'));
-    } catch {
-      setNotice('Preview unavailable — the alarm is still available for Focus completion notifications.');
-    }
-  }
+  async function previewFocusAlarm(alarm: FocusAlarmDefinition) {
+      try {
+        const resolved = await resolveResource(alarm.soundFile);
 
+        await invoke('play_focus_alarm', {
+          path: resolved
+        });
+
+        return;
+      } catch (error) {
+        console.warn('Native Focus alarm preview failed:', error);
+      }
+
+      try {
+        const audio =
+          focusAlarmAudioRef.current ??
+          new Audio(alarm.previewPath);
+
+        audio.volume = 0.9;
+        audio.currentTime = 0;
+        await audio.play();
+      } catch (error) {
+        console.warn('Browser Focus alarm preview failed:', error);
+      }
+    }
   function equipFocusAlarm(id: string) {
     const alarm = focusAlarmById(id);
     const isOwned = id === 'focus-alarm:default' || Boolean(data?.settings.ownedRewards.includes(id));
@@ -1773,26 +1989,56 @@ export default function App() {
   }
 
   async function notifyFocusCompletion(minutes: number, alarmId: string) {
-    if (!data?.settings.notificationsEnabled) return;
-    try {
-      let granted = await isPermissionGranted();
-      if (!granted) {
-        const permission = await requestPermission();
-        granted = permission === 'granted';
-      }
-      if (!granted) return;
       const alarm = focusAlarmById(alarmId);
-      const sound = await resolveResource(alarm.soundFile).catch(() => '');
-      sendNotification({
-        title: 'Focus session complete',
-        body: `${minutes} ${minutes === 1 ? 'minute' : 'minutes'} of focused time achieved.`,
-        ...(sound ? { sound } : {}),
-      });
-    } catch (error) {
-      console.warn('Native Focus completion notification failed:', error);
-    }
-  }
 
+      try {
+        const resolved = await resolveResource(alarm.soundFile);
+
+        await invoke('play_focus_alarm', {
+          path: resolved
+        });
+      } catch (error) {
+        console.warn('Native Focus completion alarm failed:', error);
+
+        try {
+          const audio =
+            focusAlarmAudioRef.current ??
+            new Audio(alarm.previewPath);
+
+          audio.volume = 0.9;
+          audio.currentTime = 0;
+          void audio.play().catch(() => {});
+        } catch {}
+      }
+
+      if (!data?.settings.notificationsEnabled) return;
+
+      try {
+        let granted = await isPermissionGranted();
+
+        if (!granted) {
+          const permission = await requestPermission();
+          granted = permission === 'granted';
+        }
+
+        if (!granted) return;
+
+        const sound =
+          await resolveResource(alarm.soundFile).catch(() => '');
+
+        sendNotification({
+          title: 'Focus session complete',
+          body:
+            String(minutes) +
+            ' ' +
+            (minutes === 1 ? 'minute' : 'minutes') +
+            ' of focused time achieved.',
+          ...(sound ? { sound } : {})
+        });
+      } catch (error) {
+        console.warn('Focus completion notification failed:', error);
+      }
+    }
   async function startFocus() {
     if(activitySession){ setNotice('Finish the current wellbeing activity before starting Focus.'); return; }
     if(!data)return;
@@ -2990,7 +3236,7 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
   return <div className="wellbeing-page"><section className="wellbeing-hero wellbeing-hero-soft panel" data-onboarding-target="wellbeing-hero"><div className="wellbeing-hero-copy"><div className="wellbeing-hero-mark" aria-hidden="true">🌿</div><div><span className="section-label">WELLBEING</span><h2>Make space for a better minute.</h2><p>Guided resets that change with you, so you can step away from the screen without having to think about the next step.</p></div></div><div className="wellbeing-score wellbeing-score-soft"><strong>{todayPoints}</strong><span>points today</span><small>{todayRecords.length}/3 rewarded sessions</small></div></section><section className="wellbeing-daily panel wellbeing-daily-soft"><div><span className="section-label">TODAY</span><h3>Your wellbeing rhythm</h3></div><div className="wellbeing-metrics"><div><strong>{todayRecords.length}</strong><span>completed</span></div><div><strong>{todayPoints}</strong><span>points</span></div><div><strong>{records.length}</strong><span>all-time sessions</span></div></div></section><section className="quick-wellbeing panel quick-wellbeing-soft" data-onboarding-target="quick-wellbeing"><div className="quick-wellbeing-head"><div><span className="section-label">QUICK RESET</span><h3>A few minutes can change the feel of the day.</h3><p>Pick something short when you need a small reset between tasks.</p></div><span className="quick-wellbeing-badge">3–4 min</span></div><div className="quick-wellbeing-grid">{quickActivities.map(activity=><article className="quick-wellbeing-card quick-wellbeing-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start reset</button></article>)}</div></section>{groups.map(group=><section className="wellbeing-group wellbeing-group-soft" key={group.category}><div className="wellbeing-group-head"><div className="wellbeing-group-title"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(group.category).emoji}</span><div><span className="section-label">{activityMeta(group.category).label}</span><h3>{activityMeta(group.category).description}</h3></div></div><span className="mini-pill">{group.items.length} activities</span></div><div className="activity-grid">{group.items.map(activity=><article className="activity-card panel activity-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><div className="activity-preview-steps">{activity.steps.slice(0,2).map(step=><span key={step.title}>{step.title}</span>)}</div><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start guided activity</button></article>)}</div></section>)}</div>;
 }
 function RewardsPage({
-  onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect';setFilter:(v:'theme'|'frame'|'effect')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
+  onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect'|'alarm';setFilter:(v:'theme'|'frame'|'effect'|'alarm')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
   const [exchangePoints,setExchangePoints]=useState(10);
   const [exchangeBusy,setExchangeBusy]=useState(false);
   const exchangeCoinsNeeded=Math.max(0,Math.min(3000,Math.floor(Number(exchangePoints)||0)*10));
@@ -3012,7 +3258,7 @@ function RewardsPage({
       collectionRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
       window.setTimeout(()=>searchRef.current?.focus(),160);
     });
-  }; const filtered=catalog.filter(r=>r.kind===filter && (!search.trim()||r.name.toLowerCase().includes(search.toLowerCase()))); const tabs=[['theme','Themes'],['frame','Frames'],['effect','Focus effects']] as const;
+  }; const filtered=filter==='alarm'?[]:catalog.filter(r=>r.kind===filter && (!search.trim()||r.name.toLowerCase().includes(search.toLowerCase()))); const tabs=[['theme','Themes'],['frame','Frames'],['effect','Focus effects'],['alarm','Focus alarms']] as const;
   const featured=filtered.find(r=>r.price===0) ?? filtered[0];
   const previewInfo=(()=>{try{const raw=localStorage.getItem('liba-bilancia-theme-previews');const parsed=raw?JSON.parse(raw) as {week?:string;dates?:string[]}:{};const day=new Date();const weekday=day.getDay();const mondayOffset=weekday===0?-6:1-weekday;day.setDate(day.getDate()+mondayOffset);const week=day.toISOString().slice(0,10);const dates=parsed.week===week?(parsed.dates??[]):[];return {used:dates.length,today:dates.includes(new Date().toDateString())};}catch{return {used:0,today:false};}})();
   return <div className="rewards-page rewards-v2">
@@ -3051,7 +3297,7 @@ function RewardsPage({
   </div>
 </section>
 </div>
-    <section className="reward-collection panel" style={{marginTop:18}}>
+    <section className="reward-collection panel" style={{marginTop:18, ...(filter==='alarm'?{}:{display:'none'})}}>
       <div className="reward-toolbar-v2">
         <div>
           <span className="section-label">FOCUS COMPLETION</span>
@@ -3083,7 +3329,7 @@ function RewardsPage({
         })}
       </div>
     </section>
-    <section ref={collectionRef} className="reward-collection panel" id="reward-collection"><div className="reward-toolbar-v2"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}<small>{catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your collection…" aria-label="Search rewards"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
+    <section ref={collectionRef} className="reward-collection panel" style={filter==='alarm'?{display:'none'}:undefined} id="reward-collection"><div className="reward-toolbar-v2"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}<small>{id==='alarm'?focusAlarms.length:catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your collection…" aria-label="Search rewards"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
     {featured&&<div className="reward-feature" style={{'--reward-accent':featured.accent} as CSSProperties}><div className="reward-feature-art"><div className="reward-glow"/><span>{featured.kind==='theme'?'Theme':featured.kind==='frame'?'Frame':'Effect'}</span></div><div className="reward-feature-copy"><span className="section-label">FEATURED</span><h3>{featured.name}</h3><p>{featured.description}</p><div className="reward-feature-meta"><strong>{featured.price===0?'Free':`${featured.price.toLocaleString()} coins`}</strong>{owned.has(featured.id)||featured.price===0?<button className="primary-btn small" onClick={()=>void (featured.kind==='theme'?onApplyTheme(featured.id):onEquip(featured))}>{featured.kind==='theme'&&data.settings.theme===featured.id?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={data.settings.coins<featured.price} onClick={()=>void onBuy(featured)}>{data.settings.coins<featured.price?'Not enough coins':'Unlock'}</button>}</div></div></div>}
     <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;const previewBaseName=reward.name.replace(/ (Core|Flux)$/,'');const previewTheme=reward.kind==='theme'?themeForIndex(themeIndexFromId(reward.id),previewBaseName):null;const rewardStyle={'--reward-accent':previewTheme?.accent??reward.accent,...(previewTheme?{'--reward-preview-bg':previewTheme.bg,'--reward-preview-panel':previewTheme.panel,'--reward-preview-panel2':previewTheme.panel2,'--reward-preview-line':previewTheme.line,'--reward-preview-accent2':previewTheme.accent2,'--reward-preview-text':previewBaseName==='Glass'?'#0f172a':'#e8eef7'}:{})} as CSSProperties;const cardClass=`reward-card-v2 ${isEquipped?'equipped':''} ${reward.kind==='theme'?'reward-theme-card':''}`;return <article key={reward.id} className={cardClass} style={rewardStyle}><div className={`reward-card-art ${reward.kind==='theme'?'reward-theme-art':''}`}>{reward.kind==='theme'?<span className="reward-theme-sigil" aria-hidden="true"><i/><b/></span>:<span>{reward.kind==='frame'?'F':'E'}</span>}</div><div className="reward-card-copy"><div className="reward-card-title"><strong>{reward.name}</strong>{isEquipped&&<em>Active</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
   </div>;

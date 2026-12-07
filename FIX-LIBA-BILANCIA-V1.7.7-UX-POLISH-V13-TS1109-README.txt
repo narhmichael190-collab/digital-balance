@@ -1,0 +1,11 @@
+LIBA BILANCIA V1.7.7 V13 TS1109 REPAIR
+
+This is a surgical repair for the single malformed JSX expression introduced by V13.
+
+Run from the project root:
+
+Set-ExecutionPolicy -Scope Process Bypass
+.\FIX-LIBA-BILANCIA-V1.7.7-UX-POLISH-V13-TS1109.ps1
+npm.cmd run build
+
+The repair backs up src\App.tsx before changing it.

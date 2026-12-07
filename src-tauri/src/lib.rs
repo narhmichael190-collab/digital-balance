@@ -2419,6 +2419,38 @@ fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
+#[tauri::command]
+fn play_focus_alarm(path: String) -> Result<(), String> {
+  #[cfg(target_os = "windows")]
+  {
+    let escaped = path.replace("'", "''");
+
+    let script = format!(
+      "$player = New-Object System.Media.SoundPlayer;        $player.SoundLocation = '{}';        $player.Load();        $player.PlaySync();",
+      escaped
+    );
+
+    std::process::Command::new("powershell.exe")
+      .args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-WindowStyle",
+        "Hidden",
+        "-Command",
+        &script
+      ])
+      .spawn()
+      .map(|_| ())
+      .map_err(|e| format!("Could not start Focus alarm playback: {}", e))
+  }
+
+  #[cfg(not(target_os = "windows"))]
+  {
+    let _ = path;
+    Err("Focus alarm playback is implemented for Windows.".to_string())
+  }
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
@@ -2575,8 +2607,9 @@ pub fn run() {
             delete_local_data,
             export_local_data,
             hide_to_tray,
-            quit_app
-        ])
+            quit_app,
+      play_focus_alarm,
+])
         .run(tauri::generate_context!())
         .expect("error while running Liba Bilancia");
 }
