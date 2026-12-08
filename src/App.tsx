@@ -1,4 +1,4 @@
-﻿import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
 import type { CSSProperties } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
@@ -35,6 +35,7 @@ import {
   claimCurrentSeasonReward,
   exchangeBalanceCoinsForPoints,
   updateProfileEquippedFrame,
+  updateProfileOnlineStatus,
 } from './lib/supabase';
 import {
   completeFocusSession,
@@ -56,6 +57,7 @@ import {
   setTrackingPaused,
 } from './lib/tauri';
 import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAction, LimitScope, Reward, TrackerData } from './lib/types';
+import { clearDiagnostics, getDiagnosticReport, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
@@ -423,6 +425,56 @@ function notificationAge(timestamp: number) {
   const days = Math.floor(hours / 24);
   if (days < 7) return `${days}d`;
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+}
+
+const GITHUB_RELEASES_API = 'https://api.github.com/repos/narhmichael190-collab/digital-balance/releases?per_page=5';
+type GitHubRelease = { tag_name?: string; name?: string; body?: string | null; published_at?: string | null; prerelease?: boolean; draft?: boolean };
+function cleanReleaseNotes(body: string | null | undefined): string {
+  const clean = String(body ?? '')
+    .replace(/```[\s\S]*?```/g, '')
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/^#{1,6}\s*/gm, '')
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/\r/g, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return clean.slice(0, 1800) || 'A new Liba Bilancia release is now live. Open the inbox to see what changed.';
+}
+async function playInboxAlertSound() {
+  try {
+    const resolved = await resolveResource('resources/inbox-chime.wav');
+    await invoke('play_focus_alarm', { path: resolved });
+    return;
+  } catch (error) {
+    console.warn('Native inbox chime failed; using browser fallback:', error);
+  }
+
+  try {
+    const AudioContextCtor = window.AudioContext;
+    if (!AudioContextCtor) return;
+    const context = new AudioContextCtor();
+    if (context.state === 'suspended') await context.resume().catch(() => {});
+    const master = context.createGain();
+    master.gain.setValueAtTime(0.0001, context.currentTime);
+    master.gain.exponentialRampToValueAtTime(0.08, context.currentTime + 0.02);
+    master.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + 0.9);
+    master.connect(context.destination);
+    [[523.25,0],[659.25,0.12],[783.99,0.25],[1046.5,0.42]].forEach(([frequency, offset]) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.type = 'sine';
+      oscillator.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.0001, context.currentTime + offset);
+      gain.gain.exponentialRampToValueAtTime(0.55, context.currentTime + offset + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + offset + 0.3);
+      oscillator.connect(gain);
+      gain.connect(master);
+      oscillator.start(context.currentTime + offset);
+      oscillator.stop(context.currentTime + offset + 0.32);
+    });
+    window.setTimeout(() => { void context.close().catch(() => {}); }, 1100);
+  } catch {}
 }
 const categories: Category[] = ['Productive', 'Distracting', 'Communication', 'Media', 'Neutral'];
 const DAILY_TARGET_PRESETS = [30, 60, 90, 120, 180] as const;
@@ -895,13 +947,40 @@ function queueOfflineFocusPoints(userId: string, minutes: number, id?: string, c
   saveOfflineFocusQueue(queue);
 }
 
-export default function App() {
+function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!supabaseConfigured);
   const [view, setView] = useState<View>('Home');
   const [data, setData] = useState<TrackerData | null>(null);
   const dataRef = useRef<TrackerData | null>(null);
+
+  useEffect(() => {
+    setDiagnosticContext({ view });
+  }, [view]);
+
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      void reportDiagnostic('window.error', event.error ?? event.message, {
+        file: event.filename || undefined,
+        line: event.lineno || undefined,
+        column: event.colno || undefined,
+        view,
+      });
+    };
+
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      void reportDiagnostic('unhandledrejection', event.reason, { view });
+    };
+
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, [view]);
   const [appearance, setAppearance] = useState<AppearancePreference>(readAppearancePreference);
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true);
   const resolvedAppearance = appearance === 'system' ? (systemPrefersDark ? 'dark' : 'light') : appearance;
@@ -914,6 +993,7 @@ export default function App() {
   const [leaderboard, setLeaderboard] = useState<LeaderboardRow[]>([]);
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(()=>new Set());
+  const [showOnlineStatus, setShowOnlineStatus] = useState(true);
   const [seasonProgress, setSeasonProgress] = useState({ points: 0, rewardClaimed: false });
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [seasonError, setSeasonError] = useState('');
@@ -921,6 +1001,8 @@ export default function App() {
   const [notice, setNotice] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<InboxNotification[]>([]);
+  const [inboxAlert, setInboxAlert] = useState<{ count: number; title: string } | null>(null);
+  const inboxAlertTimerRef = useRef<number | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [closePrompt, setClosePrompt] = useState(false);
@@ -1001,27 +1083,87 @@ export default function App() {
         .order('created_at', { ascending: false })
         .limit(40);
       if (!active || error || !rows) return;
-      const remoteItems: InboxNotification[] = rows.map(row => ({
-        id: `server:${row.id}`,
-        remoteId: row.id,
-        kind: row.kind as InboxNotification['kind'],
-        title: row.title,
-        body: row.body,
-        createdAt: new Date(row.created_at).getTime(),
-        unread: !row.read_at,
-      }));
+      const cached = readInboxNotifications(notificationOwnerId);
+      const cachedByRemoteId = new Map(cached.filter(item => item.remoteId).map(item => [String(item.remoteId), item]));
+      const remoteItems: InboxNotification[] = rows.map(row => {
+        const cachedItem = cachedByRemoteId.get(String(row.id));
+        return {
+          id: `server:${row.id}`,
+          remoteId: row.id,
+          kind: row.kind as InboxNotification['kind'],
+          title: row.title,
+          body: row.body,
+          createdAt: new Date(row.created_at).getTime(),
+          unread: cachedItem?.unread === false ? false : !row.read_at,
+        };
+      });
+      const freshUnread = remoteItems.filter(item => item.unread && item.remoteId && !cachedByRemoteId.has(String(item.remoteId)));
       setNotifications(current => [...remoteItems, ...current.filter(item => !item.remoteId)].slice(0, 40));
+      if (freshUnread.length) {
+        announceInboxMessage(freshUnread[0].title, freshUnread.length);
+      }
     };
     void loadRemoteInbox();
     const timer = window.setInterval(() => void loadRemoteInbox(), 60_000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [user?.id]);
+  }, [user?.id, notificationOwnerId]);
+
+  useEffect(() => {
+    if (!isOnline) return;
+    let active = true;
+    const syncPublishedReleaseNotes = async () => {
+      try {
+        const response = await fetch(GITHUB_RELEASES_API, { headers: { Accept: 'application/vnd.github+json' } });
+        if (!response.ok) return;
+        const releases = await response.json() as GitHubRelease[];
+        if (!active) return;
+        const published = releases.filter(item => item.tag_name && !item.draft && !item.prerelease).slice(0, 5);
+        if (!published.length) return;
+        const localInbox = readInboxNotifications(notificationOwnerId);
+        const localIds = new Set(localInbox.map(item => item.id));
+        let remoteTitles = new Set<string>();
+        if (user?.id && supabase) {
+          const { data: rows } = await supabase
+            .from('user_notifications')
+            .select('title')
+            .eq('user_id', user.id)
+            .eq('kind', 'update')
+            .order('created_at', { ascending: false })
+            .limit(60);
+          remoteTitles = new Set((rows ?? []).map(row => String(row.title ?? '')));
+        }
+        for (const release of published.slice().reverse()) {
+          const version = String(release.tag_name).replace(/^v/i, '');
+          const id = `github-release:${version}`;
+          if (localIds.has(id) || Array.from(remoteTitles).some(title => title.includes(version))) continue;
+          pushInboxNotification({ id, kind: 'update', title: `Liba Bilancia ${version} — release notes`, body: cleanReleaseNotes(release.body) });
+        }
+      } catch (error) {
+        console.warn('Could not sync published release notes:', error);
+      }
+    };
+    void syncPublishedReleaseNotes();
+    return () => { active = false; };
+  }, [isOnline, user?.id, notificationOwnerId]);
 
   useEffect(() => {
     saveInboxNotifications(notificationOwnerId, notifications);
   }, [notificationOwnerId, notifications]);
 
+  useEffect(() => () => {
+    if (inboxAlertTimerRef.current) window.clearTimeout(inboxAlertTimerRef.current);
+  }, []);
+
+  function announceInboxMessage(title: string, count = 1) {
+    if (dataRef.current?.settings.notificationsEnabled !== false) void playInboxAlertSound();
+    setInboxAlert({ count, title });
+    if (inboxAlertTimerRef.current) window.clearTimeout(inboxAlertTimerRef.current);
+    inboxAlertTimerRef.current = window.setTimeout(() => setInboxAlert(null), 6000);
+  }
+
   function pushInboxNotification(item: Omit<InboxNotification, 'createdAt' | 'unread'>) {
+    const persisted = readInboxNotifications(notificationOwnerId);
+    if (notifications.some(existing => existing.id === item.id) || persisted.some(existing => existing.id === item.id)) return;
     setNotifications(current => {
       if (current.some(existing => existing.id === item.id)) return current;
       return [
@@ -1029,13 +1171,15 @@ export default function App() {
         ...current,
       ].slice(0, 40);
     });
+    announceInboxMessage(item.title);
   }
 
   function markAllNotificationsRead() {
     setNotifications(current => current.map(item => ({ ...item, unread: false })));
     if (user?.id && supabase) {
-      void supabase.from('user_notifications').update({ read_at: new Date().toISOString() })
-        .eq('user_id', user.id).is('read_at', null).is('dismissed_at', null);
+      void supabase.rpc('mark_all_user_notifications_read').then(({ error }) => {
+        if (error) console.warn('Could not mark inbox messages read:', error);
+      });
     }
   }
 
@@ -1045,8 +1189,9 @@ export default function App() {
     ));
     const remoteId = notifications.find(item => item.id === id)?.remoteId;
     if (remoteId && user?.id && supabase) {
-      void supabase.from('user_notifications').update({ read_at: new Date().toISOString() })
-        .eq('id', remoteId).eq('user_id', user.id);
+      void supabase.rpc('mark_user_notification_read', { p_notification_id: remoteId }).then(({ error }) => {
+        if (error) console.warn('Could not mark inbox message read:', error);
+      });
     }
   }
 
@@ -1054,8 +1199,9 @@ export default function App() {
     setNotifications(current => current.filter(item => item.id !== id));
     const remoteId = notifications.find(item => item.id === id)?.remoteId;
     if (remoteId && user?.id && supabase) {
-      void supabase.from('user_notifications').update({ dismissed_at: new Date().toISOString() })
-        .eq('id', remoteId).eq('user_id', user.id);
+      void supabase.rpc('dismiss_user_notification', { p_notification_id: remoteId }).then(({ error }) => {
+        if (error) console.warn('Could not dismiss inbox message:', error);
+      });
     }
   }
 
@@ -1467,6 +1613,7 @@ export default function App() {
         setNeedsUsername(!username || generatedUsername);
 
         if (profile) {
+          setShowOnlineStatus(profile.show_online_status !== false);
           setProfileAvatarUrl(profile.avatar_url ?? '');
           const googleNames = new Set([
             nextSession.user.user_metadata?.full_name,
@@ -1556,7 +1703,7 @@ export default function App() {
   }, [isOnline, user?.id]);
 
   useEffect(()=>{
-    if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
+    if(!isOnline||!user||!supabase||!showOnlineStatus){setOnlineUserIds(new Set());return;}
     let active=true;
     const channel=supabase.channel('leaderboard-presence',{config:{presence:{key:user.id}}});
     let subscribed=false;
@@ -1564,16 +1711,17 @@ export default function App() {
       const ids=new Set<string>();
       for(const presences of Object.values(channel.presenceState())){
         for(const presence of presences){
-          const id=(presence as {user_id?:unknown}).user_id;
-          if(typeof id==='string')ids.add(id);
+          const row=presence as {user_id?:unknown;show_online_status?:unknown};
+          const id=row.user_id;
+          if(typeof id==='string' && row.show_online_status !== false)ids.add(id);
         }
       }
       if(active)setOnlineUserIds(ids);
     };
     const updateActivity=()=>{
       if(!subscribed)return;
-      if(document.visibilityState==='visible'&&document.hasFocus()){
-        void channel.track({user_id:user.id,active_at:new Date().toISOString()});
+      if(showOnlineStatus&&document.visibilityState==='visible'&&document.hasFocus()){
+        void channel.track({user_id:user.id,show_online_status:true,active_at:new Date().toISOString()});
       }else{
         void channel.untrack();
       }
@@ -1585,7 +1733,7 @@ export default function App() {
     window.addEventListener('focus',updateActivity);
     window.addEventListener('blur',updateActivity);
     return()=>{active=false;subscribed=false;document.removeEventListener('visibilitychange',updateActivity);window.removeEventListener('focus',updateActivity);window.removeEventListener('blur',updateActivity);void channel.untrack();void supabase?.removeChannel(channel);};
-  },[isOnline,user?.id]);
+  },[isOnline,user?.id,showOnlineStatus]);
 
   useEffect(() => {
     const unlisten = listen<{ app: string; warning: number }>('focus-warning', (event) => {
@@ -1712,6 +1860,7 @@ export default function App() {
 
       const me = nextLeaderboard.find(row => row.user_id === user.id);
       if (me) {
+        setShowOnlineStatus(me.show_online_status !== false);
         notifyProfileMilestone(me.user_id, Number(me.total_points ?? 0), setNotice);
       }
     } catch (error) {
@@ -1723,6 +1872,25 @@ export default function App() {
   }
   useEffect(() => { if (!user || !isOnline) return; void refreshLeaderboard(); }, [user?.id, isOnline]);
   useEffect(() => { if (view === 'Leaderboard' && user) void refreshLeaderboard(); }, [view, user?.id]);
+
+  async function toggleOnlineStatus() {
+    if (!user || !supabase || !isOnline) {
+      setNotice('Connect to the internet to change your leaderboard presence.');
+      return;
+    }
+    const next = !showOnlineStatus;
+    setShowOnlineStatus(next);
+    try {
+      const saved = await updateProfileOnlineStatus(next);
+      setShowOnlineStatus(saved);
+      setLeaderboard(current => current.map(row => row.user_id === user.id ? { ...row, show_online_status: saved, last_seen_at: saved ? new Date().toISOString() : row.last_seen_at } : row));
+      setNotice(saved ? 'Your online status is now visible on the leaderboard.' : 'Your online status is now hidden from the leaderboard.');
+    } catch (error) {
+      setShowOnlineStatus(!next);
+      console.error('Could not update online status:', error);
+      setNotice(error instanceof Error ? error.message : 'Could not update your online status.');
+    }
+  }
 
   async function refreshSeasonProgress() {
     if (!user || !supabase || !isOnline) return;
@@ -2351,6 +2519,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
 
       {!isOnline&&<div className="offline-banner"><strong>Offline mode</strong><span>Liba Bilancia keeps tracking locally. Sign-in, leaderboard sync, activity rewards and updates need an internet connection.</span></div>}
       {notice&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>x</span></button>}
+      {inboxAlert&&<div role="status" aria-live="polite" style={{position:'fixed',top:76,right:24,zIndex:1200,width:330,maxWidth:'calc(100vw - 32px)',display:'flex',gap:12,alignItems:'center',padding:'14px 15px',borderRadius:16,background:'linear-gradient(135deg,rgba(25,18,42,.97),rgba(13,27,38,.97))',border:'1px solid rgba(255,255,255,.14)',boxShadow:'0 18px 50px rgba(0,0,0,.38)',backdropFilter:'blur(18px)'}}><span style={{width:38,height:38,borderRadius:12,display:'grid',placeItems:'center',background:'linear-gradient(135deg,#7c5cff,#20c7b8)',fontSize:18,flex:'0 0 auto'}}>✉</span><div style={{minWidth:0,flex:1}}><strong style={{display:'block',fontSize:13}}>You have {inboxAlert.count} unread {inboxAlert.count===1?'message':'messages'}</strong><span style={{display:'block',marginTop:3,fontSize:12,opacity:.72,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{inboxAlert.title}</span></div><button type="button" className="primary-btn small" onClick={()=>{setInboxAlert(null);setNotificationsOpen(true);}}>Open inbox</button></div>}
 
       {update&&<div className={`update-banner ${updatePhase==='downloading'?'is-downloading':''}`} role="status">
         <div className="update-copy">
@@ -2382,7 +2551,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Challenges'&&<ChallengesPage data={data} setData={setData} streak={streak}/>}
       {view==='Season'&&<SeasonPage progress={seasonProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
-      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
+      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} showOnlineStatus={showOnlineStatus} onToggleOnlineStatus={toggleOnlineStatus} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
       {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData}/>}
       {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl} onRestartWorkshop={restartWorkshop}/>}
     </main>
@@ -2704,6 +2873,40 @@ function WeatherPill(){
     <span className="weather-pill-icon" aria-hidden="true">{state.emoji}</span>
     <div><strong>{Math.round(state.temperature)}°C</strong><small>{sourceLabel}{state.label} · {placeLabel} · {statusLabel}</small></div>
   </div>;
+}
+
+class DiagnosticErrorBoundary extends Component<{children:ReactNode},{hasError:boolean}> {
+  state={hasError:false};
+
+  static getDerivedStateFromError() {
+    return {hasError:true};
+  }
+
+  componentDidCatch(error:unknown, info:ErrorInfo) {
+    void reportDiagnostic('react.error-boundary', error, {
+      componentStack: info.componentStack || undefined,
+    });
+  }
+
+  render() {
+    if (!this.state.hasError) return this.props.children;
+
+    return <div className="app-shell" style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:24}}>
+      <section className="panel" style={{maxWidth:620,width:'100%',textAlign:'center',padding:32}}>
+        <span className="section-label">RECOVERY MODE</span>
+        <h2>Liba Bilancia hit an interface error.</h2>
+        <p className="muted-copy">Your local tracking data is still stored. Restart the interface, then copy the diagnostic report from Settings if the problem happens again.</p>
+        <div style={{display:'flex',justifyContent:'center',gap:10,flexWrap:'wrap'}}>
+          <button type="button" className="primary-btn" onClick={()=>window.location.reload()}>Restart interface</button>
+          <button type="button" className="ghost-btn" onClick={async()=>{try{const report=await getDiagnosticReport();await navigator.clipboard.writeText(report.text);}catch{}}}>Copy diagnostics</button>
+        </div>
+      </section>
+    </div>;
+  }
+}
+
+export default function AppRoot(){
+  return <DiagnosticErrorBoundary><App/></DiagnosticErrorBoundary>;
 }
 
 function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRemaining,appName}:{data:TrackerData;score:number;today:{tracked:number;productive:number;distracting:number;focus:number};topApps:{name:string;exe:string;category:Category;secs:number}[];streak:number;onStartFocus:()=>void;onGo:(view:View)=>void;currentRemaining:number|null;appName:string}){
@@ -3763,7 +3966,7 @@ function AvatarWithFrame({row,size='row',milestone}:{row:AvatarLeaderboardRow;si
   </span>;
 }
 
-function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:LeaderboardRow[];userId:string;onlineUserIds:Set<string>;refresh:()=>Promise<void>;loading:boolean}){
+function Leaderboard({data,userId,onlineUserIds,showOnlineStatus,onToggleOnlineStatus,refresh,loading}:{data:LeaderboardRow[];userId:string;onlineUserIds:Set<string>;showOnlineStatus:boolean;onToggleOnlineStatus:()=>Promise<void>;refresh:()=>Promise<void>;loading:boolean}){
   const rows=data as AvatarLeaderboardRow[];
   const meIndex=rows.findIndex(row=>row.user_id===userId);
   const me=meIndex>=0?rows[meIndex]:undefined;
@@ -3794,7 +3997,13 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
   return <div className="leaderboard-v2">
     <section className="leaderboard-hero panel" data-onboarding-target="leaderboard">
       <div><span className="section-label">LEADERBOARD</span><h2>Progress is better with people around you.</h2><p>Keep your focus, consistency, and healthy routines moving forward. Spending Balance Coins never lowers your rank.</p></div>
-      <div className="leaderboard-me"><span>Your rank</span><strong>{me?'#'+(meIndex+1):'—'}</strong><small>{me?formatPoints(me.total_points)+' points':'No rank yet'}</small></div>
+      <div style={{display:'flex',alignItems:'center',gap:16,flexWrap:'wrap',justifyContent:'flex-end'}}>
+        <div className="leaderboard-me"><span>Your rank</span><strong>{me?'#'+(meIndex+1):'—'}</strong><small>{me?formatPoints(me.total_points)+' points':'No rank yet'}</small></div>
+        <div style={{display:'flex',alignItems:'center',gap:10,padding:'10px 12px',borderRadius:14,border:'1px solid rgba(255,255,255,.1)',background:'rgba(255,255,255,.035)'}}>
+          <div><strong style={{display:'block',fontSize:12}}>Online status</strong><small style={{opacity:.68}}>{showOnlineStatus?'Others can see you online':'Your presence is hidden'}</small></div>
+          <button type="button" className={showOnlineStatus?'primary-btn small':'ghost-btn small'} aria-pressed={showOnlineStatus} onClick={()=>void onToggleOnlineStatus()} disabled={loading || !userId}>{showOnlineStatus?'ON':'OFF'}</button>
+        </div>
+      </div>
     </section>
 
     <section className="leaderboard-podium panel"><div className="podium-grid">
@@ -4024,13 +4233,14 @@ function FeedbackHub({user}:{user:User|null}){
   </section>;
 }
 function SettingsPage({data,setData,user,appearance,onAppearanceChange,onSaveDisplayName,onCheckForUpdates,updateCheckBusy,profileAvatarUrl,onAvatarSaved,onRestartWorkshop}:{data:TrackerData;setData:(data:TrackerData)=>void;user:User|null;appearance:AppearancePreference;onAppearanceChange:(value:AppearancePreference)=>void;onSaveDisplayName:(name:string)=>Promise<void>;onCheckForUpdates:()=>Promise<void>;updateCheckBusy:boolean;profileAvatarUrl:string;onAvatarSaved:(url:string)=>void;onRestartWorkshop:()=>void}){
+  const [diagnosticNotice,setDiagnosticNotice]=useState('');
   const [busy,setBusy]=useState(false); const [name,setName]=useState(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');
   const [appVersion,setAppVersion]=useState('—');
   useEffect(()=>{let alive=true;void getVersion().then(version=>{if(alive)setAppVersion(version)}).catch(()=>{});return()=>{alive=false}},[]);
   useEffect(()=>{setName(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');},[data.settings.displayName]);
   async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
   const knownApps=[...new Set(data.sessions.map(s=>s.exe))].filter(isProtectedCandidate).sort().slice(0,40);
-  return <div className="settings-grid"><section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">16 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface, including journal customization, app categories, and feedback tools. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section><section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><section className="panel full-width settings-categories-panel" data-onboarding-target="settings-categories"><div className="panel-head"><div><span className="section-label">Categories</span><h3>Teach Liba Bilancia your apps</h3></div><small>Liba Bilancia and Windows system processes are excluded.</small></div><p className="muted-copy category-intro">These labels shape your daily score: Productive time raises your productivity measure, while Distracting time counts toward your distraction limit. Communication, Media, and Neutral stay organized in your activity history without changing those two totals.</p><div className="category-key"><span><i className="productive-dot"/>Productive</span><span><i className="distracting-dot"/>Distracting</span><span>Communication · Media · Neutral: tracked for context</span></div>{knownApps.length?knownApps.map(exe=>{const current=data.settings.categoryOverrides[exe]??data.sessions.find(s=>s.exe===exe)?.category??'Neutral';return <div className="category-row" key={exe}><span>{friendlyAppName(exe,exe)}</span><SmartSelect value={current} onChange={v=>void saveCategory(exe,v).then(setData)} options={categories.map(c=>({value:c,label:c}))} ariaLabel={`Category for ${friendlyAppName(exe,exe)}`}/></div>}):<div className="empty">Use the computer for a bit and app categories will appear here.</div>}</section><FeedbackHub user={user}/></div>;}
+  return <div className="settings-grid"><section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">16 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface, including journal customization, app categories, and feedback tools. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section><section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><section className="panel"><div className="panel-head"><div><span className="section-label">DIAGNOSTICS</span><h3>Stability & crash reports</h3></div><span className="mini-pill">Local only</span></div><p className="muted-copy">Technical errors are recorded locally so repeated crashes can be investigated without sending your journal, activity history, or private messages anywhere.</p><div style={{display:'flex',gap:10,flexWrap:'wrap'}}><button type="button" className="primary-btn small" onClick={async()=>{try{const report=await getDiagnosticReport();await navigator.clipboard.writeText(report.text);setDiagnosticNotice('Diagnostic report copied.');}catch(error){console.error(error);setDiagnosticNotice('Could not copy the diagnostic report.');}}}>Copy diagnostic report</button><button type="button" className="ghost-btn small" onClick={()=>{void clearDiagnostics();setDiagnosticNotice('Local diagnostics cleared.');}}>Clear reports</button></div>{diagnosticNotice&&<small style={{display:'block',marginTop:10,opacity:.8}}>{diagnosticNotice}</small>}</section><section className="panel full-width settings-categories-panel" data-onboarding-target="settings-categories"><div className="panel-head"><div><span className="section-label">Categories</span><h3>Teach Liba Bilancia your apps</h3></div><small>Liba Bilancia and Windows system processes are excluded.</small></div><p className="muted-copy category-intro">These labels shape your daily score: Productive time raises your productivity measure, while Distracting time counts toward your distraction limit. Communication, Media, and Neutral stay organized in your activity history without changing those two totals.</p><div className="category-key"><span><i className="productive-dot"/>Productive</span><span><i className="distracting-dot"/>Distracting</span><span>Communication · Media · Neutral: tracked for context</span></div>{knownApps.length?knownApps.map(exe=>{const current=data.settings.categoryOverrides[exe]??data.sessions.find(s=>s.exe===exe)?.category??'Neutral';return <div className="category-row" key={exe}><span>{friendlyAppName(exe,exe)}</span><SmartSelect value={current} onChange={v=>void saveCategory(exe,v).then(setData)} options={categories.map(c=>({value:c,label:c}))} ariaLabel={`Category for ${friendlyAppName(exe,exe)}`}/></div>}):<div className="empty">Use the computer for a bit and app categories will appear here.</div>}</section><FeedbackHub user={user}/></div>;}
 
 
 

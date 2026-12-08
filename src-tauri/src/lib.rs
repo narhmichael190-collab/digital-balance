@@ -2430,7 +2430,10 @@ fn play_focus_alarm(path: String) -> Result<(), String> {
       escaped
     );
 
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
     std::process::Command::new("powershell.exe")
+      .creation_flags(CREATE_NO_WINDOW)
       .args([
         "-NoProfile",
         "-NonInteractive",
@@ -2449,6 +2452,55 @@ fn play_focus_alarm(path: String) -> Result<(), String> {
     let _ = path;
     Err("Focus alarm playback is implemented for Windows.".to_string())
   }
+}
+
+fn diagnostics_file_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path()
+        .app_data_dir()
+        .map(|dir| dir.join("diagnostics.log"))
+        .map_err(|e| format!("Could not resolve diagnostics directory: {}", e))
+}
+
+fn append_diagnostics_line(path: &PathBuf, line: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    }
+    use std::io::Write;
+    let mut file = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+        .map_err(|e| e.to_string())?;
+    file.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
+    file.write_all(b"\n").map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+#[tauri::command]
+fn write_diagnostic_log(app: AppHandle, payload: String) -> Result<(), String> {
+    let path = diagnostics_file_path(&app)?;
+    let timestamp = Utc::now().to_rfc3339();
+    append_diagnostics_line(&path, &format!("{} | {}", timestamp, payload))
+}
+
+#[tauri::command]
+fn read_diagnostic_log(app: AppHandle) -> Result<String, String> {
+    let path = diagnostics_file_path(&app)?;
+    if !path.exists() {
+        return Ok(String::new());
+    }
+    let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let lines: Vec<&str> = raw.lines().rev().take(200).collect();
+    Ok(lines.into_iter().rev().collect::<Vec<_>>().join("\n"))
+}
+
+#[tauri::command]
+fn clear_diagnostic_log(app: AppHandle) -> Result<(), String> {
+    let path = diagnostics_file_path(&app)?;
+    if path.exists() {
+        fs::remove_file(path).map_err(|e| e.to_string())?;
+    }
+    Ok(())
 }
 
 pub fn run() {
@@ -2551,6 +2603,29 @@ pub fn run() {
             let shared = Arc::new(Mutex::new(tracker));
 
             app.manage(AppState(shared.clone()));
+            {
+                let diagnostics_path = app.path().app_data_dir()?.join("diagnostics.log");
+                if let Some(parent) = diagnostics_path.parent() {
+                    let _ = fs::create_dir_all(parent);
+                }
+                let previous_hook = std::panic::take_hook();
+                std::panic::set_hook(Box::new(move |panic_info| {
+                    let payload = if let Some(message) = panic_info.payload().downcast_ref::<&str>() {
+                        (*message).to_string()
+                    } else if let Some(message) = panic_info.payload().downcast_ref::<String>() {
+                        message.clone()
+                    } else {
+                        "Rust panic with non-string payload".to_string()
+                    };
+                    let location = panic_info.location()
+                        .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+                        .unwrap_or_else(|| "unknown-location".to_string());
+                    let line = format!("{} | rust.panic | {} | {}", Utc::now().to_rfc3339(), location, payload);
+                    let _ = append_diagnostics_line(&diagnostics_path, &line);
+                    previous_hook(panic_info);
+                }));
+            }
+
 
             let _ = GLOBAL_TRACKER.set(shared.clone());
             let _ = GLOBAL_APP.set(app.handle().clone());
@@ -2609,6 +2684,9 @@ pub fn run() {
             hide_to_tray,
             quit_app,
       play_focus_alarm,
+            write_diagnostic_log,
+            read_diagnostic_log,
+            clear_diagnostic_log,
 ])
         .run(tauri::generate_context!())
         .expect("error while running Liba Bilancia");

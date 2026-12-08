@@ -70,6 +70,8 @@ export type LeaderboardRow = {
   avatar_path?: string | null;
   avatar_url?: string | null;
   equipped_frame?: string | null;
+  show_online_status?: boolean;
+  last_seen_at?: string | null;
 };
 
 export type Reward = {
