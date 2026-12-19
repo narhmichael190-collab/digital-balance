@@ -144,8 +144,6 @@ export type Profile = {
   updated_at?: string;
   avatar_path?: string | null;
   avatar_url?: string | null;
-  show_online_status?: boolean;
-  last_seen_at?: string | null;
 };
 
 export async function ensureProfile(user: User) {
@@ -182,7 +180,7 @@ export async function getCurrentProfile(): Promise<Profile | null> {
   if (!auth.user) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, display_name, points, streak, created_at, updated_at, avatar_path, show_online_status, last_seen_at')
+    .select('id, username, display_name, points, streak, created_at, updated_at, avatar_path')
     .eq('id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
@@ -276,6 +274,7 @@ export async function updateProfileUsername(username: string) {
 
 export const CURRENT_SEASON_ID = 'season-01-first-light';
 export const CURRENT_SEASON_GOAL = 6000;
+export const CURRENT_SEASON_FINALE_COINS = 5000;
 
 export type SeasonProgress = { points: number; rewardClaimed: boolean };
 export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
@@ -323,15 +322,6 @@ export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus
   return result;
 }
 
-export async function updateProfileOnlineStatus(enabled: boolean): Promise<boolean> {
-  if (!supabase) throw new Error('Supabase is not configured yet.');
-  const { data, error } = await supabase.rpc('set_profile_online_status', {
-    p_enabled: Boolean(enabled),
-  });
-  if (error) throw error;
-  return Boolean(data);
-}
-
 export async function updateProfileEquippedFrame(frameId: string) {
   if (!supabase) return;
   const { data: auth } = await supabase.auth.getUser();
@@ -377,7 +367,7 @@ export async function fetchLeaderboard() {
 
   const primary = await supabase
     .from('profiles')
-    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame, show_online_status, last_seen_at')
+    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame')
     .order('points', { ascending: false })
     .limit(50);
 
@@ -387,7 +377,7 @@ export async function fetchLeaderboard() {
   if (error) {
     const fallback = await supabase
       .from('profiles')
-      .select('user_id:id, display_name, total_points:points, created_at, avatar_path, show_online_status, last_seen_at')
+      .select('user_id:id, display_name, total_points:points, created_at, avatar_path')
       .order('points', { ascending: false })
       .limit(50);
 
@@ -403,14 +393,16 @@ export async function fetchLeaderboard() {
     avatar_url: await signedAvatarUrl(row.avatar_path),
   })));
 }
-export async function syncOfflineFocusPoints(eventId: string, minutes: number, createdAt: string) {
+export async function syncOfflineFocusPoints(eventId: string, minutes: number, mode: 'Casual' | 'Smart' | 'Deep Focus', createdAt: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   if (!eventId || eventId.length > 100 || !Number.isFinite(minutes) || minutes < 5 || !Number.isFinite(Date.parse(createdAt))) {
     throw new Error('Could not verify this offline Focus session.');
   }
-  const { data, error } = await supabase.rpc('sync_offline_focus_points', {
+  const safeMode = mode === 'Casual' || mode === 'Deep Focus' ? mode : 'Smart';
+  const { data, error } = await supabase.rpc('sync_offline_focus_points_v2', {
     p_event_id: eventId,
-    p_minutes: Math.max(5, Math.min(180, Math.round(minutes))),
+    p_minutes: Math.max(5, Math.min(480, Math.round(minutes))),
+    p_mode: safeMode,
     p_created_at: createdAt,
   });
   if (error) throw error;
