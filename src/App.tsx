@@ -4068,8 +4068,8 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
           <span className={'podium-medal medal-'+(index+1)} aria-label={(index===0?'Gold':index===1?'Silver':'Bronze')+' medal'}>{index===0?'🥇':index===1?'🥈':'🥉'}</span>
           <span className="podium-place">#{index+1}</span>
           <AvatarWithFrame row={row} size="podium"/>
-          <strong>{row.display_name}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong>
-          <small>{formatPoints(row.total_points)} pts</small>
+          <strong>{row.display_name}{row.is_verified&&<VerifiedBadge size="sm"/>}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}</strong>
+          <div className="podium-progression"><ProgressionBadge milestone={getCurrentProfileMilestone(Number(row.total_points??0))} size="sm"/><small>{formatPoints(row.total_points)} pts</small></div>
         </button>;
       })}
     </div></section>
@@ -4080,7 +4080,8 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
         return <button type="button" className={'leader-row-v2 '+(row.user_id===userId?'me':'')} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
           <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
           <AvatarWithFrame row={row}/>
-          <div className="leader-copy"><strong>{row.display_name}{onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
+          <ProgressionBadge milestone={getCurrentProfileMilestone(Number(row.total_points??0))} size="sm"/>
+          <div className="leader-copy"><strong>{row.display_name}{row.is_verified&&<VerifiedBadge size="sm"/>}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
           <b>{formatPoints(row.total_points)}</b>
         </button>;
       }):<div className="empty">No leaderboard rows yet.</div>}
@@ -4090,15 +4091,15 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
       <section className="leader-profile-card panel" role="dialog" aria-modal="true" aria-labelledby="leader-profile-title" onClick={event=>event.stopPropagation()}>
         <button type="button" className="close-dialog-dismiss leader-profile-close" onClick={()=>setProfile(null)} aria-label="Close profile">×</button>
         <div className="leader-profile-top">
-          <AvatarWithFrame row={profile.row} size="profile" milestone={currentMilestone?.id}/>
-          <div className="leader-profile-identity"><span className="section-label">PUBLIC PROFILE</span><div className="leader-profile-name-row"><h3 id="leader-profile-title">{profile.row.display_name}</h3>{Number(profile.row.total_points??0)>=1000&&<span className="leader-verified-badge profile" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</div><span className="leader-profile-meta">Member since {memberSince}</span></div>
+          <AvatarWithFrame row={profile.row} size="profile"/>
+          <div className="leader-profile-identity"><span className="section-label">PUBLIC PROFILE</span><div className="leader-profile-name-row"><h3 id="leader-profile-title">{profile.row.display_name}</h3>{profile.row.is_verified&&<VerifiedBadge size="md"/>}</div><div className="leader-profile-crest-line"><ProgressionBadge milestone={currentMilestone} size="md"/><div><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?.description??'Building toward the first public milestone.'}</small></div></div><span className="leader-profile-meta">Member since {memberSince}</span></div>
         </div>
 
-        <div className="leader-profile-stats"><div><span>GLOBAL RANK</span><strong>#{profile.rank}</strong></div><div><span>PROGRESS POINTS</span><strong>{formatPoints(profilePoints)}</strong></div></div>
+        <div className="leader-profile-stats"><div><span>LEADERBOARD RANK</span><strong>#{profile.rank}</strong></div><div><span>PROGRESSION</span><strong>{formatPoints(profilePoints)} pts</strong></div></div>
 
         {nextMilestone&&<div className="leader-profile-progress"><small>{formatPoints(nextMilestone.points-profilePoints)} points to {nextMilestone.label}</small><div className="leader-profile-progress-track"><span style={{width:`${progress}%`}}/></div></div>}
 
-        <div className="leader-profile-signal"><span className="leader-profile-signal-dot"/><span><strong>LOCKED IN</strong><small>Focus signal</small></span></div><p className="leader-profile-note">Milestones are earned automatically from leaderboard points. Profile frames are Balance Coin cosmetics and are visible to other leaderboard members.</p>
+        <p className="leader-profile-note">Progression is earned automatically from leaderboard points. Frames are Balance Coin cosmetics and are visible to other leaderboard members.</p>
       </section>
     </div>}
   </div>;
@@ -4325,8 +4326,8 @@ function ProfilePage({
     avatar_url:avatarUrl||null,equipped_frame:data.settings.equippedFrame,is_verified:profileVerified,show_online_status:profileShowOnlineStatus,last_seen_at:me?.last_seen_at??null
   };
   const memberSince=me?.created_at?new Date(me.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'}):user?.created_at?new Date(user.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'}):'Local profile';
-  const statusLabel=!user?'Offline profile':!profileShowOnlineStatus?'Private presence':onlineUserIds.has(user.id)?'Online':'Offline';
-  const statusClass=!user?'offline':!profileShowOnlineStatus?'private':onlineUserIds.has(user.id)?'online':'offline';
+  const statusLabel=!user?'Offline profile':onlineUserIds.has(user.id)?'Online':'Offline';
+  const statusClass=!user?'offline':onlineUserIds.has(user.id)?'online':'offline';
   const accountEmail=user?.email??'Offline profile';
   const securityAction=provider.passwordManagedHere
     ? 'Change password'
@@ -4344,7 +4345,7 @@ function ProfilePage({
         <div className="liba-profile-identity-copy">
           <div className="liba-profile-kicker">
             <span className="section-label">YOUR LIBA IDENTITY</span>
-            <span className={'liba-profile-presence '+statusClass}><i/>{statusLabel}</span>
+            {user&&profileShowOnlineStatus&&<span className={'liba-profile-presence '+statusClass}><i/>{statusLabel}</span>}
           </div>
           <div className="liba-profile-name-row">
             <h2>{displayName}</h2>
