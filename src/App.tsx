@@ -2537,7 +2537,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
           <div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div>
           <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Rewards" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
           <span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span>
-          <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><AvatarWithFrame row={{user_id:user?.id??'local-user',display_name:displayName,total_points:profilePoints,created_at:user?.created_at??'',avatar_url:profileAvatarUrl||null,equipped_frame:data.settings.equippedFrame,show_online_status:profileShowOnlineStatus}} size="row"/><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
+          <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><AvatarWithFrame row={{user_id:user?.id??'local-user',display_name:displayName,total_points:profilePoints,created_at:user?.created_at??'',avatar_url:profileAvatarUrl||null,equipped_frame:data.settings.equippedFrame,is_verified:profileVerified,show_online_status:profileShowOnlineStatus}} size="row"/><strong>{displayName}</strong>{profileVerified&&<VerifiedBadge size="sm"/>}</button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
         </div>
       </header>
 
@@ -2583,6 +2583,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
         username={profileUsername}
         avatarUrl={profileAvatarUrl}
         profilePoints={profilePoints}
+        profileVerified={profileVerified}
         profileShowOnlineStatus={profileShowOnlineStatus}
         leaderboard={leaderboard}
         seasonProgress={seasonProgress}
@@ -3971,6 +3972,7 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
   </div>;
 }
 
+
 type AvatarLeaderboardRow = LeaderboardRow & {
   avatar_url?: string | null;
   created_at?: string | null;
@@ -3982,10 +3984,47 @@ function AvatarImage({url,name,className}:{url?:string|null;name:string;classNam
   return <span className={className}>{url?<img src={url} alt=""/>:name.slice(0,1).toUpperCase()}</span>;
 }
 
+function VerifiedBadge({size='sm'}:{size?:'sm'|'md'}){
+  return <span className={'profile-verified-badge '+size} title="Verified account" aria-label="Verified account">✓</span>;
+}
+
+function ProgressionBadge({milestone,size='md',showTitle=false}:{milestone:ProfileMilestone|null;size?:'sm'|'md'|'lg';showTitle?:boolean}){
+  if(!milestone) return <span className={'progression-badge empty '+size}><span>BUILDING</span></span>;
+  return <span className={'progression-badge '+size+' tone-'+milestone.tone+' tier-'+milestone.id} title={showTitle?milestone.title:undefined} aria-label={showTitle?milestone.title:undefined}>
+    <svg viewBox="0 0 72 72" aria-hidden="true">
+      {milestone.id==='verified'&&<>
+        <circle className="progression-ring" cx="36" cy="36" r="28"/>
+        <circle className="progression-core" cx="36" cy="36" r="20"/>
+        <path className="progression-glyph" d="M25 36l7 7 16-17"/>
+      </>}
+      {milestone.id==='focused'&&<>
+        <circle className="progression-ring" cx="36" cy="36" r="29"/>
+        <path className="progression-shell" d="M36 8 56 18v21c0 11-8 20-20 25-12-5-20-14-20-25V18z"/>
+        <path className="progression-glyph" d="m24 35 8 8 17-18"/>
+      </>}
+      {milestone.id==='locked-in'&&<>
+        <path className="progression-shell" d="M36 6 59 19 51 53 36 66 21 53 13 19z"/>
+        <path className="progression-ring" d="M36 14 50 22 46 47 36 57 26 47 22 22z"/>
+        <path className="progression-glyph" d="M26 36h20M36 26v20"/>
+      </>}
+      {milestone.id==='elite'&&<>
+        <path className="progression-shell" d="M36 4 62 18 56 49 36 67 16 49 10 18z"/>
+        <path className="progression-ring" d="m36 12 17 9-4 21-13 12-13-12-4-21z"/>
+        <path className="progression-glyph" d="M26 40 36 24l10 16-10-5z"/>
+      </>}
+      {milestone.id==='legend'&&<>
+        <path className="progression-shell" d="M36 3 44 12 57 10 59 23 68 29 59 38 57 52 44 50 36 69 28 50 15 52 13 38 4 29 13 23 15 10 28 12z"/>
+        <path className="progression-ring" d="M36 15 50 22 47 39 36 51 25 39 22 22z"/>
+        <path className="progression-glyph" d="m25 36 7 7 15-18"/>
+      </>}
+    </svg>
+    {showTitle&&<span className="progression-badge-label">{milestone.label}</span>}
+  </span>;
+}
+
 function AvatarWithFrame({row,size='row',milestone}:{row:AvatarLeaderboardRow;size?:'row'|'podium'|'profile';milestone?:string}){
-  return <span className={`avatar-with-frame avatar-with-frame-${size} ${milestone?`avatar-with-frame-${milestone}`:''}`} data-frame={row.equipped_frame||'frame:classic'}>
+  return <span className={'avatar-with-frame avatar-with-frame-'+size} data-frame={row.equipped_frame||'frame:classic'}>
     <AvatarImage url={row.avatar_url} name={row.display_name} className="avatar-with-frame-image"/>
-    <i className="avatar-with-frame-art" aria-hidden="true"/>
   </span>;
 }
 
@@ -4250,11 +4289,12 @@ function FeedbackHub({user}:{user:User|null}){
   </section>;
 }
 
+
 function ProfilePage({
-  user,data,displayName,username,avatarUrl,profilePoints,profileShowOnlineStatus,leaderboard,seasonProgress,streak,equippedFocusAlarmId,onlineUserIds,
+  user,data,displayName,username,avatarUrl,profilePoints,profileVerified,profileShowOnlineStatus,leaderboard,seasonProgress,streak,equippedFocusAlarmId,onlineUserIds,
   onBack,onAvatarSaved,onSaveDisplayName,onSaveUsername,onSignOut,
 }:{
-  user:User|null; data:TrackerData; displayName:string; username:string; avatarUrl:string; profilePoints:number;
+  user:User|null; data:TrackerData; displayName:string; username:string; avatarUrl:string; profilePoints:number; profileVerified:boolean;
   profileShowOnlineStatus:boolean; leaderboard:LeaderboardRow[]; seasonProgress:{points:number;rewardClaimed:boolean}; streak:number;
   equippedFocusAlarmId:string; onlineUserIds:Set<string>; onBack:()=>void; onAvatarSaved:(url:string)=>void;
   onSaveDisplayName:(name:string)=>Promise<void>; onSaveUsername:(username:string)=>Promise<void>; onSignOut:()=>Promise<void>;
@@ -4279,63 +4319,119 @@ function ProfilePage({
   const themeReward=rewards.find(item=>item.id===data.settings.theme);
   const effectReward=rewards.find(item=>item.id===data.settings.equippedEffect);
   const alarm=focusAlarmById(equippedFocusAlarmId);
+  const provider=authProviderLabel(user);
   const avatarRow:AvatarLeaderboardRow={
     user_id:user?.id??'local-user',display_name:displayName,total_points:points,created_at:me?.created_at??user?.created_at??'',
-    avatar_url:avatarUrl||null,equipped_frame:data.settings.equippedFrame,show_online_status:profileShowOnlineStatus,last_seen_at:me?.last_seen_at??null
+    avatar_url:avatarUrl||null,equipped_frame:data.settings.equippedFrame,is_verified:profileVerified,show_online_status:profileShowOnlineStatus,last_seen_at:me?.last_seen_at??null
   };
   const memberSince=me?.created_at?new Date(me.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'}):user?.created_at?new Date(user.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'}):'Local profile';
   const statusLabel=!user?'Offline profile':!profileShowOnlineStatus?'Private presence':onlineUserIds.has(user.id)?'Online':'Offline';
   const statusClass=!user?'offline':!profileShowOnlineStatus?'private':onlineUserIds.has(user.id)?'online':'offline';
+  const accountEmail=user?.email??'Offline profile';
+  const securityAction=provider.passwordManagedHere
+    ? 'Change password'
+    : provider.manageUrl
+      ? 'Manage sign-in'
+      : 'Account security';
+
   return <div className="liba-profile-page">
     <button type="button" className="profile-back-btn" onClick={onBack}>← Back</button>
+
     <section className="liba-profile-hero panel" data-onboarding-target="profile-hero">
       <div className="liba-profile-hero-glow" aria-hidden="true"/>
-      <div className="liba-profile-identity">
-        <AvatarWithFrame row={avatarRow} size="profile" milestone={currentMilestone?.id}/>
+      <div className="liba-profile-hero-main">
+        <AvatarWithFrame row={avatarRow} size="profile"/>
         <div className="liba-profile-identity-copy">
-          <div className="liba-profile-kicker"><span className="section-label">YOUR LIBA IDENTITY</span><span className={'liba-profile-presence '+statusClass}><i/>{statusLabel}</span></div>
-          <div className="liba-profile-name-row"><h2>{displayName}</h2>{currentMilestone&&<span className={'liba-profile-milestone-badge tone-'+currentMilestone.tone}>{currentMilestone.label}</span>}</div>
+          <div className="liba-profile-kicker">
+            <span className="section-label">YOUR LIBA IDENTITY</span>
+            <span className={'liba-profile-presence '+statusClass}><i/>{statusLabel}</span>
+          </div>
+          <div className="liba-profile-name-row">
+            <h2>{displayName}</h2>
+            {profileVerified&&<VerifiedBadge size="md"/>}
+          </div>
           <p className="liba-profile-handle">{username?'@'+username:'Local profile'} <span>·</span> Member since {memberSince}</p>
+
+          <div className="liba-profile-rank-line">
+            <div>
+              <span className="section-label">LIBA LEVEL</span>
+              <div className="liba-profile-level-copy">
+                <ProgressionBadge milestone={currentMilestone} size="md"/>
+                <div><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?currentMilestone.description:'Your first public milestone begins at 1,000 leaderboard points.'}</small></div>
+              </div>
+            </div>
+            <div className="liba-profile-level-points">
+              <strong>{points.toLocaleString()}</strong>
+              <span>Leaderboard Points</span>
+              <small>{rank?'Rank #'+rank:'Not in the current top 50'}</small>
+            </div>
+          </div>
+
           <p className="liba-profile-summary">Daily Focus target: <strong>{data.settings.dailyFocusTargetMinutes} min</strong><span>·</span>Focus streak: <strong>{streak} day{streak===1?'':'s'}</strong><span>·</span>Focus completed: <strong>{focusMinutes.toLocaleString()} min</strong></p>
-          <div className="liba-profile-actions"><button type="button" className="primary-btn" disabled={!user} onClick={()=>setEditorOpen(true)}>Edit profile</button>{user&&<button type="button" className="ghost-btn" onClick={()=>void onSignOut()}>Sign out</button>}</div>
+          <div className="liba-profile-actions">
+            <button type="button" className="primary-btn" disabled={!user} onClick={()=>setEditorOpen(true)}>Edit profile</button>
+            {user&&<button type="button" className="ghost-btn" onClick={()=>void onSignOut()}>Sign out</button>}
+          </div>
           {!user&&<small className="liba-profile-offline-note">You are using a local profile. Sign in to sync identity, leaderboard progress, and profile customization.</small>}
         </div>
       </div>
+
       <div className="liba-profile-stat-grid">
-        <div className="liba-profile-stat"><span>LEADERBOARD</span><strong>{points.toLocaleString()}</strong><small>points</small></div>
-        <div className="liba-profile-stat"><span>LEADERBOARD RANK</span><strong>{rank?'#'+rank:'—'}</strong><small>{rank?'current standing':'not in top 50 yet'}</small></div>
+        <div className="liba-profile-stat"><span>LEADERBOARD POINTS</span><strong>{points.toLocaleString()}</strong><small>verified progression</small></div>
+        <div className="liba-profile-stat"><span>LEADERBOARD RANK</span><strong>{rank?'#'+rank:'—'}</strong><small>{rank?'current standing':'not in current top 50'}</small></div>
         <div className="liba-profile-stat"><span>BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></div>
         <div className="liba-profile-stat"><span>SEASON</span><strong>{seasonPoints.toLocaleString()}</strong><small>of {seasonGoal.toLocaleString()} points</small></div>
       </div>
     </section>
+
     <section className="liba-profile-section">
-      <div className="liba-profile-section-head"><div><span className="section-label">YOUR PROGRESS</span><h3>What you've reached · what's next</h3></div></div>
-      <div className="liba-profile-progress-grid">
-        <article className="liba-profile-progress-card panel">
-          <div className="liba-profile-progress-head"><div><span>LEADERBOARD MILESTONE</span><strong>{currentMilestone?.label??'Starting line'}</strong></div><b>{points.toLocaleString()} pts</b></div>
-          <div className="liba-profile-progress-track"><span style={{width:milestoneProgress+'%'}}/></div>
-          <div className="liba-profile-progress-foot"><div><small>REACHED</small><strong>{currentMilestone?currentMilestone.points.toLocaleString()+' pts':'No milestone yet'}</strong></div><div className="next"><small>NEXT TARGET</small><strong>{nextMilestone?nextMilestone.points.toLocaleString()+' pts':'All milestones unlocked'}</strong></div></div>
-          {nextMilestone&&<p>{formatPoints(nextMilestone.points-points)} points to {nextMilestone.label}.</p>}
-        </article>
-        <article className="liba-profile-progress-card panel">
-          <div className="liba-profile-progress-head"><div><span>SEASON 01 · FIRST LIGHT</span><strong>{seasonPoints.toLocaleString()} / {seasonGoal.toLocaleString()}</strong></div><b>{seasonPercent}%</b></div>
-          <div className="liba-profile-progress-track"><span style={{width:seasonPercent+'%'}}/></div>
-          <div className="liba-profile-journey"><div className="reached"><small>YOU'VE REACHED</small><strong>{seasonPoints.toLocaleString()} points</strong></div><div className="next"><small>NEXT TARGET</small><strong>{nextSeasonTarget?nextSeasonTarget.toLocaleString()+' points':'Season target complete'}</strong></div></div>
-          <div className="liba-profile-season-path">{seasonMilestones.map(value=><span key={value} className={seasonPoints>=value?'reached':''}><i/>{value.toLocaleString()}</span>)}</div>
-          {nextSeasonTarget&&<p>{(nextSeasonTarget-seasonPoints).toLocaleString()} points to your next Season milestone.</p>}
-          <small className="liba-profile-secret-note">Finale details stay hidden here; the existing Season reveal flow remains the only place to reveal them.</small>
-        </article>
-      </div>
+      <div className="liba-profile-section-head"><div><span className="section-label">YOUR PROGRESSION</span><h3>Current level → next level</h3></div><span className="mini-pill">{nextMilestone?formatPoints(nextMilestone.points-points)+' to go':'All levels unlocked'}</span></div>
+      <article className="liba-profile-level-card panel">
+        <div className="liba-profile-level-step current">
+          <ProgressionBadge milestone={currentMilestone} size="lg" showTitle/>
+          <div><span>CURRENT LEVEL</span><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?currentMilestone.points.toLocaleString()+' points reached':'No public milestone reached yet'}</small></div>
+        </div>
+        <div className="liba-profile-level-connector"><span/><b>{points.toLocaleString()} / {nextMilestone?nextMilestone.points.toLocaleString():points.toLocaleString()} pts</b><i style={{width:milestoneProgress+'%'}}/></div>
+        <div className="liba-profile-level-step next">
+          <ProgressionBadge milestone={nextMilestone} size="lg" showTitle/>
+          <div><span>NEXT MILESTONE</span><strong>{nextMilestone?.label??'Complete'}</strong><small>{nextMilestone?formatPoints(nextMilestone.points-points)+' points remaining':'Every public milestone is unlocked.'}</small></div>
+        </div>
+      </article>
     </section>
+
+    <section className="liba-profile-section">
+      <div className="liba-profile-section-head"><div><span className="section-label">SEASON 01</span><h3>First Light progress</h3></div></div>
+      <article className="liba-profile-progress-card panel">
+        <div className="liba-profile-progress-head"><div><span>SEASON SCORE</span><strong>{seasonPoints.toLocaleString()} / {seasonGoal.toLocaleString()}</strong></div><b>{seasonPercent}%</b></div>
+        <div className="liba-profile-progress-track"><span style={{width:seasonPercent+'%'}}/></div>
+        <div className="liba-profile-journey">
+          <div className="reached"><small>YOU'VE REACHED</small><strong>{seasonPoints.toLocaleString()} points</strong></div>
+          <div className="next"><small>NEXT PUBLIC TARGET</small><strong>{nextSeasonTarget?nextSeasonTarget.toLocaleString()+' points':'Season target complete'}</strong></div>
+        </div>
+        <div className="liba-profile-season-path">{seasonMilestones.map(value=><span key={value} className={seasonPoints>=value?'reached':''}><i/>{value.toLocaleString()}</span>)}</div>
+        {nextSeasonTarget&&<p>{(nextSeasonTarget-seasonPoints).toLocaleString()} points to your next Season milestone.</p>}
+      </article>
+    </section>
+
     <div className="liba-profile-lower-grid">
       <section className="panel liba-profile-badges">
-        <div className="liba-profile-section-head"><div><span className="section-label">ACHIEVEMENTS</span><h3>Your badges</h3></div><span className="mini-pill">{getProfileMilestones(points).length}/{PROFILE_MILESTONES.length} earned</span></div>
-        <div className="liba-profile-badge-grid">{PROFILE_MILESTONES.map(item=>{const earned=points>=item.points;return <article className={'liba-profile-badge '+(earned?'earned':'locked')} key={item.id}><div className={'liba-profile-badge-art tone-'+item.tone}>{earned?item.label.slice(0,1):'?'}</div><div><strong>{item.label}</strong><small>{earned?item.description:'Reach '+item.points.toLocaleString()+' leaderboard points.'}</small></div>{earned&&<span>✓</span>}</article>})}</div>
+        <div className="liba-profile-section-head"><div><span className="section-label">ACHIEVEMENTS</span><h3>Your progression archive</h3></div><span className="mini-pill">{getProfileMilestones(points).length}/{PROFILE_MILESTONES.length} reached</span></div>
+        <div className="liba-profile-badge-grid">
+          {PROFILE_MILESTONES.map(item=>{
+            const earned=points>=item.points;
+            return <article className={'liba-profile-badge '+(earned?'earned':'locked')} key={item.id}>
+              <ProgressionBadge milestone={item} size="sm"/>
+              <div><strong>{item.label}</strong><small>{earned?item.description:item.points.toLocaleString()+' points to unlock this identity tier.'}</small></div>
+              {earned&&<span>Reached</span>}
+            </article>;
+          })}
+        </div>
       </section>
+
       <section className="panel liba-profile-customization">
         <div className="liba-profile-section-head"><div><span className="section-label">EQUIPPED</span><h3>Your current setup</h3></div></div>
         <div className="liba-profile-cosmetic-list">
-          <article><div className="liba-profile-cosmetic-art frame" data-frame={data.settings.equippedFrame}><AvatarWithFrame row={avatarRow} size="row"/></div><div><span>FRAME</span><strong>{frameReward?.name??'Classic Frame'}</strong><small>{frameReward?.description??'Your default profile frame.'}</small></div></article>
+          <article><div className="liba-profile-cosmetic-art frame"><AvatarWithFrame row={avatarRow} size="row"/></div><div><span>FRAME</span><strong>{frameReward?.name??'Classic Frame'}</strong><small>{frameReward?.description??'Your default profile frame.'}</small></div></article>
           <article><div className="liba-profile-cosmetic-art theme"><span style={{background:themeReward?.accent||'var(--accent)'}}/></div><div><span>THEME</span><strong>{themeReward?.name??data.settings.theme}</strong><small>{themeReward?.description??'Your active Liba appearance.'}</small></div></article>
           <article><div className="liba-profile-cosmetic-art effect"><span>✦</span></div><div><span>FOCUS EFFECT</span><strong>{effectReward?.name??'Clean Focus'}</strong><small>{effectReward?.description??'Your active Focus visual effect.'}</small></div></article>
           <article><div className="liba-profile-cosmetic-art alarm"><span>{alarm.glyph}</span></div><div><span>FOCUS ALARM</span><strong>{alarm.name}</strong><small>{alarm.description}</small></div></article>
@@ -4343,19 +4439,31 @@ function ProfilePage({
         <p className="liba-profile-custom-note">Customization is managed in Rewards. This page shows what is equipped right now.</p>
       </section>
     </div>
-    <section className="panel liba-profile-account">
-      <div className="liba-profile-section-head"><div><span className="section-label">ACCOUNT & SECURITY</span><h3>Keep your account under control</h3></div></div>
-      <div className="liba-profile-account-grid">
-        <div className="liba-profile-account-item"><span>ACCOUNT EMAIL</span><strong>{user?.email??'Offline profile'}</strong><small>{user?'Your authenticated account identity.':'Not signed in; data stays on this device.'}</small></div>
-        <div className="liba-profile-account-item"><span>USERNAME</span><strong>{username?'@'+username:'Not set'}</strong><small>Used for your Liba profile identity.</small></div>
-        <div className="liba-profile-account-item"><span>PRESENCE</span><strong>{profileShowOnlineStatus?'Visible when active':'Private'}</strong><small>Change this in Settings → Privacy & Presence.</small></div>
-        <div className="liba-profile-account-actions">{user&&<button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>Change password</button>}{user&&<button type="button" className="danger-btn inline" onClick={()=>void onSignOut()}>Sign out</button>}</div>
+
+    <section className="liba-profile-account">
+      <div className="liba-profile-account-head">
+        <div><span className="section-label">ACCOUNT</span><h3>Sign-in & security</h3></div>
+        {user&&<span className="liba-profile-provider-pill">{provider.label}</span>}
+      </div>
+      <div className="liba-profile-account-row">
+        <div className="liba-profile-account-item"><span>ACCOUNT EMAIL</span><strong>{accountEmail}</strong><small>{user?'Your authenticated account identity.':'Data stays on this device.'}</small></div>
+        <div className="liba-profile-account-item"><span>USERNAME</span><strong>{username?'@'+username:'Not set'}</strong><small>Your public Liba identity.</small></div>
+        {user&&<div className="liba-profile-account-actions">
+          {provider.passwordManagedHere
+            ? <button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>Change password</button>
+            : provider.manageUrl
+              ? <button type="button" className="ghost-btn" onClick={()=>void openUrl(provider.manageUrl!)}>Manage sign-in</button>
+              : null}
+          <button type="button" className="danger-btn inline" onClick={()=>void onSignOut()}>Sign out</button>
+        </div>}
       </div>
     </section>
+
     {editorOpen&&user&&<ProfileEditDialog user={user} displayName={displayName} username={username} avatarUrl={avatarUrl} equippedFrame={data.settings.equippedFrame} onAvatarSaved={onAvatarSaved} onSaveDisplayName={onSaveDisplayName} onSaveUsername={onSaveUsername} onClose={()=>setEditorOpen(false)}/>}
-    {passwordOpen&&user&&<ChangePasswordDialog user={user} onClose={()=>setPasswordOpen(false)}/>}
+    {passwordOpen&&user&&provider.passwordManagedHere&&<ChangePasswordDialog user={user} onClose={()=>setPasswordOpen(false)}/>}
   </div>;
 }
+
 
 function ProfileEditDialog({user,displayName,username,avatarUrl,equippedFrame,onAvatarSaved,onSaveDisplayName,onSaveUsername,onClose}:{
   user:User; displayName:string; username:string; avatarUrl:string; equippedFrame:string; onAvatarSaved:(url:string)=>void;
