@@ -10,7 +10,7 @@ export type ProfileMilestone = {
 };
 
 export const PROFILE_MILESTONES: ProfileMilestone[] = [
-  { points: 1000, id: 'verified', label: 'Established', title: 'Established', description: 'Reached 1,000 leaderboard points.', tone: 'silver' },
+  { points: 1000, id: 'established', label: 'Established', title: 'Established', description: 'Reached 1,000 leaderboard points.', tone: 'silver' },
   { points: 1500, id: 'focused', label: 'Focused', title: 'Focused', description: 'Reached 1,500 leaderboard points.', tone: 'cyan' },
   { points: 2500, id: 'locked-in', label: 'Locked In', title: 'Locked In', description: 'Unlocked the 2.5K profile aura.', tone: 'violet' },
   { points: 5000, id: 'elite', label: 'Elite', title: 'Elite', description: 'Reached 5,000 leaderboard points.', tone: 'gold' },
