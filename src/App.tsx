@@ -4368,13 +4368,13 @@ function ProfilePage({
         <div className="liba-profile-account-actions">{user&&<button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>Change password</button>}{user&&<button type="button" className="danger-btn inline" onClick={()=>void onSignOut()}>Sign out</button>}</div>
       </div>
     </section>
-    {editorOpen&&user&&<ProfileEditDialog user={user} displayName={displayName} username={username} avatarUrl={avatarUrl} onAvatarSaved={onAvatarSaved} onSaveDisplayName={onSaveDisplayName} onSaveUsername={onSaveUsername} onClose={()=>setEditorOpen(false)}/>}
+    {editorOpen&&user&&<ProfileEditDialog user={user} displayName={displayName} username={username} avatarUrl={avatarUrl} equippedFrame={data.settings.equippedFrame} onAvatarSaved={onAvatarSaved} onSaveDisplayName={onSaveDisplayName} onSaveUsername={onSaveUsername} onClose={()=>setEditorOpen(false)}/>}
     {passwordOpen&&user&&<ChangePasswordDialog user={user} onClose={()=>setPasswordOpen(false)}/>}
   </div>;
 }
 
-function ProfileEditDialog({user,displayName,username,avatarUrl,onAvatarSaved,onSaveDisplayName,onSaveUsername,onClose}:{
-  user:User; displayName:string; username:string; avatarUrl:string; onAvatarSaved:(url:string)=>void;
+function ProfileEditDialog({user,displayName,username,avatarUrl,equippedFrame,onAvatarSaved,onSaveDisplayName,onSaveUsername,onClose}:{
+  user:User; displayName:string; username:string; avatarUrl:string; equippedFrame:string; onAvatarSaved:(url:string)=>void;
   onSaveDisplayName:(name:string)=>Promise<void>; onSaveUsername:(username:string)=>Promise<void>; onClose:()=>void;
 }){
   const [name,setName]=useState(displayName);
@@ -4406,7 +4406,7 @@ function ProfileEditDialog({user,displayName,username,avatarUrl,onAvatarSaved,on
   return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profile-edit-title">
     <section className="liba-profile-edit-card panel">
       <div className="panel-head"><div><span className="section-label">EDIT PROFILE</span><h3 id="profile-edit-title">Shape your Liba identity.</h3></div><button type="button" className="close-dialog-dismiss" onClick={onClose} aria-label="Close">×</button></div>
-      <div className="liba-profile-edit-avatar"><AvatarWithFrame row={{user_id:user.id,display_name:name,total_points:0,created_at:user.created_at,avatar_url:avatarUrl||null,equipped_frame:'frame:classic'}} size="profile"/></div>
+      <div className="liba-profile-edit-avatar"><AvatarWithFrame row={{user_id:user.id,display_name:name,total_points:0,created_at:user.created_at,avatar_url:avatarUrl||null,equipped_frame:equippedFrame}} size="profile"/></div>
       <div className="liba-profile-edit-copy"><p>Update your display name, username, or profile picture. The existing camera/device picker is reused here.</p></div>
       <div className="liba-profile-edit-grid">
         <label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)} placeholder="Your display name"/></label>
