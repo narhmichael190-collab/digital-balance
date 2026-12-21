@@ -1658,7 +1658,7 @@ export default function App() {
   }, [isOnline, user?.id]);
 
   useEffect(()=>{
-    if(!isOnline||!user||!supabase||!profileShowOnlineStatus){setOnlineUserIds(new Set());return;}
+    if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
     let active=true;
     const channel=supabase.channel('leaderboard-presence',{config:{presence:{key:user.id}}});
     let subscribed=false;
@@ -1674,7 +1674,7 @@ export default function App() {
     };
     const updateActivity=()=>{
       if(!subscribed)return;
-      if(document.visibilityState==='visible'&&document.hasFocus()){
+      if(profileShowOnlineStatus&&document.visibilityState==='visible'&&document.hasFocus()){
         void channel.track({user_id:user.id,active_at:new Date().toISOString()});
       }else{
         void channel.untrack();
@@ -2554,7 +2554,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
           <div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div>
           <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Rewards" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
           <span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span>
-          <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
+          <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><AvatarWithFrame row={{user_id:user?.id??'local-user',display_name:displayName,total_points:profilePoints,avatar_url:profileAvatarUrl||null,equipped_frame:data.settings.equippedFrame,show_online_status:profileShowOnlineStatus}} size="row"/><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
         </div>
       </header>
 
