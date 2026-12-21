@@ -35,3 +35,5 @@ after insert or update of email_confirmed_at
 on auth.users
 for each row
 execute function public.sync_profile_verification();
+
+revoke execute on function public.sync_profile_verification() from public, anon, authenticated;
