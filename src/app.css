@@ -3942,3 +3942,135 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 @keyframes arm-counterbalance{0%,100%{transform:rotate(-3deg)}50%{transform:rotate(4deg)}}
 @media(max-width:760px){.wellbeing-guided-stage{grid-template-columns:minmax(0,1fr) 56px;min-height:0;gap:14px}.wellbeing-guided-stage .wellbeing-visual{grid-column:1/-1;grid-row:1;width:min(58vw,230px)}.wellbeing-stage-copy{grid-column:1;grid-row:2}.wellbeing-phase-clock{grid-column:2;grid-row:2;border-left:0;border-radius:12px;background:color-mix(in srgb,var(--panel2) 76%,transparent)}.wellbeing-stage-copy h3{font-size:clamp(22px,6vw,30px)}}
 @media(prefers-reduced-motion:reduce){.figure-person,.figure-head,.figure-torso,.figure-leg,.figure-arm,.figure-legs,.figure-arms{animation:none!important;transition:none!important}}
+
+/* V1.9 — dedicated personal profile hub */
+.profile-main{border:0;background:transparent;color:inherit;display:flex;align-items:center;gap:7px;padding:0;text-align:left}
+.profile-main:hover{color:var(--text)}
+.profile-main:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:8px}
+.liba-profile-page{display:grid;gap:15px}
+.profile-back-btn{justify-self:start;border:1px solid var(--line);background:var(--panel);color:var(--muted);border-radius:999px;padding:8px 12px;font-size:10px;font-weight:850}
+.profile-back-btn:hover{color:var(--text);border-color:color-mix(in srgb,var(--accent) 35%,var(--line));transform:translateX(-2px)}
+.liba-profile-hero{position:relative;overflow:hidden;padding:22px}
+.liba-profile-hero-glow{position:absolute;width:340px;height:340px;right:-130px;top:-180px;border-radius:50%;background:radial-gradient(circle,color-mix(in srgb,var(--accent) 20%,transparent),transparent 68%);pointer-events:none}
+.liba-profile-identity{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:20px;z-index:1}
+.avatar-with-frame-profile{width:124px;height:124px;flex:none}
+.avatar-with-frame-profile .avatar-with-frame-image{width:124px;height:124px;border-radius:34px;font-size:30px}
+.avatar-with-frame-profile .avatar-with-frame-art{inset:-7px;border-radius:40px}
+.avatar-with-frame-profile[data-frame="frame:gold"] .avatar-with-frame-art{box-shadow:0 0 0 3px #facc15,0 0 28px rgba(250,204,21,.32)}
+.avatar-with-frame-profile[data-frame="frame:neon"] .avatar-with-frame-art{box-shadow:0 0 0 3px var(--accent),0 0 30px color-mix(in srgb,var(--accent) 36%,transparent)}
+.avatar-with-frame-profile[data-frame="frame:prism"] .avatar-with-frame-art{box-shadow:0 0 0 3px #c084fc,0 0 26px rgba(192,132,252,.28)}
+.avatar-with-frame-profile[data-frame="frame:aurora"] .avatar-with-frame-art{box-shadow:0 0 0 3px #34d399,0 0 26px rgba(52,211,153,.28)}
+.avatar-with-frame-profile[data-frame="frame:ember"] .avatar-with-frame-art{box-shadow:0 0 0 3px #fb923c,0 0 26px rgba(251,146,60,.28)}
+.avatar-with-frame-profile[data-frame="frame:cyber"] .avatar-with-frame-art{box-shadow:0 0 0 3px #a3e635,0 0 26px rgba(163,230,53,.25)}
+.liba-profile-identity-copy{min-width:0}
+.liba-profile-kicker{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.liba-profile-presence{display:inline-flex;align-items:center;gap:6px;padding:5px 8px;border-radius:999px;border:1px solid var(--line);font-size:8px;font-weight:850;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+.liba-profile-presence i{width:6px;height:6px;border-radius:50%;background:#64748b;display:inline-block}
+.liba-profile-presence.online{color:#6ee7b7;border-color:rgba(52,211,153,.18);background:rgba(52,211,153,.08)}
+.liba-profile-presence.online i{background:#34d399;box-shadow:0 0 0 4px rgba(52,211,153,.08)}
+.liba-profile-presence.private i{background:#94a3b8}
+.liba-profile-name-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:7px}
+.liba-profile-name-row h2{font-size:34px}
+.liba-profile-milestone-badge{display:inline-flex;align-items:center;min-height:24px;padding:5px 8px;border-radius:999px;border:1px solid var(--line);font-size:8px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.liba-profile-milestone-badge.tone-silver{color:#cbd5e1;background:rgba(148,163,184,.08)}
+.liba-profile-milestone-badge.tone-cyan{color:#67e8f9;background:rgba(34,211,238,.08)}
+.liba-profile-milestone-badge.tone-violet{color:#c084fc;background:rgba(139,92,246,.08)}
+.liba-profile-milestone-badge.tone-gold{color:#facc15;background:rgba(250,204,21,.08)}
+.liba-profile-milestone-badge.tone-legend{color:#f9a8d4;background:rgba(244,114,182,.08)}
+.liba-profile-handle{margin-top:7px;color:var(--muted);font-size:11px}
+.liba-profile-handle span,.liba-profile-summary span{color:#475569;margin:0 6px}
+.liba-profile-summary{margin-top:10px;color:var(--muted);font-size:10px;line-height:1.6}
+.liba-profile-summary strong{color:var(--text)}
+.liba-profile-actions{display:flex;gap:8px;margin-top:15px}
+.liba-profile-offline-note{display:block;margin-top:8px;color:var(--muted);font-size:9px}
+.liba-profile-stat-grid{position:relative;z-index:1;display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin-top:22px}
+.liba-profile-stat{padding:13px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025)}
+.liba-profile-stat span{display:block;font-size:8px;letter-spacing:.11em;color:var(--muted);font-weight:850}
+.liba-profile-stat strong{display:block;font-size:24px;letter-spacing:-.045em;margin-top:7px}
+.liba-profile-stat small{display:block;color:var(--muted);font-size:9px;margin-top:2px}
+.liba-profile-section{display:grid;gap:10px}
+.liba-profile-section-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.liba-profile-section-head h3{font-size:18px}
+.liba-profile-progress-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.liba-profile-progress-card{min-width:0}
+.liba-profile-progress-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.liba-profile-progress-head span{display:block;color:var(--muted);font-size:8px;letter-spacing:.1em;font-weight:850}
+.liba-profile-progress-head strong{display:block;font-size:16px;margin-top:5px}
+.liba-profile-progress-head>b{font-size:12px;color:var(--accent);white-space:nowrap}
+.liba-profile-progress-track{height:8px;margin-top:16px;border-radius:999px;overflow:hidden;background:rgba(255,255,255,.06)}
+.liba-profile-progress-track span{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 18px color-mix(in srgb,var(--accent) 24%,transparent)}
+.liba-profile-progress-foot,.liba-profile-journey{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:13px}
+.liba-profile-progress-foot div,.liba-profile-journey>div{min-width:0}
+.liba-profile-progress-foot small,.liba-profile-journey small{display:block;color:var(--muted);font-size:8px;letter-spacing:.08em}
+.liba-profile-progress-foot strong,.liba-profile-journey strong{display:block;font-size:11px;margin-top:4px}
+.liba-profile-progress-foot .next strong,.liba-profile-journey .next strong{color:var(--accent)}
+.liba-profile-progress-card>p{margin-top:11px;color:var(--muted);font-size:9px}
+.liba-profile-season-path{display:flex;justify-content:space-between;gap:6px;margin-top:14px}
+.liba-profile-season-path span{display:flex;flex-direction:column;align-items:center;gap:5px;color:#64748b;font-size:8px;font-weight:850}
+.liba-profile-season-path span i{width:8px;height:8px;border-radius:50%;background:#3b4654;border:2px solid var(--panel)}
+.liba-profile-season-path span.reached{color:var(--text)}
+.liba-profile-season-path span.reached i{background:var(--accent);box-shadow:0 0 12px color-mix(in srgb,var(--accent) 35%,transparent)}
+.liba-profile-secret-note{display:block;margin-top:10px;color:#64748b;font-size:8px}
+.liba-profile-lower-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.liba-profile-badge-grid{display:grid;gap:8px;margin-top:14px}
+.liba-profile-badge{display:grid;grid-template-columns:40px minmax(0,1fr) auto;align-items:center;gap:10px;padding:10px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.02)}
+.liba-profile-badge.locked{opacity:.55}
+.liba-profile-badge-art{width:36px;height:36px;border-radius:11px;display:grid;place-items:center;font-size:12px;font-weight:950;background:rgba(255,255,255,.04);border:1px solid var(--line)}
+.liba-profile-badge-art.tone-silver{color:#cbd5e1}
+.liba-profile-badge-art.tone-cyan{color:#67e8f9}
+.liba-profile-badge-art.tone-violet{color:#c084fc}
+.liba-profile-badge-art.tone-gold{color:#facc15}
+.liba-profile-badge-art.tone-legend{color:#f9a8d4}
+.liba-profile-badge strong{display:block;font-size:10px}
+.liba-profile-badge small{display:block;color:var(--muted);font-size:8px;line-height:1.45;margin-top:2px}
+.liba-profile-badge>span{color:#6ee7b7;font-size:11px}
+.liba-profile-cosmetic-list{display:grid;gap:8px;margin-top:14px}
+.liba-profile-cosmetic-list article{display:grid;grid-template-columns:50px minmax(0,1fr);gap:10px;align-items:center;padding:9px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.02)}
+.liba-profile-cosmetic-art{width:46px;height:46px;border-radius:12px;display:grid;place-items:center;overflow:hidden;border:1px solid var(--line);background:var(--panel2)}
+.liba-profile-cosmetic-art.theme span{width:22px;height:22px;border-radius:50%;box-shadow:0 0 18px currentColor}
+.liba-profile-cosmetic-art.effect span{font-size:21px;color:var(--accent)}
+.liba-profile-cosmetic-art.alarm span{font-size:22px;color:var(--accent)}
+.liba-profile-cosmetic-list article>div:last-child span,.liba-profile-account-item>span{display:block;color:var(--muted);font-size:7px;letter-spacing:.1em;font-weight:850}
+.liba-profile-cosmetic-list article>div:last-child strong,.liba-profile-account-item strong{display:block;font-size:10px;margin-top:3px}
+.liba-profile-cosmetic-list article>div:last-child small,.liba-profile-account-item small{display:block;color:var(--muted);font-size:8px;line-height:1.45;margin-top:2px}
+.liba-profile-custom-note{margin-top:11px;color:var(--muted);font-size:8px}
+.liba-profile-account{padding:19px}
+.liba-profile-account-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:10px;align-items:center;margin-top:14px}
+.liba-profile-account-item{padding:11px;border:1px solid var(--line);border-radius:10px;background:rgba(255,255,255,.02);min-width:0}
+.liba-profile-account-actions{display:flex;gap:7px;flex-wrap:wrap;justify-content:flex-end}
+.danger-btn.inline{width:auto;margin-top:0}
+.liba-profile-edit-card,.liba-profile-security-card{width:min(760px,calc(100vw - 40px));max-height:calc(100vh - 50px);overflow:auto;padding:24px}
+.liba-profile-security-card{width:min(520px,calc(100vw - 40px))}
+.liba-profile-edit-avatar{display:grid;place-items:center;padding:10px 0 4px}
+.liba-profile-edit-copy{margin-top:6px}
+.liba-profile-edit-copy p{color:var(--muted);font-size:10px;line-height:1.6;text-align:center}
+.liba-profile-edit-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}
+.liba-profile-username-status{display:flex;align-items:center;gap:7px;min-height:25px;margin-top:6px;font-size:9px;color:var(--muted)}
+.liba-profile-username-status i{width:7px;height:7px;border-radius:50%;background:#64748b}
+.liba-profile-username-status.available{color:#6ee7b7}.liba-profile-username-status.available i{background:#34d399}
+.liba-profile-username-status.checking{color:#93c5fd}.liba-profile-username-status.checking i{background:#60a5fa}
+.liba-profile-username-status.taken,.liba-profile-username-status.error{color:#fda4af}.liba-profile-username-status.taken i,.liba-profile-username-status.error i{background:#f87171}
+.liba-profile-edit-card .profile-picture-panel{margin-top:14px}
+.liba-profile-edit-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.liba-profile-edit-card .profile-picture-copy p{max-width:520px}
+.liba-profile-provider-note{margin-top:10px;padding:11px;border:1px solid var(--line);border-radius:11px;background:rgba(255,255,255,.025);color:var(--muted);font-size:9px;line-height:1.6}
+.liba-profile-provider-note strong{display:block;color:var(--text);font-size:10px}
+.liba-profile-provider-note .primary-btn{margin-top:12px}
+.privacy-setting-note{margin-top:12px;padding:11px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.02)}
+.privacy-setting-note span{display:block;color:var(--text);font-size:9px;font-weight:850}
+.privacy-setting-note small{display:block;color:var(--muted);font-size:8px;line-height:1.45;margin-top:3px}
+.settings-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.settings-grid>.feedback-panel{grid-column:1 / -1}
+@media(max-width:1250px){
+  .liba-profile-stat-grid{grid-template-columns:repeat(2,1fr)}
+  .liba-profile-progress-grid,.liba-profile-lower-grid{grid-template-columns:1fr}
+  .liba-profile-account-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .liba-profile-account-actions{justify-content:flex-start;grid-column:1 / -1}
+}
+@media(max-width:900px){
+  .liba-profile-identity{grid-template-columns:1fr}
+  .liba-profile-identity-copy{text-align:center}
+  .liba-profile-kicker,.liba-profile-name-row,.liba-profile-actions{justify-content:center}
+  .liba-profile-stat-grid{grid-template-columns:1fr 1fr}
+  .liba-profile-edit-grid{grid-template-columns:1fr}
+}
