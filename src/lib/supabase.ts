@@ -85,6 +85,17 @@ export async function resetPasswordForEmail(email: string) {
   if (error) throw error;
 }
 
+export async function changeEmailPassword(currentPassword: string, newPassword: string, email: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  if (!email) throw new Error('Your account email is unavailable.');
+  if (currentPassword.length < 1) throw new Error('Enter your current password.');
+  if (newPassword.length < 8) throw new Error('Use a password with at least 8 characters.');
+  const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+  if (verifyError) throw new Error('Your current password is incorrect.');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+}
+
 export async function updatePassword(password: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   if (password.length < 8) throw new Error('Use a password with at least 8 characters.');
