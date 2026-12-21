@@ -304,15 +304,15 @@ async function resendSignupConfirmation(email: string) {
   if (error) throw error;
 }
 
-function authProviderLabel(user: User | null): { key: string; label: string; passwordManagedHere: boolean; manageUrl?: string } {
+function authProviderLabel(user: User | null): { key: string; label: string; passwordManagedHere: boolean; manageUrl?: string; manageLabel?: string; securityDescription?: string } {
   if (!user) return { key: 'offline', label: 'Local profile', passwordManagedHere: false };
   const providers = Array.isArray(user.app_metadata?.providers)
     ? user.app_metadata.providers.map(value => String(value).toLowerCase())
     : [];
   const provider = String(user.app_metadata?.provider ?? providers[0] ?? 'email').toLowerCase();
-  if (provider === 'google') return { key: 'google', label: 'Google', passwordManagedHere: false, manageUrl: 'https://myaccount.google.com/security' };
-  if (provider === 'azure' || provider === 'azure_ad' || provider === 'microsoft') return { key: 'microsoft', label: 'Microsoft', passwordManagedHere: false, manageUrl: 'https://account.microsoft.com/security' };
-  return { key: 'email', label: 'Email & password', passwordManagedHere: true };
+  if (provider === 'google') return { key: 'google', label: 'Google', passwordManagedHere: false, manageUrl: 'https://myaccount.google.com/security', manageLabel: 'Manage Google account', securityDescription: 'Your password is managed by Google because this account uses Google sign-in.' };
+  if (provider === 'azure' || provider === 'azure_ad' || provider === 'microsoft') return { key: 'microsoft', label: 'Microsoft', passwordManagedHere: false, manageUrl: 'https://account.microsoft.com/security', manageLabel: 'Manage Microsoft account', securityDescription: 'Your password is managed by Microsoft because this account uses Microsoft sign-in.' };
+  return { key: 'email', label: 'Email & password', passwordManagedHere: true, securityDescription: 'Your Liba password is managed securely by Liba Bilancia.' };
 }
 
 function formatPoints(value: number): string {
@@ -3988,8 +3988,15 @@ function VerifiedBadge({size='sm'}:{size?:'sm'|'md'}){
   return <span className={'profile-verified-badge '+size} title="Verified account" aria-label="Verified account">✓</span>;
 }
 
-function ProgressionBadge({milestone,size='md',showTitle=false}:{milestone:ProfileMilestone|null;size?:'sm'|'md'|'lg';showTitle?:boolean}){
-  if(!milestone) return <span className={'progression-badge empty '+size}><span>BUILDING</span></span>;
+function ProgressionBadge({milestone,size='md',showTitle=false,points}:{milestone:ProfileMilestone|null;size?:'sm'|'md'|'lg';showTitle?:boolean;points?:number}){
+  if(!milestone){
+    const first=PROFILE_MILESTONES[0];
+    const current=Math.max(0,Math.round(points??0));
+    return <span className={'progression-building '+size} title={`Building toward ${first.label} at ${formatPoints(first.points)} leaderboard points`} aria-label={`Building toward ${first.label}`}>
+      <strong>Building</strong>
+      {size!=='sm'&&<small>{formatPoints(current)} / {formatPoints(first.points)}</small>}
+    </span>;
+  }
   return <span className={'progression-badge '+size+' tone-'+milestone.tone+' tier-'+milestone.id} title={showTitle?milestone.title:undefined} aria-label={showTitle?milestone.title:undefined}>
     <svg viewBox="0 0 72 72" aria-hidden="true">
       {milestone.id==='verified'&&<>
@@ -4069,7 +4076,7 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
           <span className="podium-place">#{index+1}</span>
           <AvatarWithFrame row={row} size="podium"/>
           <strong>{row.display_name}{row.is_verified&&<VerifiedBadge size="sm"/>}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}</strong>
-          <div className="podium-progression"><ProgressionBadge milestone={getCurrentProfileMilestone(Number(row.total_points??0))} size="sm"/><small>{formatPoints(row.total_points)} pts</small></div>
+          <div className="podium-progression"><ProgressionBadge milestone={getCurrentProfileMilestone(Number(row.total_points??0))} points={Number(row.total_points??0)} size="sm"/><small>{formatPoints(row.total_points)} pts</small></div>
         </button>;
       })}
     </div></section>
@@ -4077,12 +4084,16 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
     <section className="panel leader-main-v2">
       <div className="panel-head"><div><span className="section-label">GLOBAL</span><h3>People building better habits</h3></div><button className="ghost-btn small" disabled={loading} onClick={()=>void refresh()}>{loading?'Refreshing…':'Refresh'}</button></div>
       {rows.length?visibleRows.map(row=>{
+        const rowPoints=Number(row.total_points??0);
+        const rowMilestone=getCurrentProfileMilestone(rowPoints);
         return <button type="button" className={'leader-row-v2 '+(row.user_id===userId?'me':'')} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
           <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
-          <AvatarWithFrame row={row}/>
-          <ProgressionBadge milestone={getCurrentProfileMilestone(Number(row.total_points??0))} size="sm"/>
-          <div className="leader-copy"><strong>{row.display_name}{row.is_verified&&<VerifiedBadge size="sm"/>}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></div>
-          <b>{formatPoints(row.total_points)}</b>
+          <span className="leader-identity-cluster">
+            <AvatarWithFrame row={row}/>
+            <span className="leader-crest-slot"><ProgressionBadge milestone={rowMilestone} points={rowPoints} size="sm"/></span>
+            <span className="leader-copy"><strong>{row.display_name}{row.is_verified&&<VerifiedBadge size="sm"/>}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></span>
+          </span>
+          <b>{formatPoints(row.total_points)} pts</b>
         </button>;
       }):<div className="empty">No leaderboard rows yet.</div>}
     </section>
@@ -4092,7 +4103,7 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
         <button type="button" className="close-dialog-dismiss leader-profile-close" onClick={()=>setProfile(null)} aria-label="Close profile">×</button>
         <div className="leader-profile-top">
           <AvatarWithFrame row={profile.row} size="profile"/>
-          <div className="leader-profile-identity"><span className="section-label">PUBLIC PROFILE</span><div className="leader-profile-name-row"><h3 id="leader-profile-title">{profile.row.display_name}</h3>{profile.row.is_verified&&<VerifiedBadge size="md"/>}</div><div className="leader-profile-crest-line"><ProgressionBadge milestone={currentMilestone} size="md"/><div><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?.description??'Building toward the first public milestone.'}</small></div></div><span className="leader-profile-meta">Member since {memberSince}</span></div>
+          <div className="leader-profile-identity"><span className="section-label">PUBLIC PROFILE</span><div className="leader-profile-name-row"><h3 id="leader-profile-title">{profile.row.display_name}</h3>{profile.row.is_verified&&<VerifiedBadge size="md"/>}</div><div className="leader-profile-crest-line"><ProgressionBadge milestone={currentMilestone} points={profilePoints} size="md"/><div><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?.description??'Building toward the first public milestone.'}</small></div></div><span className="leader-profile-meta">Member since {memberSince}</span></div>
         </div>
 
         <div className="leader-profile-stats"><div><span>LEADERBOARD RANK</span><strong>#{profile.rank}</strong></div><div><span>PROGRESSION</span><strong>{formatPoints(profilePoints)} pts</strong></div></div>
@@ -4331,9 +4342,8 @@ function ProfilePage({
   const accountEmail=user?.email??'Offline profile';
   const securityAction=provider.passwordManagedHere
     ? 'Change password'
-    : provider.manageUrl
-      ? 'Manage sign-in'
-      : 'Account security';
+    : provider.manageLabel ?? 'Account security';
+  const securityDescription=provider.securityDescription ?? 'Your account security settings are managed by your sign-in provider.';
 
   return <div className="liba-profile-page">
     <button type="button" className="profile-back-btn" onClick={onBack}>← Back</button>
@@ -4378,7 +4388,7 @@ function ProfilePage({
       </div>
 
       <div className="liba-profile-stat-grid">
-        <div className="liba-profile-stat"><span>LEADERBOARD POINTS</span><strong>{points.toLocaleString()}</strong><small>verified progression</small></div>
+        <div className="liba-profile-stat"><span>LEADERBOARD POINTS</span><strong>{points.toLocaleString()}</strong><small>current progression</small></div>
         <div className="liba-profile-stat"><span>LEADERBOARD RANK</span><strong>{rank?'#'+rank:'—'}</strong><small>{rank?'current standing':'not in current top 50'}</small></div>
         <div className="liba-profile-stat"><span>BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></div>
         <div className="liba-profile-stat"><span>SEASON</span><strong>{seasonPoints.toLocaleString()}</strong><small>of {seasonGoal.toLocaleString()} points</small></div>
@@ -4389,7 +4399,7 @@ function ProfilePage({
       <div className="liba-profile-section-head"><div><span className="section-label">YOUR PROGRESSION</span><h3>Current level → next level</h3></div><span className="mini-pill">{nextMilestone?formatPoints(nextMilestone.points-points)+' to go':'All levels unlocked'}</span></div>
       <article className="liba-profile-level-card panel">
         <div className="liba-profile-level-step current">
-          <ProgressionBadge milestone={currentMilestone} size="lg" showTitle/>
+          <ProgressionBadge milestone={currentMilestone} points={points} size="lg" showTitle/>
           <div><span>CURRENT LEVEL</span><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?currentMilestone.points.toLocaleString()+' points reached':'No public milestone reached yet'}</small></div>
         </div>
         <div className="liba-profile-level-connector"><span/><b>{points.toLocaleString()} / {nextMilestone?nextMilestone.points.toLocaleString():points.toLocaleString()} pts</b><i style={{width:milestoneProgress+'%'}}/></div>
@@ -4450,10 +4460,11 @@ function ProfilePage({
         <div className="liba-profile-account-item"><span>ACCOUNT EMAIL</span><strong>{accountEmail}</strong><small>{user?'Your authenticated account identity.':'Data stays on this device.'}</small></div>
         <div className="liba-profile-account-item"><span>USERNAME</span><strong>{username?'@'+username:'Not set'}</strong><small>Your public Liba identity.</small></div>
         {user&&<div className="liba-profile-account-actions">
+          <div className="liba-profile-security-copy"><strong>{securityAction}</strong><small>{securityDescription}</small></div>
           {provider.passwordManagedHere
-            ? <button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>Change password</button>
+            ? <button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>{securityAction}</button>
             : provider.manageUrl
-              ? <button type="button" className="ghost-btn" onClick={()=>void openUrl(provider.manageUrl!)}>Manage sign-in</button>
+              ? <button type="button" className="ghost-btn" onClick={()=>void openUrl(provider.manageUrl!)}>{securityAction}</button>
               : null}
           <button type="button" className="danger-btn inline" onClick={()=>void onSignOut()}>Sign out</button>
         </div>}
