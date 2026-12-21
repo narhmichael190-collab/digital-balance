@@ -144,6 +144,7 @@ export type Profile = {
   updated_at?: string;
   avatar_path?: string | null;
   avatar_url?: string | null;
+  is_verified?: boolean;
   show_online_status?: boolean;
   last_seen_at?: string | null;
 };
@@ -163,6 +164,7 @@ export async function ensureProfile(user: User) {
     id: user.id,
     username: `user_${user.id.replaceAll('-', '').slice(0, 8)}`,
     display_name: displayName,
+    is_verified: Boolean(user.email_confirmed_at),
   });
   if (error) throw error;
 }
@@ -182,7 +184,7 @@ export async function getCurrentProfile(): Promise<Profile | null> {
   if (!auth.user) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, display_name, points, streak, created_at, updated_at, avatar_path, show_online_status, last_seen_at')
+    .select('id, username, display_name, points, streak, created_at, updated_at, avatar_path, is_verified, show_online_status, last_seen_at')
     .eq('id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
@@ -376,7 +378,7 @@ export async function fetchLeaderboard() {
 
   const primary = await supabase
     .from('profiles')
-    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame, show_online_status, last_seen_at')
+    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame, is_verified, show_online_status, last_seen_at')
     .order('points', { ascending: false })
     .limit(50);
 
@@ -386,7 +388,7 @@ export async function fetchLeaderboard() {
   if (error) {
     const fallback = await supabase
       .from('profiles')
-      .select('user_id:id, display_name, total_points:points, created_at, avatar_path, show_online_status, last_seen_at')
+      .select('user_id:id, display_name, total_points:points, created_at, avatar_path, is_verified, show_online_status, last_seen_at')
       .order('points', { ascending: false })
       .limit(50);
 
