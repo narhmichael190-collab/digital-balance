@@ -4513,35 +4513,57 @@ function ProfileEditDialog({user,displayName,username,avatarUrl,equippedFrame,on
 }
 
 function ChangePasswordDialog({user,onClose}:{user:User;onClose:()=>void}){
-  const providers=Array.isArray(user.app_metadata?.providers)?user.app_metadata.providers.map(value=>String(value)):[];
-  const supportsPassword=providers.length===0||providers.includes('email');
   const [password,setPassword]=useState('');
   const [confirm,setConfirm]=useState('');
   const [busy,setBusy]=useState(false);
   const [message,setMessage]=useState('');
+  const [success,setSuccess]=useState(false);
+
   const submit=async()=>{
     if(busy)return;
-    const clean=password.trim();
-    if(clean.length<8){setMessage('Use a password with at least 8 characters.');return;}
-    if(clean!==confirm){setMessage('Your passwords do not match.');return;}
-    setBusy(true);setMessage('');
-    try{await updatePassword(clean);onClose();}catch{setMessage('Could not update your password right now.');}finally{setBusy(false);}
+    if(password.length<8){setMessage('Use a password with at least 8 characters.');return;}
+    if(password!==confirm){setMessage('Your passwords do not match.');return;}
+    setBusy(true);
+    setMessage('');
+    try{
+      await updatePassword(password);
+      setPassword('');
+      setConfirm('');
+      setSuccess(true);
+    }catch(error){
+      setMessage(error instanceof Error?error.message:'Could not update your password right now.');
+    }finally{
+      setBusy(false);
+    }
   };
+
   return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profile-password-title">
     <section className="liba-profile-security-card panel">
-      <div className="panel-head"><div><span className="section-label">ACCOUNT SECURITY</span><h3 id="profile-password-title">Change your password</h3></div><button type="button" className="close-dialog-dismiss" onClick={onClose} aria-label="Close">×</button></div>
-      {!supportsPassword
-        ? <div className="liba-profile-provider-note"><strong>Password sign-in is not configured for this account.</strong><p>Your current login is managed by an external identity provider. Use that provider to manage your sign-in credentials.</p><button type="button" className="primary-btn" onClick={onClose}>Done</button></div>
+      <div className="panel-head">
+        <div><span className="section-label">ACCOUNT SECURITY</span><h3 id="profile-password-title">Change your password</h3></div>
+        <button type="button" className="close-dialog-dismiss" onClick={onClose} aria-label="Close">×</button>
+      </div>
+      {success
+        ? <div className="liba-profile-password-success">
+            <div className="liba-profile-password-success-icon">✓</div>
+            <strong>Password updated</strong>
+            <p>Your new password is active. You can close this window and continue using Liba Bilancia.</p>
+            <button type="button" className="primary-btn" onClick={onClose}>Done</button>
+          </div>
         : <>
-          <p className="muted-copy">Choose a new password for email/password sign-in. Liba Bilancia never stores the password locally.</p>
-          <label className="field"><span>New password</span><input autoFocus type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" onKeyDown={e=>{if(e.key==='Enter')void submit()}}/></label>
-          <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Enter it again" onKeyDown={e=>{if(e.key==='Enter')void submit()}}/></label>
-          {message&&<div className="login-error" role="alert">{message}</div>}
-          <div className="liba-profile-edit-actions"><button type="button" className="ghost-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="primary-btn" onClick={()=>void submit()} disabled={busy}>{busy?'Updating…':'Update password'}</button></div>
-        </>}
+            <p className="muted-copy">Choose a new password for email/password sign-in. Liba Bilancia never stores your password locally.</p>
+            <label className="field"><span>New password</span><input autoFocus type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" onKeyDown={e=>{if(e.key==='Enter')void submit()}} disabled={busy}/></label>
+            <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Enter it again" onKeyDown={e=>{if(e.key==='Enter')void submit()}} disabled={busy}/></label>
+            {message&&<div className="login-error" role="alert">{message}</div>}
+            <div className="liba-profile-edit-actions">
+              <button type="button" className="ghost-btn" onClick={onClose} disabled={busy}>Cancel</button>
+              <button type="button" className="primary-btn" onClick={()=>void submit()} disabled={busy}>{busy?'Updating…':'Update password'}</button>
+            </div>
+          </>}
     </section>
   </div>;
 }
+
 
 function SettingsPage({
   data,setData,user,appearance,onAppearanceChange,onCheckForUpdates,updateCheckBusy,profileShowOnlineStatus,onProfileOnlineStatusChange,onRestartWorkshop,
