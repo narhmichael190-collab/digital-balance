@@ -1017,6 +1017,7 @@ export default function App() {
   const [profileUsername, setProfileUsername] = useState('');
   const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
   const [profilePoints, setProfilePoints] = useState(0);
+  const [profileVerified, setProfileVerified] = useState(false);
   const [profileShowOnlineStatus, setProfileShowOnlineStatus] = useState(true);
   const [profileReturnView, setProfileReturnView] = useState<View>('Home');
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -1487,6 +1488,7 @@ export default function App() {
       setProfileUsername('');
       setProfileAvatarUrl(snapshot?.avatarUrl || '');
       setProfilePoints(0);
+      setProfileVerified(Boolean(nextUser?.email_confirmed_at));
       setProfileShowOnlineStatus(true);
       setNeedsUsername(false);
       setProfileReady(true);
@@ -1510,6 +1512,7 @@ export default function App() {
           setProfileUsername('');
           setProfileAvatarUrl('');
           setProfilePoints(0);
+          setProfileVerified(false);
           setProfileShowOnlineStatus(true);
           setProfileReady(true);
         }
@@ -1541,6 +1544,7 @@ export default function App() {
         if (profile) {
           setProfileAvatarUrl(profile.avatar_url ?? '');
           setProfilePoints(Number(profile.points ?? 0));
+          setProfileVerified(Boolean(profile.is_verified ?? nextSession.user.email_confirmed_at));
           setProfileShowOnlineStatus(profile.show_online_status !== false);
           const googleNames = new Set([
             nextSession.user.user_metadata?.full_name,
@@ -1573,6 +1577,7 @@ export default function App() {
           setProfileDisplayName(fallback);
           setProfileUsername('');
           setProfilePoints(0);
+          setProfileVerified(Boolean(nextSession.user.email_confirmed_at));
           setProfileShowOnlineStatus(true);
           saveOfflineProfile({
             id: nextSession.user.id,
