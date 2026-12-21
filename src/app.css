@@ -4074,3 +4074,91 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .liba-profile-stat-grid{grid-template-columns:1fr 1fr}
   .liba-profile-edit-grid{grid-template-columns:1fr}
 }
+
+/* V1.9 refinement — identity, progression crest, verification, responsive rhythm */
+.profile-main .avatar-with-frame{width:32px;height:32px;padding:3px;border-radius:11px}
+.profile-main .avatar-with-frame-image{border-radius:8px}
+.profile-verified-badge{display:inline-grid;place-items:center;flex:0 0 auto;border-radius:50%;font-weight:950;line-height:1;color:#fff;background:var(--accent);box-shadow:0 0 0 2px var(--panel),0 0 0 3px color-mix(in srgb,var(--accent) 42%,transparent)}
+.profile-verified-badge.sm{width:13px;height:13px;font-size:8px}
+.profile-verified-badge.md{width:18px;height:18px;font-size:11px}
+.profile-chip .profile-verified-badge.sm{margin-left:-1px}
+.liba-profile-hero-main{position:relative;z-index:1;display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:22px}
+.liba-profile-rank-line{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-top:18px;padding-top:15px;border-top:1px solid color-mix(in srgb,var(--line) 78%,transparent)}
+.liba-profile-level-copy{display:flex;align-items:center;gap:10px;margin-top:7px}
+.liba-profile-level-copy>div{min-width:0}
+.liba-profile-level-copy strong{display:block;font-size:13px}
+.liba-profile-level-copy small{display:block;max-width:320px;margin-top:3px;color:var(--muted);font-size:8px;line-height:1.45}
+.liba-profile-level-points{text-align:right}
+.liba-profile-level-points strong{display:block;font-size:28px;letter-spacing:-.05em}
+.liba-profile-level-points span,.liba-profile-level-points small{display:block;color:var(--muted);font-size:8px}
+.liba-profile-level-points small{margin-top:3px;color:var(--accent)}
+.liba-profile-level-card{display:grid;grid-template-columns:minmax(0,1fr) minmax(140px,.8fr) minmax(0,1fr);align-items:center;gap:18px;padding:18px}
+.liba-profile-level-step{display:flex;align-items:center;gap:12px;min-width:0}
+.liba-profile-level-step>div{min-width:0}
+.liba-profile-level-step span{display:block;color:var(--muted);font-size:7px;font-weight:900;letter-spacing:.1em}
+.liba-profile-level-step strong{display:block;font-size:11px;margin-top:4px}
+.liba-profile-level-step small{display:block;color:var(--muted);font-size:8px;line-height:1.4;margin-top:2px}
+.liba-profile-level-connector{position:relative;display:grid;gap:7px}
+.liba-profile-level-connector>b{text-align:center;font-size:8px;color:var(--muted)}
+.liba-profile-level-connector>i{display:block;position:relative;height:7px;border-radius:999px;background:linear-gradient(90deg,var(--accent),var(--accent2));box-shadow:0 0 16px color-mix(in srgb,var(--accent) 20%,transparent);min-width:0}
+.liba-profile-level-connector>span{position:absolute;left:0;right:0;top:25px;height:7px;border-radius:999px;background:rgba(255,255,255,.06)}
+.liba-profile-level-step.next{justify-content:flex-end;text-align:right}
+.liba-profile-level-step.next>div{order:-1}
+.liba-profile-level-step.next .progression-badge{order:2}
+.progression-badge{position:relative;display:inline-grid;place-items:center;flex:0 0 auto;color:var(--accent);filter:drop-shadow(0 5px 12px color-mix(in srgb,var(--accent) 18%,transparent))}
+.progression-badge svg{display:block;overflow:visible}
+.progression-badge.sm svg{width:28px;height:28px}
+.progression-badge.md svg{width:48px;height:48px}
+.progression-badge.lg svg{width:68px;height:68px}
+.progression-badge.empty{width:28px;height:28px;border:1px dashed var(--line);border-radius:9px;color:var(--muted);font-size:6px;letter-spacing:.08em}
+.progression-badge-label{position:absolute;left:50%;top:100%;transform:translate(-50%,5px);white-space:nowrap;font-size:7px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.progression-badge .progression-ring,.progression-badge .progression-shell,.progression-badge .progression-core,.progression-badge .progression-glyph{vector-effect:non-scaling-stroke}
+.progression-badge .progression-ring{fill:none;stroke:currentColor;stroke-width:2}
+.progression-badge .progression-core{fill:color-mix(in srgb,var(--accent) 12%,var(--panel));stroke:currentColor;stroke-width:2}
+.progression-badge .progression-shell{fill:color-mix(in srgb,var(--accent) 12%,var(--panel2));stroke:currentColor;stroke-width:2}
+.progression-badge .progression-glyph{fill:none;stroke:currentColor;stroke-width:3;stroke-linecap:round;stroke-linejoin:round}
+.progression-badge.tone-silver{color:#94a3b8}
+.progression-badge.tone-cyan{color:#22d3ee}
+.progression-badge.tone-violet{color:#a78bfa}
+.progression-badge.tone-gold{color:#facc15}
+.progression-badge.tone-legend{color:#f472b6}
+.progression-badge.tier-locked-in svg,.progression-badge.tier-elite svg,.progression-badge.tier-legend svg{filter:drop-shadow(0 0 9px color-mix(in srgb,currentColor 22%,transparent))}
+.liba-profile-badge{grid-template-columns:40px minmax(0,1fr) auto}
+.liba-profile-badge>.progression-badge{justify-self:center}
+.liba-profile-badge>span:last-child{font-size:7px;font-weight:850;color:#6ee7b7;text-transform:uppercase;letter-spacing:.07em}
+.liba-profile-account{padding:15px 18px;border:1px solid var(--line);border-radius:15px;background:color-mix(in srgb,var(--panel) 92%,transparent)}
+.liba-profile-account-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.liba-profile-account-head h3{font-size:15px;margin-top:2px}
+.liba-profile-provider-pill{display:inline-flex;align-items:center;min-height:22px;padding:4px 8px;border:1px solid var(--line);border-radius:999px;color:var(--muted);font-size:7px;font-weight:900;letter-spacing:.08em;text-transform:uppercase}
+.liba-profile-account-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto;gap:10px;align-items:center;margin-top:12px}
+.liba-profile-account-item{padding:10px;border:0;background:transparent}
+.liba-profile-account-actions{display:flex;gap:7px;justify-content:flex-end;flex-wrap:wrap}
+.liba-profile-password-success{display:grid;place-items:center;text-align:center;padding:18px 10px}
+.liba-profile-password-success-icon{width:42px;height:42px;display:grid;place-items:center;border-radius:50%;color:#0f172a;background:#6ee7b7;font-weight:950;font-size:20px;box-shadow:0 0 0 7px rgba(110,231,183,.08)}
+.liba-profile-password-success strong{margin-top:11px;font-size:15px}
+.liba-profile-password-success p{max-width:340px;margin:6px auto 0;color:var(--muted);font-size:9px;line-height:1.55}
+.liba-profile-password-success .primary-btn{margin-top:14px}
+.leader-profile-crest-line{display:flex;align-items:center;gap:9px;margin-top:10px}
+.leader-profile-crest-line>div{min-width:0}
+.leader-profile-crest-line strong{display:block;font-size:10px}
+.leader-profile-crest-line small{display:block;color:var(--muted);font-size:7px;line-height:1.4;margin-top:2px}
+.podium-progression{display:flex;align-items:center;justify-content:center;gap:6px}
+.podium-progression small{margin:0}
+.leader-row-v2{grid-template-columns:42px 34px 28px minmax(0,1fr) 90px}
+.leader-row-v2 .progression-badge{justify-self:center}
+.leader-profile-name-row{display:flex;align-items:center;gap:8px}
+.leader-profile-name-row h3{margin:0}
+.avatar-with-frame{overflow:visible}
+.avatar-with-frame-profile{width:118px;height:118px;padding:5px;border-radius:34px}
+.avatar-with-frame-profile .avatar-with-frame-image{width:100%;height:100%;border-radius:27px;border:0;box-shadow:none}
+.avatar-with-frame-podium{width:52px;height:52px;padding:4px;border-radius:17px}
+.avatar-with-frame-podium .avatar-with-frame-image{border-radius:12px;border:0;box-shadow:none}
+.avatar-with-frame .avatar-with-frame-image{border:0;box-shadow:none}
+.avatar-with-frame[data-frame="frame:neon"]{box-shadow:0 0 0 2px color-mix(in srgb,#22d3ee 70%,transparent),0 0 20px rgba(34,211,238,.18)}
+.avatar-with-frame[data-frame="frame:gold"]{box-shadow:0 0 0 2px color-mix(in srgb,#facc15 78%,transparent),0 0 20px rgba(250,204,21,.16)}
+.avatar-with-frame[data-frame="frame:prism"]{box-shadow:0 0 0 2px color-mix(in srgb,#c084fc 75%,transparent),0 0 20px rgba(192,132,252,.16)}
+.avatar-with-frame[data-frame="frame:aurora"]{box-shadow:0 0 0 2px color-mix(in srgb,#34d399 75%,transparent),0 0 20px rgba(52,211,153,.16)}
+.avatar-with-frame[data-frame="frame:ember"]{box-shadow:0 0 0 2px color-mix(in srgb,#fb923c 75%,transparent),0 0 20px rgba(251,146,60,.16)}
+.avatar-with-frame[data-frame="frame:cyber"]{box-shadow:0 0 0 2px color-mix(in srgb,#a3e635 75%,transparent),0 0 20px rgba(163,230,53,.14)}
+@media(max-width:1100px){.liba-profile-level-card{grid-template-columns:1fr}.liba-profile-level-connector{order:2}.liba-profile-level-step.next{justify-content:flex-start;text-align:left}.liba-profile-level-step.next>div{order:initial}.liba-profile-level-step.next .progression-badge{order:initial}.liba-profile-account-row{grid-template-columns:1fr 1fr}.liba-profile-account-actions{grid-column:1/-1;justify-content:flex-start}}
+@media(max-width:700px){.liba-profile-hero-main{grid-template-columns:1fr;justify-items:center;text-align:center}.liba-profile-level-points{text-align:center}.liba-profile-rank-line{display:grid;justify-items:center}.liba-profile-level-copy{justify-content:center}.liba-profile-account-row{grid-template-columns:1fr}.liba-profile-account-actions{grid-column:auto}.leader-row-v2{grid-template-columns:36px 34px 26px minmax(0,1fr) 60px}}
