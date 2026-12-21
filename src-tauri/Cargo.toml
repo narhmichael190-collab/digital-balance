@@ -1,6 +1,6 @@
 [package]
 name = "digital-balance"
-version = "1.8.2"
+version = "1.9.0"
 description = "Liba Bilancia Windows productivity app"
 authors = ["Liba Bilancia"]
 edition = "2021"
