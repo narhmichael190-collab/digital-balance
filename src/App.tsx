@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { openUrl } from '@tauri-apps/plugin-opener';
 import type { CSSProperties } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
@@ -57,6 +58,7 @@ import {
   setTrackingPaused,
 } from './lib/tauri';
 import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAction, LimitScope, Reward, TrackerData } from './lib/types';
+import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone, getProfileMilestones, type ProfileMilestone } from './lib/progression';
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
@@ -302,6 +304,17 @@ async function resendSignupConfirmation(email: string) {
   if (error) throw error;
 }
 
+function authProviderLabel(user: User | null): { key: string; label: string; passwordManagedHere: boolean; manageUrl?: string } {
+  if (!user) return { key: 'offline', label: 'Local profile', passwordManagedHere: false };
+  const providers = Array.isArray(user.app_metadata?.providers)
+    ? user.app_metadata.providers.map(value => String(value).toLowerCase())
+    : [];
+  const provider = String(user.app_metadata?.provider ?? providers[0] ?? 'email').toLowerCase();
+  if (provider === 'google') return { key: 'google', label: 'Google', passwordManagedHere: false, manageUrl: 'https://myaccount.google.com/security' };
+  if (provider === 'azure' || provider === 'azure_ad' || provider === 'microsoft') return { key: 'microsoft', label: 'Microsoft', passwordManagedHere: false, manageUrl: 'https://account.microsoft.com/security' };
+  return { key: 'email', label: 'Email & password', passwordManagedHere: true };
+}
+
 function formatPoints(value: number): string {
   if (!Number.isFinite(value)) return '0';
 
@@ -315,41 +328,6 @@ function formatPoints(value: number): string {
   })
     .format(value)
     .replace(/([KMBT])$/, unit => unit.toLowerCase());
-}
-type ProfileMilestone = {
-  points: number;
-  id: string;
-  label: string;
-  title: string;
-  description: string;
-  tone: 'silver' | 'cyan' | 'violet' | 'gold' | 'legend';
-};
-
-const PROFILE_MILESTONES: ProfileMilestone[] = [
-  { points: 1000, id: 'verified', label: 'Verified', title: 'Verified', description: 'Reached 1,000 leaderboard points.', tone: 'silver' },
-  { points: 1500, id: 'focused', label: 'Focused', title: 'Focused', description: 'Reached 1,500 leaderboard points.', tone: 'cyan' },
-  { points: 2500, id: 'locked-in', label: 'Locked In', title: 'Locked In', description: 'Unlocked the 2.5K profile aura.', tone: 'violet' },
-  { points: 5000, id: 'elite', label: 'Elite', title: 'Elite', description: 'Reached 5,000 leaderboard points.', tone: 'gold' },
-  { points: 10000, id: 'legend', label: 'Legend', title: 'Legend', description: 'Reached 10,000 leaderboard points.', tone: 'legend' },
-];
-
-function getProfileMilestones(points: number): ProfileMilestone[] {
-  return PROFILE_MILESTONES.filter(item => points >= item.points);
-}
-
-function getCurrentProfileMilestone(points: number): ProfileMilestone | null {
-  const unlocked = getProfileMilestones(points);
-  return unlocked[unlocked.length - 1] ?? null;
-}
-
-function getNextProfileMilestone(points: number): ProfileMilestone | null {
-  return PROFILE_MILESTONES.find(item => points < item.points) ?? null;
-}
-
-function profileProgressLabel(points: number): string {
-  const next = getNextProfileMilestone(points);
-  if (!next) return 'All profile milestones unlocked';
-  return `${formatPoints(next.points - points)} points to ${next.label}`;
 }
 
 const PROFILE_MILESTONE_NOTICE_KEY = 'liba-bilancia-profile-milestone-notified-v1';
@@ -3992,6 +3970,7 @@ type AvatarLeaderboardRow = LeaderboardRow & {
   avatar_url?: string | null;
   created_at?: string | null;
   equipped_frame?: string | null;
+  is_verified?: boolean;
 };
 
 function AvatarImage({url,name,className}:{url?:string|null;name:string;className:string}){
