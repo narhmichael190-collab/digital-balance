@@ -401,6 +401,14 @@ type InboxNotification = {
 };
 
 const NOTIFICATION_STORAGE_KEY = 'liba-bilancia-notification-inbox-v3';
+const RELEASE_NOTE_SEEN_PREFIX = 'liba-bilancia-release-note-seen-v1';
+
+const RELEASE_NOTES: Record<string, { title: string; body: string }> = {
+  '1.9.0': {
+    title: 'Meet your new Profile — Liba Bilancia 1.9.0',
+    body: 'Your top avatar now opens a full Profile hub for your identity and progress: avatar/frame, username, rank, Season progress, milestones, achievements and equipped cosmetics. Verified accounts and progression crests are now separate, and Focus resume + account security have also been tightened up.',
+  },
+};
 const NOTIFICATION_MILESTONE_KEY = 'liba-bilancia-notification-milestone-v3';
 
 function readInboxNotifications(ownerId: string): InboxNotification[] {
@@ -1184,6 +1192,33 @@ export default function App() {
 
   const unreadNotificationCount = notifications.filter(item => item.unread).length;
 
+  useEffect(() => {
+    let active = true;
+    void getVersion().then(version => {
+      if (!active) return;
+      const note = RELEASE_NOTES[version];
+      if (!note) return;
+
+      let seen = false;
+      try {
+        seen = localStorage.getItem(`${RELEASE_NOTE_SEEN_PREFIX}:${version}`) === '1';
+      } catch {}
+
+      if (seen) return;
+
+      pushInboxNotification({
+        id: `release-note:${version}`,
+        kind: 'update',
+        title: note.title,
+        body: note.body,
+      });
+
+      try {
+        localStorage.setItem(`${RELEASE_NOTE_SEEN_PREFIX}:${version}`, '1');
+      } catch {}
+    }).catch(() => {});
+    return () => { active = false; };
+  }, []);
   useEffect(() => {
     if (!update) return;
 
