@@ -4198,3 +4198,22 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .leader-crest-slot{width:26px;min-width:26px}
   .liba-profile-security-copy{min-width:0;max-width:none}
 }
+
+/* v1.9 profile refinement pass 2 */
+.progression-building{min-width:0}
+.progression-building-mark{display:grid;place-items:center;width:30px;height:30px;color:var(--muted)}
+.progression-building-mark svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.7}
+.progression-badge.tier-established{color:#94a3b8}
+.avatar-with-frame-profile{padding:1px}
+.avatar-with-frame-profile .avatar-with-frame-image{border-radius:22px}
+.avatar-with-frame[data-frame="frame:neon"]{filter:drop-shadow(0 2px 5px rgba(34,211,238,.24))}
+.avatar-with-frame[data-frame="frame:gold"]{filter:drop-shadow(0 2px 5px rgba(250,204,21,.20))}
+.avatar-with-frame[data-frame="frame:prism"]{filter:drop-shadow(0 2px 6px rgba(192,132,252,.22))}
+.avatar-with-frame[data-frame="frame:aurora"]{filter:drop-shadow(0 2px 5px rgba(52,211,153,.20))}
+.avatar-with-frame[data-frame="frame:ember"]{filter:drop-shadow(0 2px 5px rgba(251,146,60,.20))}
+.avatar-with-frame[data-frame="frame:cyber"]{filter:drop-shadow(0 2px 5px rgba(163,230,53,.18))}
+.leader-identity-cluster{gap:10px}
+.leader-crest-slot{margin-left:2px}
+.liba-profile-provider-dialog-copy{padding:8px 2px 2px}
+.liba-profile-provider-dialog-copy p{margin-top:8px;color:var(--muted);font-size:9px;line-height:1.55}
+.liba-profile-provider-dialog-icon{width:42px;height:42px;display:grid;place-items:center;border:1px solid var(--line);border-radius:12px;background:var(--panel2);color:var(--accent);font-size:17px;margin-bottom:10px}
