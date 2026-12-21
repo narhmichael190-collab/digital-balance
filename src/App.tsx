@@ -24,6 +24,7 @@ import {
   signUpWithEmailPassword,
   resetPasswordForEmail,
   updatePassword,
+  changeEmailPassword,
   supabase,
   supabaseConfigured,
   supabaseConfigIssue,
@@ -306,12 +307,37 @@ async function resendSignupConfirmation(email: string) {
 
 function authProviderLabel(user: User | null): { key: string; label: string; passwordManagedHere: boolean; manageUrl?: string; manageLabel?: string; securityDescription?: string } {
   if (!user) return { key: 'offline', label: 'Local profile', passwordManagedHere: false };
-  const providers = Array.isArray(user.app_metadata?.providers)
-    ? user.app_metadata.providers.map(value => String(value).toLowerCase())
-    : [];
-  const provider = String(user.app_metadata?.provider ?? providers[0] ?? 'email').toLowerCase();
-  if (provider === 'google') return { key: 'google', label: 'Google', passwordManagedHere: false, manageUrl: 'https://myaccount.google.com/security', manageLabel: 'Manage Google account', securityDescription: 'Your password is managed by Google because this account uses Google sign-in.' };
-  if (provider === 'azure' || provider === 'azure_ad' || provider === 'microsoft') return { key: 'microsoft', label: 'Microsoft', passwordManagedHere: false, manageUrl: 'https://account.microsoft.com/security', manageLabel: 'Manage Microsoft account', securityDescription: 'Your password is managed by Microsoft because this account uses Microsoft sign-in.' };
+  const identities = Array.isArray(user.identities) ? user.identities.map(identity => String(identity.provider ?? '').toLowerCase()) : [];
+  if (identities.includes('email')) {
+    return {
+      key: 'email',
+      label: 'Email & password',
+      passwordManagedHere: true,
+      securityDescription: 'Your Liba password is managed securely by Liba Bilancia.'
+    };
+  }
+  if (identities.includes('google')) {
+    return {
+      key: 'google',
+      label: 'Google',
+      passwordManagedHere: false,
+      manageUrl: 'https://myaccount.google.com/security',
+      manageLabel: 'Manage Google account',
+      securityDescription: 'This account uses Google sign-in. Your Google password is managed by Google.'
+    };
+  }
+  if (identities.some(provider => provider === 'azure' || provider === 'azure_ad' || provider === 'microsoft')) {
+    return {
+      key: 'microsoft',
+      label: 'Microsoft',
+      passwordManagedHere: false,
+      manageUrl: 'https://account.microsoft.com/security',
+      manageLabel: 'Manage Microsoft account',
+      securityDescription: 'This account uses Microsoft sign-in. Your Microsoft password is managed by Microsoft.'
+    };
+  }
+  const provider = String(user.app_metadata?.provider ?? user.app_metadata?.providers?.[0] ?? 'email').toLowerCase();
+  if (provider === 'google') return { key: 'google', label: 'Google', passwordManagedHere: false, manageUrl: 'https://myaccount.google.com/security', manageLabel: 'Manage Google account', securityDescription: 'This account uses Google sign-in. Your Google password is managed by Google.' };
   return { key: 'email', label: 'Email & password', passwordManagedHere: true, securityDescription: 'Your Liba password is managed securely by Liba Bilancia.' };
 }
 
@@ -3992,14 +4018,16 @@ function ProgressionBadge({milestone,size='md',showTitle=false,points}:{mileston
   if(!milestone){
     const first=PROFILE_MILESTONES[0];
     const current=Math.max(0,Math.round(points??0));
-    return <span className={'progression-building '+size} title={`Building toward ${first.label} at ${formatPoints(first.points)} leaderboard points`} aria-label={`Building toward ${first.label}`}>
-      <strong>Building</strong>
-      {size!=='sm'&&<small>{formatPoints(current)} / {formatPoints(first.points)}</small>}
+    const buildingLabel=`Building toward ${first.label} at ${formatPoints(first.points)} leaderboard points`;
+    return <span className={'progression-building '+size} title={buildingLabel} aria-label={buildingLabel}>
+      {size==='sm'
+        ? <><strong>Building</strong><small>{formatPoints(current)} / {formatPoints(first.points)}</small></>
+        : <span className="progression-building-mark" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 4 42 14v19L24 44 6 33V14z"/><path d="M16 27h16M16 22h16M20 17h8"/></svg></span>}
     </span>;
   }
   return <span className={'progression-badge '+size+' tone-'+milestone.tone+' tier-'+milestone.id} title={showTitle?milestone.title:undefined} aria-label={showTitle?milestone.title:undefined}>
     <svg viewBox="0 0 72 72" aria-hidden="true">
-      {milestone.id==='verified'&&<>
+      {milestone.id==='established'&&<>
         <circle className="progression-ring" cx="36" cy="36" r="28"/>
         <circle className="progression-core" cx="36" cy="36" r="20"/>
         <path className="progression-glyph" d="M25 36l7 7 16-17"/>
@@ -4090,8 +4118,8 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
           <span className="rank-badge">{String(rows.findIndex(item=>item.user_id===row.user_id)+1).padStart(2,'0')}</span>
           <span className="leader-identity-cluster">
             <AvatarWithFrame row={row}/>
-            <span className="leader-crest-slot"><ProgressionBadge milestone={rowMilestone} points={rowPoints} size="sm"/></span>
             <span className="leader-copy"><strong>{row.display_name}{row.is_verified&&<VerifiedBadge size="sm"/>}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}</strong><small>{row.user_id===userId?'You':'Liba Bilancia member'}</small></span>
+            <span className="leader-crest-slot"><ProgressionBadge milestone={rowMilestone} points={rowPoints} size="sm"/></span>
           </span>
           <b>{formatPoints(row.total_points)} pts</b>
         </button>;
@@ -4313,6 +4341,7 @@ function ProfilePage({
 }){
   const [editorOpen,setEditorOpen]=useState(false);
   const [passwordOpen,setPasswordOpen]=useState(false);
+  const [providerSecurityOpen,setProviderSecurityOpen]=useState(false);
   const me=leaderboard.find(row=>row.user_id===user?.id);
   const points=Math.max(0,Number(me?.total_points ?? profilePoints ?? 0));
   const rank=me?leaderboard.findIndex(row=>row.user_id===me.user_id)+1:0;
@@ -4367,7 +4396,7 @@ function ProfilePage({
             <div>
               <span className="section-label">LIBA LEVEL</span>
               <div className="liba-profile-level-copy">
-                <ProgressionBadge milestone={currentMilestone} size="md"/>
+                <ProgressionBadge milestone={currentMilestone} points={points} size="md"/>
                 <div><strong>{currentMilestone?.label??'Building'}</strong><small>{currentMilestone?currentMilestone.description:'Your first public milestone begins at 1,000 leaderboard points.'}</small></div>
               </div>
             </div>
@@ -4464,7 +4493,7 @@ function ProfilePage({
           {provider.passwordManagedHere
             ? <button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>{securityAction}</button>
             : provider.manageUrl
-              ? <button type="button" className="ghost-btn" onClick={()=>void openUrl(provider.manageUrl!)}>{securityAction}</button>
+              ? <button type="button" className="ghost-btn" onClick={()=>setProviderSecurityOpen(true)}>Security details</button>
               : null}
           <button type="button" className="danger-btn inline" onClick={()=>void onSignOut()}>Sign out</button>
         </div>}
@@ -4473,6 +4502,7 @@ function ProfilePage({
 
     {editorOpen&&user&&<ProfileEditDialog user={user} displayName={displayName} username={username} avatarUrl={avatarUrl} equippedFrame={data.settings.equippedFrame} onAvatarSaved={onAvatarSaved} onSaveDisplayName={onSaveDisplayName} onSaveUsername={onSaveUsername} onClose={()=>setEditorOpen(false)}/>}
     {passwordOpen&&user&&provider.passwordManagedHere&&<ChangePasswordDialog user={user} onClose={()=>setPasswordOpen(false)}/>}
+    {providerSecurityOpen&&user&&!provider.passwordManagedHere&&provider.manageUrl&&<ProviderSecurityDialog provider={provider} onClose={()=>setProviderSecurityOpen(false)}/>}
   </div>;
 }
 
@@ -4523,7 +4553,29 @@ function ProfileEditDialog({user,displayName,username,avatarUrl,equippedFrame,on
   </div>;
 }
 
+function ProviderSecurityDialog({provider,onClose}:{provider:{label:string;manageUrl?:string;manageLabel?:string;securityDescription?:string};onClose:()=>void}){
+  return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="provider-security-title">
+    <section className="liba-profile-security-card panel">
+      <div className="panel-head">
+        <div><span className="section-label">ACCOUNT SECURITY</span><h3 id="provider-security-title">{provider.label} sign-in</h3></div>
+        <button type="button" className="close-dialog-dismiss" onClick={onClose} aria-label="Close">×</button>
+      </div>
+      <div className="liba-profile-provider-dialog-copy">
+        <div className="liba-profile-provider-dialog-icon">↗</div>
+        <strong>{provider.securityDescription}</strong>
+        <p>Liba Bilancia does not receive or store your {provider.label} password. To change that credential, use your provider's security controls.</p>
+        <div className="liba-profile-edit-actions">
+          <button type="button" className="ghost-btn" onClick={onClose}>Cancel</button>
+          <button type="button" className="primary-btn" onClick={()=>{ if(provider.manageUrl) void openUrl(provider.manageUrl); }}>{provider.manageLabel??'Open provider security'}</button>
+        </div>
+      </div>
+    </section>
+  </div>;
+}
+
+
 function ChangePasswordDialog({user,onClose}:{user:User;onClose:()=>void}){
+  const [currentPassword,setCurrentPassword]=useState('');
   const [password,setPassword]=useState('');
   const [confirm,setConfirm]=useState('');
   const [busy,setBusy]=useState(false);
@@ -4532,12 +4584,13 @@ function ChangePasswordDialog({user,onClose}:{user:User;onClose:()=>void}){
 
   const submit=async()=>{
     if(busy)return;
+    if(!currentPassword){setMessage('Enter your current password first.');return;}
     if(password.length<8){setMessage('Use a password with at least 8 characters.');return;}
     if(password!==confirm){setMessage('Your passwords do not match.');return;}
     setBusy(true);
     setMessage('');
     try{
-      await updatePassword(password);
+      await changeEmailPassword(currentPassword,password,user.email ?? '');
       setPassword('');
       setConfirm('');
       setSuccess(true);
@@ -4562,7 +4615,8 @@ function ChangePasswordDialog({user,onClose}:{user:User;onClose:()=>void}){
             <button type="button" className="primary-btn" onClick={onClose}>Done</button>
           </div>
         : <>
-            <p className="muted-copy">Choose a new password for email/password sign-in. Liba Bilancia never stores your password locally.</p>
+            <p className="muted-copy">Verify your current password, then choose a new password. Liba Bilancia never stores your password locally.</p>
+            <label className="field"><span>Current password</span><input autoFocus type="password" autoComplete="current-password" value={currentPassword} onChange={e=>setCurrentPassword(e.target.value)} placeholder="Your current password" onKeyDown={e=>{if(e.key==='Enter')void submit()}} disabled={busy}/></label>
             <label className="field"><span>New password</span><input autoFocus type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" onKeyDown={e=>{if(e.key==='Enter')void submit()}} disabled={busy}/></label>
             <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Enter it again" onKeyDown={e=>{if(e.key==='Enter')void submit()}} disabled={busy}/></label>
             {message&&<div className="login-error" role="alert">{message}</div>}
