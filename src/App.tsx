@@ -27,6 +27,7 @@ import {
   supabaseConfigured,
   supabaseConfigIssue,
   updateProfileDisplayName,
+  setProfileOnlineStatus,
   uploadProfileAvatar,
   removeProfileAvatar,
   submitFeedback,
@@ -425,7 +426,7 @@ function notificationAge(timestamp: number) {
   return new Date(timestamp).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 const DAILY_TARGET_PRESETS = [30, 60, 90, 120, 180] as const;
-type View = 'Home' | 'Focus' | 'Insights' | 'Control' | 'Wellbeing' | 'Challenges' | 'Season' | 'Rewards' | 'Leaderboard' | 'Journal' | 'Settings';
+type View = 'Home' | 'Focus' | 'Insights' | 'Control' | 'Wellbeing' | 'Challenges' | 'Season' | 'Rewards' | 'Leaderboard' | 'Journal' | 'Settings' | 'Profile';
 const VIEW_ORDER: View[] = ['Home','Focus','Insights','Control','Wellbeing','Challenges','Season','Rewards','Leaderboard','Journal','Settings'];
 
 const PROTECTED_EXES = new Set([
@@ -1035,7 +1036,11 @@ export default function App() {
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
   const [needsUsername, setNeedsUsername] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState('');
+  const [profileUsername, setProfileUsername] = useState('');
   const [profileAvatarUrl, setProfileAvatarUrl] = useState('');
+  const [profilePoints, setProfilePoints] = useState(0);
+  const [profileShowOnlineStatus, setProfileShowOnlineStatus] = useState(true);
+  const [profileReturnView, setProfileReturnView] = useState<View>('Home');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [offlineProfile, setOfflineProfile] = useState<OfflineProfileSnapshot | null>(() => readOfflineProfile());
@@ -1501,7 +1506,10 @@ export default function App() {
         'Liba Bilancia';
       setOfflineProfile(snapshot);
       setProfileDisplayName(fallbackDisplay);
+      setProfileUsername('');
       setProfileAvatarUrl(snapshot?.avatarUrl || '');
+      setProfilePoints(0);
+      setProfileShowOnlineStatus(true);
       setNeedsUsername(false);
       setProfileReady(true);
     };
@@ -1521,7 +1529,10 @@ export default function App() {
           setOfflineProfile(null);
           setNeedsUsername(false);
           setProfileDisplayName('');
+          setProfileUsername('');
           setProfileAvatarUrl('');
+          setProfilePoints(0);
+          setProfileShowOnlineStatus(true);
           setProfileReady(true);
         }
         return;
@@ -1546,10 +1557,13 @@ export default function App() {
 
         const username = profile?.username?.trim() ?? '';
         const generatedUsername = /^user_[0-9a-f]{8}$/i.test(username);
+        setProfileUsername(username);
         setNeedsUsername(!username || generatedUsername);
 
         if (profile) {
           setProfileAvatarUrl(profile.avatar_url ?? '');
+          setProfilePoints(Number(profile.points ?? 0));
+          setProfileShowOnlineStatus(profile.show_online_status !== false);
           const googleNames = new Set([
             nextSession.user.user_metadata?.full_name,
             nextSession.user.user_metadata?.name,
@@ -1579,6 +1593,9 @@ export default function App() {
             nextSession.user.email?.split('@')[0] ||
             'Liba Bilancia';
           setProfileDisplayName(fallback);
+          setProfileUsername('');
+          setProfilePoints(0);
+          setProfileShowOnlineStatus(true);
           saveOfflineProfile({
             id: nextSession.user.id,
             displayName: fallback,
@@ -1617,6 +1634,9 @@ export default function App() {
       } else if (event === 'SIGNED_OUT') {
         setPasswordRecovery(false);
         setOfflineProfile(null);
+        setProfileUsername('');
+        setProfilePoints(0);
+        setProfileShowOnlineStatus(true);
         clearOfflineProfile();
       }
       void hydrateProfile(next);
@@ -1638,7 +1658,7 @@ export default function App() {
   }, [isOnline, user?.id]);
 
   useEffect(()=>{
-    if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
+    if(!isOnline||!user||!supabase||!profileShowOnlineStatus){setOnlineUserIds(new Set());return;}
     let active=true;
     const channel=supabase.channel('leaderboard-presence',{config:{presence:{key:user.id}}});
     let subscribed=false;
@@ -1667,7 +1687,7 @@ export default function App() {
     window.addEventListener('focus',updateActivity);
     window.addEventListener('blur',updateActivity);
     return()=>{active=false;subscribed=false;document.removeEventListener('visibilitychange',updateActivity);window.removeEventListener('focus',updateActivity);window.removeEventListener('blur',updateActivity);void channel.untrack();void supabase?.removeChannel(channel);};
-  },[isOnline,user?.id]);
+  },[isOnline,user?.id,profileShowOnlineStatus]);
 
   useEffect(() => {
     const unlisten = listen<{ app: string; warning: number }>('focus-warning', (event) => {
@@ -2349,7 +2369,55 @@ export default function App() {
   }
   function endThemePreview() { if (previewTimerRef.current) window.clearTimeout(previewTimerRef.current); previewTimerRef.current = null; setThemePreview(null); }
   async function applyTheme(themeId:string){ if(!data)return; endThemePreview(); setData(await saveSettings({...data.settings,theme:themeId})); setNotice(`${themeById(themeId).name} equipped.`); }
-  async function saveDisplayName(name:string){ if(!data)return; const clean=name.trim().slice(0,28); if(!clean){setNotice('Choose a display name first.');return;} setData(await saveSettings({...data.settings,displayName:clean})); setProfileDisplayName(clean); if(user&&supabase){ try{await updateProfileDisplayName(clean);}catch(error){console.error(error);setNotice('Saved locally, but cloud profile update failed.');return;} } setNotice(`Identity set to ${clean}.`); }
+  async function saveDisplayName(name:string){
+    if(!data)return;
+    const clean=name.trim().slice(0,28);
+    if(!clean){setNotice('Choose a display name first.');return;}
+    setData(await saveSettings({...data.settings,displayName:clean}));
+    setProfileDisplayName(clean);
+    if(user&&supabase){
+      try{
+        await updateProfileDisplayName(clean);
+        void refreshLeaderboard();
+      }catch(error){
+        console.error(error);
+        setNotice('Saved locally, but cloud profile update failed.');
+        return;
+      }
+    }
+    setNotice(`Identity set to ${clean}.`);
+  }
+
+  async function saveProfileUsername(username:string){
+    if(!user||!supabase) return;
+    const clean=username.trim().toLowerCase();
+    if(!/^[a-z0-9_]{3,20}$/.test(clean)){
+      setNotice('Username must be 3–20 characters using lowercase letters, numbers, or underscores.');
+      return;
+    }
+    if(clean===profileUsername) return;
+    await updateProfileUsername(clean);
+    setProfileUsername(clean);
+    void refreshLeaderboard();
+    setNotice(`Username changed to @${clean}.`);
+  }
+
+  async function changeProfileOnlineStatus(enabled:boolean){
+    const previous=profileShowOnlineStatus;
+    setProfileShowOnlineStatus(enabled);
+    if(!user||!supabase){
+      setNotice(enabled?'Online status shown locally.':'Online status hidden locally.');
+      return;
+    }
+    try{
+      await setProfileOnlineStatus(enabled);
+      setLeaderboard(current=>current.map(row=>row.user_id===user.id?{...row,show_online_status:enabled}:row));
+      setNotice(enabled?'Online status is now visible.':'Online status is now private.');
+    }catch(error){
+      setProfileShowOnlineStatus(previous);
+      setNotice(error instanceof Error?error.message:'Could not update online status.');
+    }
+  }
 
   function activateOfflineMode() {
     const existing = readOfflineProfile();
@@ -2372,7 +2440,7 @@ export default function App() {
   if(!supabaseConfigured && isOnline) return <CloudSetupScreen issue={supabaseConfigIssue ?? 'Cloud authentication is not configured.'}/>;
   if(!session && !offlineProfile) return <LoginScreen onGoogleLogin={signInWithGoogle} onMicrosoftLogin={signInWithAzure} onContinueOffline={()=>activateOfflineMode()} notice={notice}/>;
   if(passwordRecovery && user) return <PasswordRecoveryScreen user={user} onComplete={async()=>{ try { await supabase?.auth.signOut(); } finally { setPasswordRecovery(false); setNotice('Password changed successfully. Sign in with your new password.'); } }} onCancel={async()=>{ try { await supabase?.auth.signOut(); } finally { setPasswordRecovery(false); setNotice('Password reset cancelled.'); } }} />;
-  if(needsUsername && user) return <UsernameSetup user={user} onComplete={async(username)=>{ await updateProfileUsername(username); setProfileDisplayName(username); if(data) setData({...data,settings:{...data.settings,displayName:username}}); setNeedsUsername(false); setShowOnboarding(true); setNotice(`Welcome, ${username}.`); }} />;
+  if(needsUsername && user) return <UsernameSetup user={user} onComplete={async(username)=>{ await updateProfileUsername(username); setProfileUsername(username); setProfileDisplayName(data?.settings.displayName || profileDisplayName || username); setNeedsUsername(false); setShowOnboarding(true); setNotice(`Welcome, ${username}.`); }} />;
 
   if(!profileReady || !data) return <Splash/>;
 
@@ -2383,6 +2451,22 @@ export default function App() {
     if(activitySession && next!=='Wellbeing') return;
     setPaletteOpen(false);
     setView(next);
+  };
+  const openProfile=()=>{
+    if(activitySession) return;
+    if(view!=='Profile') setProfileReturnView(view);
+    setPaletteOpen(false);
+    setNotificationsOpen(false);
+    void refreshLeaderboard();
+    void refreshSeasonProgress();
+    setView('Profile');
+  };
+  const handleProfileAvatarSaved=(url:string)=>{
+    setProfileAvatarUrl(url);
+    if(user&&isOnline) void refreshLeaderboard();
+  };
+  const returnFromProfile=()=>{
+    setView(profileReturnView==='Profile'?'Home':profileReturnView);
   };
   const rootClass=`app-shell ${sidebarCollapsed?'sidebar-collapsed':''} ${(focusRunning || focusCompleted)?'focus-active':''}`;
 
@@ -2396,7 +2480,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
 
     <main className="main-pane">
       <header className="topbar">
-        <div><h1>{view}</h1></div>
+        <div><h1>{view==='Profile'?'Your Profile':view}</h1></div>
         <div className="top-actions">
           <div className="notification-zone">
             <button
@@ -2470,7 +2554,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
           <div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div>
           <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Rewards" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
           <span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span>
-          <div className="profile-chip"><button type="button" className="profile-main" title="Open Settings" onClick={()=>go('Settings')}><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
+          <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><div className="avatar">{profileAvatarUrl?<img src={profileAvatarUrl} alt=""/>:displayName.slice(0,1).toUpperCase()}</div><strong>{displayName}</strong></button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
         </div>
       </header>
 
@@ -2509,7 +2593,37 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
       {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
       {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData}/>}
-      {view==='Settings'&&<SettingsPage data={data} setData={setData} user={user} appearance={appearance} onAppearanceChange={changeAppearance} onSaveDisplayName={saveDisplayName} onCheckForUpdates={checkForUpdates} updateCheckBusy={updateBusy} profileAvatarUrl={profileAvatarUrl} onAvatarSaved={setProfileAvatarUrl} onRestartWorkshop={restartWorkshop}/>}
+      {view==='Profile'&&<ProfilePage
+        user={user}
+        data={data}
+        displayName={displayName}
+        username={profileUsername}
+        avatarUrl={profileAvatarUrl}
+        profilePoints={profilePoints}
+        profileShowOnlineStatus={profileShowOnlineStatus}
+        leaderboard={leaderboard}
+        seasonProgress={seasonProgress}
+        streak={streak}
+        equippedFocusAlarmId={equippedFocusAlarmId}
+        onlineUserIds={onlineUserIds}
+        onBack={returnFromProfile}
+        onAvatarSaved={handleProfileAvatarSaved}
+        onSaveDisplayName={saveDisplayName}
+        onSaveUsername={saveProfileUsername}
+        onSignOut={async()=>{await supabase?.auth.signOut();}}
+      />}
+      {view==='Settings'&&<SettingsPage
+        data={data}
+        setData={setData}
+        user={user}
+        appearance={appearance}
+        onAppearanceChange={changeAppearance}
+        onCheckForUpdates={checkForUpdates}
+        updateCheckBusy={updateBusy}
+        profileShowOnlineStatus={profileShowOnlineStatus}
+        onProfileOnlineStatusChange={changeProfileOnlineStatus}
+        onRestartWorkshop={restartWorkshop}
+      />}
     </main>
 
     {paletteOpen&&<CommandPalette onClose={()=>setPaletteOpen(false)} onGo={go} onStartFocus={()=>{setPaletteOpen(false);void startFocus();}}/>}
@@ -3931,7 +4045,7 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
           <span className={'podium-medal medal-'+(index+1)} aria-label={(index===0?'Gold':index===1?'Silver':'Bronze')+' medal'}>{index===0?'🥇':index===1?'🥈':'🥉'}</span>
           <span className="podium-place">#{index+1}</span>
           <AvatarWithFrame row={row} size="podium"/>
-          <strong>{row.display_name}{onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong>
+          <strong>{row.display_name}{row.show_online_status !== false && onlineUserIds.has(row.user_id)&&<i className="leaderboard-presence-dot" title="Online" aria-label="Online"/>}{Number(row.total_points??0)>=1000&&<span className="leader-verified-badge row" title="Liba Bilancia milestone" aria-label="Milestone badge">✓</span>}</strong>
           <small>{formatPoints(row.total_points)} pts</small>
         </button>;
       })}
@@ -4151,14 +4265,211 @@ function FeedbackHub({user}:{user:User|null}){
     {result&&<div className={`feedback-result ${result.startsWith('Thanks')?'success':'error'}`} role="status">{result}</div>}
   </section>;
 }
-function SettingsPage({data,setData,user,appearance,onAppearanceChange,onSaveDisplayName,onCheckForUpdates,updateCheckBusy,profileAvatarUrl,onAvatarSaved,onRestartWorkshop}:{data:TrackerData;setData:(data:TrackerData)=>void;user:User|null;appearance:AppearancePreference;onAppearanceChange:(value:AppearancePreference)=>void;onSaveDisplayName:(name:string)=>Promise<void>;onCheckForUpdates:()=>Promise<void>;updateCheckBusy:boolean;profileAvatarUrl:string;onAvatarSaved:(url:string)=>void;onRestartWorkshop:()=>void}){
-  const [busy,setBusy]=useState(false); const [name,setName]=useState(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');
+
+function ProfilePage({
+  user,data,displayName,username,avatarUrl,profilePoints,profileShowOnlineStatus,leaderboard,seasonProgress,streak,equippedFocusAlarmId,onlineUserIds,
+  onBack,onAvatarSaved,onSaveDisplayName,onSaveUsername,onSignOut,
+}:{
+  user:User|null; data:TrackerData; displayName:string; username:string; avatarUrl:string; profilePoints:number;
+  profileShowOnlineStatus:boolean; leaderboard:LeaderboardRow[]; seasonProgress:{points:number;rewardClaimed:boolean}; streak:number;
+  equippedFocusAlarmId:string; onlineUserIds:Set<string>; onBack:()=>void; onAvatarSaved:(url:string)=>void;
+  onSaveDisplayName:(name:string)=>Promise<void>; onSaveUsername:(username:string)=>Promise<void>; onSignOut:()=>Promise<void>;
+}){
+  const [editorOpen,setEditorOpen]=useState(false);
+  const [passwordOpen,setPasswordOpen]=useState(false);
+  const me=leaderboard.find(row=>row.user_id===user?.id);
+  const points=Math.max(0,Number(me?.total_points ?? profilePoints ?? 0));
+  const rank=me?leaderboard.findIndex(row=>row.user_id===me.user_id)+1:0;
+  const currentMilestone=getCurrentProfileMilestone(points);
+  const nextMilestone=getNextProfileMilestone(points);
+  const base=currentMilestone?.points??0;
+  const target=nextMilestone?.points??base;
+  const milestoneProgress=nextMilestone?Math.max(0,Math.min(100,((points-base)/Math.max(1,target-base))*100)):100;
+  const seasonPoints=Math.max(0,Number(seasonProgress.points||0));
+  const seasonGoal=CURRENT_SEASON_GOAL;
+  const seasonPercent=Math.min(100,Math.round((seasonPoints/seasonGoal)*100));
+  const seasonMilestones=[1000,2500,4000,seasonGoal];
+  const nextSeasonTarget=seasonMilestones.find(value=>seasonPoints<value)??null;
+  const focusMinutes=Math.round(data.focus_sessions.reduce((total,session)=>total+Number(session.minutes||0),0));
+  const frameReward=rewards.find(item=>item.id===data.settings.equippedFrame);
+  const themeReward=rewards.find(item=>item.id===data.settings.theme);
+  const effectReward=rewards.find(item=>item.id===data.settings.equippedEffect);
+  const alarm=focusAlarmById(equippedFocusAlarmId);
+  const avatarRow:AvatarLeaderboardRow={
+    user_id:user?.id??'local-user',display_name:displayName,total_points:points,created_at:me?.created_at??user?.created_at??null,
+    avatar_url:avatarUrl||null,equipped_frame:data.settings.equippedFrame,show_online_status:profileShowOnlineStatus,last_seen_at:me?.last_seen_at??null
+  };
+  const memberSince=me?.created_at?new Date(me.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'}):user?.created_at?new Date(user.created_at).toLocaleDateString(undefined,{month:'long',year:'numeric'}):'Local profile';
+  const statusLabel=!user?'Offline profile':!profileShowOnlineStatus?'Private presence':onlineUserIds.has(user.id)?'Online':'Offline';
+  const statusClass=!user?'offline':!profileShowOnlineStatus?'private':onlineUserIds.has(user.id)?'online':'offline';
+  return <div className="liba-profile-page">
+    <button type="button" className="profile-back-btn" onClick={onBack}>← Back</button>
+    <section className="liba-profile-hero panel" data-onboarding-target="profile-hero">
+      <div className="liba-profile-hero-glow" aria-hidden="true"/>
+      <div className="liba-profile-identity">
+        <AvatarWithFrame row={avatarRow} size="profile" milestone={currentMilestone?.id}/>
+        <div className="liba-profile-identity-copy">
+          <div className="liba-profile-kicker"><span className="section-label">YOUR LIBA IDENTITY</span><span className={'liba-profile-presence '+statusClass}><i/>{statusLabel}</span></div>
+          <div className="liba-profile-name-row"><h2>{displayName}</h2>{currentMilestone&&<span className={'liba-profile-milestone-badge tone-'+currentMilestone.tone}>{currentMilestone.label}</span>}</div>
+          <p className="liba-profile-handle">{username?'@'+username:'Local profile'} <span>·</span> Member since {memberSince}</p>
+          <p className="liba-profile-summary">Daily Focus target: <strong>{data.settings.dailyFocusTargetMinutes} min</strong><span>·</span>Focus streak: <strong>{streak} day{streak===1?'':'s'}</strong><span>·</span>Focus completed: <strong>{focusMinutes.toLocaleString()} min</strong></p>
+          <div className="liba-profile-actions"><button type="button" className="primary-btn" disabled={!user} onClick={()=>setEditorOpen(true)}>Edit profile</button>{user&&<button type="button" className="ghost-btn" onClick={()=>void onSignOut()}>Sign out</button>}</div>
+          {!user&&<small className="liba-profile-offline-note">You are using a local profile. Sign in to sync identity, leaderboard progress, and profile customization.</small>}
+        </div>
+      </div>
+      <div className="liba-profile-stat-grid">
+        <div className="liba-profile-stat"><span>LEADERBOARD</span><strong>{points.toLocaleString()}</strong><small>points</small></div>
+        <div className="liba-profile-stat"><span>GLOBAL RANK</span><strong>{rank?'#'+rank:'—'}</strong><small>{rank?'current standing':'not ranked yet'}</small></div>
+        <div className="liba-profile-stat"><span>BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></div>
+        <div className="liba-profile-stat"><span>SEASON</span><strong>{seasonPoints.toLocaleString()}</strong><small>of {seasonGoal.toLocaleString()} points</small></div>
+      </div>
+    </section>
+    <section className="liba-profile-section">
+      <div className="liba-profile-section-head"><div><span className="section-label">YOUR PROGRESS</span><h3>What you've reached · what's next</h3></div></div>
+      <div className="liba-profile-progress-grid">
+        <article className="liba-profile-progress-card panel">
+          <div className="liba-profile-progress-head"><div><span>LEADERBOARD MILESTONE</span><strong>{currentMilestone?.label??'Starting line'}</strong></div><b>{points.toLocaleString()} pts</b></div>
+          <div className="liba-profile-progress-track"><span style={{width:milestoneProgress+'%'}}/></div>
+          <div className="liba-profile-progress-foot"><div><small>REACHED</small><strong>{currentMilestone?currentMilestone.points.toLocaleString()+' pts':'No milestone yet'}</strong></div><div className="next"><small>NEXT TARGET</small><strong>{nextMilestone?nextMilestone.points.toLocaleString()+' pts':'All milestones unlocked'}</strong></div></div>
+          {nextMilestone&&<p>{formatPoints(nextMilestone.points-points)} points to {nextMilestone.label}.</p>}
+        </article>
+        <article className="liba-profile-progress-card panel">
+          <div className="liba-profile-progress-head"><div><span>SEASON 01 · FIRST LIGHT</span><strong>{seasonPoints.toLocaleString()} / {seasonGoal.toLocaleString()}</strong></div><b>{seasonPercent}%</b></div>
+          <div className="liba-profile-progress-track"><span style={{width:seasonPercent+'%'}}/></div>
+          <div className="liba-profile-journey"><div className="reached"><small>YOU'VE REACHED</small><strong>{seasonPoints.toLocaleString()} points</strong></div><div className="next"><small>NEXT TARGET</small><strong>{nextSeasonTarget?nextSeasonTarget.toLocaleString()+' points':'Season target complete'}</strong></div></div>
+          <div className="liba-profile-season-path">{seasonMilestones.map(value=><span key={value} className={seasonPoints>=value?'reached':''}><i/>{value.toLocaleString()}</span>)}</div>
+          {nextSeasonTarget&&<p>{(nextSeasonTarget-seasonPoints).toLocaleString()} points to your next Season milestone.</p>}
+          <small className="liba-profile-secret-note">Finale details stay hidden here; the existing Season reveal flow remains the only place to reveal them.</small>
+        </article>
+      </div>
+    </section>
+    <div className="liba-profile-lower-grid">
+      <section className="panel liba-profile-badges">
+        <div className="liba-profile-section-head"><div><span className="section-label">ACHIEVEMENTS</span><h3>Your badges</h3></div><span className="mini-pill">{getProfileMilestones(points).length}/{PROFILE_MILESTONES.length} earned</span></div>
+        <div className="liba-profile-badge-grid">{PROFILE_MILESTONES.map(item=>{const earned=points>=item.points;return <article className={'liba-profile-badge '+(earned?'earned':'locked')} key={item.id}><div className={'liba-profile-badge-art tone-'+item.tone}>{earned?item.label.slice(0,1):'?'}</div><div><strong>{item.label}</strong><small>{earned?item.description:'Reach '+item.points.toLocaleString()+' leaderboard points.'}</small></div>{earned&&<span>✓</span>}</article>})}</div>
+      </section>
+      <section className="panel liba-profile-customization">
+        <div className="liba-profile-section-head"><div><span className="section-label">EQUIPPED</span><h3>Your current setup</h3></div></div>
+        <div className="liba-profile-cosmetic-list">
+          <article><div className="liba-profile-cosmetic-art frame" data-frame={data.settings.equippedFrame}><AvatarWithFrame row={avatarRow} size="row"/></div><div><span>FRAME</span><strong>{frameReward?.name??'Classic Frame'}</strong><small>{frameReward?.description??'Your default profile frame.'}</small></div></article>
+          <article><div className="liba-profile-cosmetic-art theme"><span style={{background:themeReward?.accent||'var(--accent)'}}/></div><div><span>THEME</span><strong>{themeReward?.name??data.settings.theme}</strong><small>{themeReward?.description??'Your active Liba appearance.'}</small></div></article>
+          <article><div className="liba-profile-cosmetic-art effect"><span>✦</span></div><div><span>FOCUS EFFECT</span><strong>{effectReward?.name??'Clean Focus'}</strong><small>{effectReward?.description??'Your active Focus visual effect.'}</small></div></article>
+          <article><div className="liba-profile-cosmetic-art alarm"><span>{alarm.glyph}</span></div><div><span>FOCUS ALARM</span><strong>{alarm.name}</strong><small>{alarm.description}</small></div></article>
+        </div>
+        <p className="liba-profile-custom-note">Customization is managed in Rewards. This page shows what is equipped right now.</p>
+      </section>
+    </div>
+    <section className="panel liba-profile-account">
+      <div className="liba-profile-section-head"><div><span className="section-label">ACCOUNT & SECURITY</span><h3>Keep your account under control</h3></div></div>
+      <div className="liba-profile-account-grid">
+        <div className="liba-profile-account-item"><span>ACCOUNT EMAIL</span><strong>{user?.email??'Offline profile'}</strong><small>{user?'Your authenticated account identity.':'Not signed in; data stays on this device.'}</small></div>
+        <div className="liba-profile-account-item"><span>USERNAME</span><strong>{username?'@'+username:'Not set'}</strong><small>Used for your Liba profile identity.</small></div>
+        <div className="liba-profile-account-item"><span>PRESENCE</span><strong>{profileShowOnlineStatus?'Visible when active':'Private'}</strong><small>Change this in Settings → Privacy & Presence.</small></div>
+        <div className="liba-profile-account-actions">{user&&<button type="button" className="ghost-btn" onClick={()=>setPasswordOpen(true)}>Change password</button>}{user&&<button type="button" className="danger-btn inline" onClick={()=>void onSignOut()}>Sign out</button>}</div>
+      </div>
+    </section>
+    {editorOpen&&user&&<ProfileEditDialog user={user} displayName={displayName} username={username} avatarUrl={avatarUrl} onAvatarSaved={onAvatarSaved} onSaveDisplayName={onSaveDisplayName} onSaveUsername={onSaveUsername} onClose={()=>setEditorOpen(false)}/>}
+    {passwordOpen&&user&&<ChangePasswordDialog user={user} onClose={()=>setPasswordOpen(false)}/>}
+  </div>;
+}
+
+function ProfileEditDialog({user,displayName,username,avatarUrl,onAvatarSaved,onSaveDisplayName,onSaveUsername,onClose}:{
+  user:User; displayName:string; username:string; avatarUrl:string; onAvatarSaved:(url:string)=>void;
+  onSaveDisplayName:(name:string)=>Promise<void>; onSaveUsername:(username:string)=>Promise<void>; onClose:()=>void;
+}){
+  const [name,setName]=useState(displayName);
+  const [handle,setHandle]=useState(username);
+  const [usernameState,setUsernameState]=useState<'idle'|'checking'|'available'|'taken'|'error'>('idle');
+  const [usernameMessage,setUsernameMessage]=useState('');
+  const [busy,setBusy]=useState(false);
+  useEffect(()=>{setName(displayName);setHandle(username);},[displayName,username]);
+  useEffect(()=>{
+    const clean=handle.trim().toLowerCase();
+    if(!clean||clean===username){setUsernameState('idle');setUsernameMessage('');return;}
+    if(!/^[a-z0-9_]{3,20}$/.test(clean)){setUsernameState('error');setUsernameMessage('Use 3–20 lowercase letters, numbers, or underscores.');return;}
+    setUsernameState('checking');setUsernameMessage('Checking availability…');
+    const id=window.setTimeout(()=>{void isUsernameAvailable(clean).then(ok=>{setUsernameState(ok?'available':'taken');setUsernameMessage(ok?'Username available.':'That username is already taken.');}).catch(()=>{setUsernameState('error');setUsernameMessage('Could not check username availability.');});},320);
+    return ()=>window.clearTimeout(id);
+  },[handle,username]);
+  const handleChanged=handle.trim().toLowerCase()!==username;
+  const canSave=Boolean(name.trim())&&!busy&&usernameState!=='checking'&&usernameState!=='taken'&&usernameState!=='error'&&(!handleChanged||usernameState==='available');
+  const submit=async()=>{
+    const cleanName=name.trim().slice(0,28);
+    const cleanHandle=handle.trim().toLowerCase();
+    if(!cleanName){setUsernameMessage('Choose a display name first.');return;}
+    if(!/^[a-z0-9_]{3,20}$/.test(cleanHandle)){setUsernameMessage('Choose a valid username.');return;}
+    if(handleChanged&&usernameState!=='available'){setUsernameMessage('Choose an available username before saving.');return;}
+    if(busy)return;
+    setBusy(true);
+    try{if(cleanName!==displayName)await onSaveDisplayName(cleanName);if(cleanHandle!==username)await onSaveUsername(cleanHandle);onClose();}catch(error){setUsernameState('error');setUsernameMessage(error instanceof Error?error.message:'Could not save your profile changes.');}finally{setBusy(false);}
+  };
+  return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profile-edit-title">
+    <section className="liba-profile-edit-card panel">
+      <div className="panel-head"><div><span className="section-label">EDIT PROFILE</span><h3 id="profile-edit-title">Shape your Liba identity.</h3></div><button type="button" className="close-dialog-dismiss" onClick={onClose} aria-label="Close">×</button></div>
+      <div className="liba-profile-edit-avatar"><AvatarWithFrame row={{user_id:user.id,display_name:name,total_points:0,created_at:user.created_at,avatar_url:avatarUrl||null,equipped_frame:'frame:classic'}} size="profile"/></div>
+      <div className="liba-profile-edit-copy"><p>Update your display name, username, or profile picture. The existing camera/device picker is reused here.</p></div>
+      <div className="liba-profile-edit-grid">
+        <label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)} placeholder="Your display name"/></label>
+        <label className="field"><span>Username</span><input maxLength={20} value={handle} onChange={e=>setHandle(e.target.value.toLowerCase().replace(/[^a-z0-9_]/g,''))} placeholder="your_username"/></label>
+      </div>
+      {handleChanged&&<div className={'liba-profile-username-status '+usernameState}><i/>{usernameMessage}</div>}
+      <AvatarPicker user={user} currentUrl={avatarUrl} onSaved={onAvatarSaved}/>
+      <div className="liba-profile-edit-actions"><button type="button" className="ghost-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="primary-btn" onClick={()=>void submit()} disabled={!canSave}>{busy?'Saving…':'Save changes'}</button></div>
+    </section>
+  </div>;
+}
+
+function ChangePasswordDialog({user,onClose}:{user:User;onClose:()=>void}){
+  const providers=Array.isArray(user.app_metadata?.providers)?user.app_metadata.providers.map(value=>String(value)):[];
+  const supportsPassword=providers.length===0||providers.includes('email');
+  const [password,setPassword]=useState('');
+  const [confirm,setConfirm]=useState('');
+  const [busy,setBusy]=useState(false);
+  const [message,setMessage]=useState('');
+  const submit=async()=>{
+    if(busy)return;
+    const clean=password.trim();
+    if(clean.length<8){setMessage('Use a password with at least 8 characters.');return;}
+    if(clean!==confirm){setMessage('Your passwords do not match.');return;}
+    setBusy(true);setMessage('');
+    try{await updatePassword(clean);onClose();}catch{setMessage('Could not update your password right now.');}finally{setBusy(false);}
+  };
+  return <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="profile-password-title">
+    <section className="liba-profile-security-card panel">
+      <div className="panel-head"><div><span className="section-label">ACCOUNT SECURITY</span><h3 id="profile-password-title">Change your password</h3></div><button type="button" className="close-dialog-dismiss" onClick={onClose} aria-label="Close">×</button></div>
+      {!supportsPassword
+        ? <div className="liba-profile-provider-note"><strong>Password sign-in is not configured for this account.</strong><p>Your current login is managed by an external identity provider. Use that provider to manage your sign-in credentials.</p><button type="button" className="primary-btn" onClick={onClose}>Done</button></div>
+        : <>
+          <p className="muted-copy">Choose a new password for email/password sign-in. Liba Bilancia never stores the password locally.</p>
+          <label className="field"><span>New password</span><input autoFocus type="password" autoComplete="new-password" value={password} onChange={e=>setPassword(e.target.value)} placeholder="At least 8 characters" onKeyDown={e=>{if(e.key==='Enter')void submit()}}/></label>
+          <label className="field"><span>Confirm new password</span><input type="password" autoComplete="new-password" value={confirm} onChange={e=>setConfirm(e.target.value)} placeholder="Enter it again" onKeyDown={e=>{if(e.key==='Enter')void submit()}}/></label>
+          {message&&<div className="login-error" role="alert">{message}</div>}
+          <div className="liba-profile-edit-actions"><button type="button" className="ghost-btn" onClick={onClose} disabled={busy}>Cancel</button><button type="button" className="primary-btn" onClick={()=>void submit()} disabled={busy}>{busy?'Updating…':'Update password'}</button></div>
+        </>}
+    </section>
+  </div>;
+}
+
+function SettingsPage({
+  data,setData,user,appearance,onAppearanceChange,onCheckForUpdates,updateCheckBusy,profileShowOnlineStatus,onProfileOnlineStatusChange,onRestartWorkshop,
+}:{
+  data:TrackerData; setData:(data:TrackerData)=>void; user:User|null; appearance:AppearancePreference; onAppearanceChange:(value:AppearancePreference)=>void;
+  onCheckForUpdates:()=>Promise<void>; updateCheckBusy:boolean; profileShowOnlineStatus:boolean; onProfileOnlineStatusChange:(enabled:boolean)=>Promise<void>; onRestartWorkshop:()=>void;
+}){
+  const [busy,setBusy]=useState(false);
   const [appVersion,setAppVersion]=useState('—');
   useEffect(()=>{let alive=true;void getVersion().then(version=>{if(alive)setAppVersion(version)}).catch(()=>{});return()=>{alive=false}},[]);
-  useEffect(()=>{setName(data.settings.displayName||user?.user_metadata?.name||user?.email?.split('@')[0]||'Liba Bilancia');},[data.settings.displayName]);
   async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
-  const knownApps=[...new Set(data.sessions.map(s=>s.exe))].filter(isProtectedCandidate).sort().slice(0,40);
-  return <div className="settings-grid"><section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">15 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface, including journal customization and feedback tools. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section><section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">Appearance</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={`appearance-swatch ${value}`}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section><section className="panel identity-panel"><div className="panel-head"><div><span className="section-label">Identity</span><h3>Make the profile yours</h3></div></div><div className="identity-picture-wrap"><AvatarPicker user={user} currentUrl={profileAvatarUrl} onSaved={onAvatarSaved}/></div><label className="field"><span>Display name</span><input maxLength={28} value={name} onChange={e=>setName(e.target.value)}/></label><div className="name-actions"><button className="primary-btn" onClick={()=>void onSaveDisplayName(name)}>Save name</button><button className="ghost-btn" onClick={()=>{const n=randomName();setName(n);void onSaveDisplayName(n)}}>Random name</button></div><div className="preset-names">{AESTHETIC_NAMES.slice(0,8).map(n=><button key={n} onClick={()=>{setName(n);void onSaveDisplayName(n)}}>{n}</button>)}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Behavior</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?`${value}m`:`${value/60}h`}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges.</small></div><button className={`toggle ${data.settings.notificationsEnabled?'on':''}`} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={`toggle ${data.settings.motivationalNudges?'on':''}`} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Windows</span><h3>Integration</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={`toggle ${data.settings.autostartEnabled?'on':''}`} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={`toggle ${data.settings.closeToTray?'on':''}`} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={`toggle ${data.settings.deepFocusAutoBlock?'on':''}`} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section><FeedbackHub user={user}/></div>;}
+  return <div className="settings-grid">
+    <section className="panel settings-workshop-panel"><div className="panel-head"><div><span className="section-label">WORKSHOP</span><h3>Take the guided tour again</h3></div><span className="mini-pill">15 steps</span></div><p className="muted-copy">Walk through the real Liba Bilancia interface and see where the important controls live. You can skip it whenever you like.</p><button type="button" className="primary-btn small" onClick={onRestartWorkshop}>Start workshop</button></section>
+    <section className="panel appearance-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">APPEARANCE</span><h3>Choose your workspace look</h3></div></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={'appearance-swatch '+value}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section>
+    <section className="panel"><div className="panel-head"><div><span className="section-label">FOCUS</span><h3>Daily rules</h3></div>{busy&&<span className="mini-pill">Saving…</span>}</div><label className="field"><span>Distraction limit (minutes)</span><input type="number" min="1" value={data.settings.dailyDistractionLimitMinutes} onChange={e=>void update({dailyDistractionLimitMinutes:Math.max(1,Math.floor(Number(e.target.value)||1))})}/></label><div className="daily-target-settings-block"><div className="daily-target-settings-copy"><span className="section-label">DAILY TARGET</span><h4>How much Focus do you want today?</h4><p>Choose a target that is challenging but realistic. Reaching it can earn your daily progress reward.</p></div><div className="daily-target-presets">{DAILY_TARGET_PRESETS.map(value=><button type="button" key={value} className={data.settings.dailyFocusTargetMinutes===value?'selected':''} onClick={()=>void update({dailyFocusTargetMinutes:value})}>{value<60?value+'m':value/60+'h'}</button>)}</div><label className="field"><span>Custom target (minutes)</span><input type="number" min="5" max="600" step="5" value={data.settings.dailyFocusTargetMinutes} onChange={e=>void update({dailyFocusTargetMinutes:Math.min(600,Math.max(5,Math.floor(Number(e.target.value)||5)))})}/></label></div><label className="field"><span>Idle threshold (seconds)</span><input type="number" min="15" value={data.settings.idleThresholdSeconds} onChange={e=>void update({idleThresholdSeconds:Math.max(15,Math.floor(Number(e.target.value)||15))})}/></label><div className="setting-toggle"><div><strong>Deep Focus auto-block</strong><small>Enforce your Focus blocklist when Deep Focus starts.</small></div><button className={'toggle '+(data.settings.deepFocusAutoBlock?'on':'')} onClick={()=>void update({deepFocusAutoBlock:!data.settings.deepFocusAutoBlock})}><span/></button></div></section>
+    <section className="panel"><div className="panel-head"><div><span className="section-label">NOTIFICATIONS</span><h3>How Liba keeps in touch</h3></div></div><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges and important alerts.</small></div><button className={'toggle '+(data.settings.notificationsEnabled?'on':'')} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={'toggle '+(data.settings.motivationalNudges?'on':'')} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></div></section>
+    <section className="panel"><div className="panel-head"><div><span className="section-label">PRIVACY & PRESENCE</span><h3>Control your visibility</h3></div></div><div className="setting-toggle"><div><strong>Show online status</strong><small>Let other Liba Bilancia members see when you are active.</small></div><button className={'toggle '+(profileShowOnlineStatus?'on':'')} onClick={()=>void onProfileOnlineStatusChange(!profileShowOnlineStatus)}><span/></button></div><div className="privacy-setting-note"><span>Private journal</span><small>Your journal entries remain encrypted locally and are not part of your public profile.</small></div></section>
+    <section className="panel"><div className="panel-head"><div><span className="section-label">WINDOWS & APPLICATION</span><h3>How Liba runs on this PC</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={'toggle '+(data.settings.autostartEnabled?'on':'')} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={'toggle '+(data.settings.closeToTray?'on':'')} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section>
+    <FeedbackHub user={user}/>
+  </div>;
+}
 
 
 
@@ -4608,9 +4919,9 @@ function Onboarding({onDone,onNavigate,currentView}:{onDone:()=>void;onNavigate:
     {id:'leaderboard',view:'Leaderboard',icon:'🏆',title:'See where you stand',body:'The leaderboard compares verified progress with other Liba Bilancia members. Your rank is about the habits you build, not how many coins you spend.',target:'leaderboard',placement:'bottom'},
     {id:'journal',view:'Journal',icon:'📖',title:'Keep a private space',body:'Your journal is encrypted on this device. Your passphrase is never stored, so keep it somewhere safe—you cannot recover an encrypted journal without it.',target:'journal',placement:'bottom'},
     {id:'journal-style',view:'Journal',icon:'🎨',title:'Style the journal pages',body:'Open customization to choose a cover, page texture, and typeface. Your chosen cover also sets the look of the locked journal screen.',target:'journal-customization',placement:'bottom'},
-    {id:'settings',view:'Settings',icon:'⚙',title:'Make Liba Bilancia yours',body:'Settings is where you control appearance, your profile, daily rules, notifications, updates, and the workshop itself. You can restart this tour whenever you need it.',target:'settings-appearance',placement:'bottom'},
+    {id:'settings',view:'Settings',icon:'⚙',title:'Make Liba Bilancia yours',body:'Settings is for how Liba Bilancia behaves: appearance, Focus rules, notifications, privacy, Windows integration, updates, and diagnostics.',target:'settings-appearance',placement:'bottom'},
     {id:'feedback',view:'Settings',icon:'💬',title:'Share feedback with context',body:'Use the Feedback Hub to send a suggestion, concern, or bug report. You can attach up to two screenshots or paste them from your clipboard.',target:'feedback-hub',placement:'top'},
-    {id:'profile-picture',view:'Settings',icon:'📷',title:'Set a profile picture',body:'Choose an image from your device or use the webcam. In the camera view, the capture controls stay below the live preview.',target:'profile-picture',placement:'bottom'},
+    {id:'profile',view:'Profile',icon:'◉',title:'This is you inside Liba Bilancia',body:'Open your personal identity and progression hub: avatar, milestones, leaderboard standing, Season progress, badges, and equipped customization.',target:'profile-hero',placement:'bottom'},
   ];
 
   const [step,setStep]=useState(0);
