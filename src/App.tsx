@@ -906,6 +906,37 @@ function queueOfflineFocusPoints(userId: string, minutes: number, mode: AppMode,
 }
 
 const FOCUS_DRAFT_PREFIX = 'liba-bilancia-focus-draft-v1';
+const FOCUS_RESUME_PENDING_PREFIX = 'liba-bilancia-focus-resume-pending-v1';
+
+function focusResumePendingKeys(userId?: string | null, offlineId?: string | null) {
+  const keys: string[] = [];
+  for (const owner of [userId, offlineId, 'local-device']) {
+    if (owner) {
+      const key = `${FOCUS_RESUME_PENDING_PREFIX}:${owner}`;
+      if (!keys.includes(key)) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+function markFocusResumePending(userId?: string | null, offlineId?: string | null) {
+  try {
+    const owner = userId ?? offlineId ?? 'local-device';
+    localStorage.setItem(`${FOCUS_RESUME_PENDING_PREFIX}:${owner}`, String(Date.now()));
+  } catch {}
+}
+
+function consumeFocusResumePending(userId?: string | null, offlineId?: string | null): boolean {
+  try {
+    for (const key of focusResumePendingKeys(userId, offlineId)) {
+      if (localStorage.getItem(key)) {
+        localStorage.removeItem(key);
+        return true;
+      }
+    }
+  } catch {}
+  return false;
+}
 type FocusDraft = { minutes: number; remaining: number; mode: AppMode; focusApps: string[]; savedAt: number };
 
 function focusDraftStorageKeys(userId?: string | null, offlineId?: string | null) {
@@ -1739,8 +1770,9 @@ export default function App() {
   useEffect(() => {
     if (!data || focusDraftRestoredRef.current) return;
     const draft = readFocusDraft(user?.id, offlineProfile?.id);
+    const resumePending = consumeFocusResumePending(user?.id, offlineProfile?.id);
     focusDraftRestoredRef.current = true;
-    if (!draft) return;
+    if (!draft || !resumePending) return;
 
     setFocusMinutes(draft.minutes);
     setFocusRemaining(draft.remaining);
@@ -1763,9 +1795,33 @@ export default function App() {
   }, [focusRunning, user?.id, offlineProfile?.id]);
 
   useEffect(() => {
-    const onBeforeUnload = () => saveFocusDraft();
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+    const markInterruptedSession = () => {
+      const minutes = Math.max(5, Math.min(480, Math.floor(focusMinutesRef.current)));
+      const remaining = Math.max(0, Math.min(minutes * 60, Math.floor(focusRemainingRef.current)));
+      const incomplete = !focusCompletionLockRef.current && (focusRunningRef.current || (remaining > 0 && remaining < minutes * 60));
+      if (!incomplete) return;
+      saveFocusDraft();
+      markFocusResumePending(user?.id, offlineProfile?.id);
+    };
+
+    window.addEventListener('beforeunload', markInterruptedSession);
+
+    let disposed = false;
+    let unlistenPromise: Promise<() => void> | null = null;
+    try {
+      unlistenPromise = getCurrentWindow().onCloseRequested(() => {
+        markInterruptedSession();
+      });
+      void unlistenPromise.then(unlisten => {
+        if (disposed) void unlisten();
+      }).catch(() => {});
+    } catch {}
+
+    return () => {
+      disposed = true;
+      window.removeEventListener('beforeunload', markInterruptedSession);
+      if (unlistenPromise) void unlistenPromise.then(unlisten => unlisten()).catch(() => {});
+    };
   }, [user?.id, offlineProfile?.id]);
 
   useEffect(() => {
