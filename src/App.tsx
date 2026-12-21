@@ -4319,7 +4319,7 @@ function ProfilePage({
       </div>
       <div className="liba-profile-stat-grid">
         <div className="liba-profile-stat"><span>LEADERBOARD</span><strong>{points.toLocaleString()}</strong><small>points</small></div>
-        <div className="liba-profile-stat"><span>GLOBAL RANK</span><strong>{rank?'#'+rank:'—'}</strong><small>{rank?'current standing':'not ranked yet'}</small></div>
+        <div className="liba-profile-stat"><span>LEADERBOARD RANK</span><strong>{rank?'#'+rank:'—'}</strong><small>{rank?'current standing':'not in top 50 yet'}</small></div>
         <div className="liba-profile-stat"><span>BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></div>
         <div className="liba-profile-stat"><span>SEASON</span><strong>{seasonPoints.toLocaleString()}</strong><small>of {seasonGoal.toLocaleString()} points</small></div>
       </div>
