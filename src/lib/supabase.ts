@@ -85,6 +85,17 @@ export async function resetPasswordForEmail(email: string) {
   if (error) throw error;
 }
 
+export async function changeEmailPassword(currentPassword: string, newPassword: string, email: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  if (!email) throw new Error('Your account email is unavailable.');
+  if (currentPassword.length < 1) throw new Error('Enter your current password.');
+  if (newPassword.length < 8) throw new Error('Use a password with at least 8 characters.');
+  const { error: verifyError } = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+  if (verifyError) throw new Error('Your current password is incorrect.');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+}
+
 export async function updatePassword(password: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   if (password.length < 8) throw new Error('Use a password with at least 8 characters.');
@@ -144,6 +155,9 @@ export type Profile = {
   updated_at?: string;
   avatar_path?: string | null;
   avatar_url?: string | null;
+  is_verified?: boolean;
+  show_online_status?: boolean;
+  last_seen_at?: string | null;
 };
 
 export async function ensureProfile(user: User) {
@@ -161,6 +175,7 @@ export async function ensureProfile(user: User) {
     id: user.id,
     username: `user_${user.id.replaceAll('-', '').slice(0, 8)}`,
     display_name: displayName,
+    is_verified: Boolean(user.email_confirmed_at),
   });
   if (error) throw error;
 }
@@ -180,7 +195,7 @@ export async function getCurrentProfile(): Promise<Profile | null> {
   if (!auth.user) return null;
   const { data, error } = await supabase
     .from('profiles')
-    .select('id, username, display_name, points, streak, created_at, updated_at, avatar_path')
+    .select('id, username, display_name, points, streak, created_at, updated_at, avatar_path, is_verified, show_online_status, last_seen_at')
     .eq('id', auth.user.id)
     .maybeSingle();
   if (error) throw error;
@@ -260,7 +275,6 @@ export async function updateProfileUsername(username: string) {
     .from('profiles')
     .update({
       username: clean,
-      display_name: clean,
       updated_at: new Date().toISOString(),
     })
     .eq('id', auth.user.id);
@@ -334,6 +348,14 @@ export async function updateProfileEquippedFrame(frameId: string) {
   if (error) throw error;
 }
 
+export async function setProfileOnlineStatus(enabled: boolean) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) throw new Error('You are not signed in.');
+  const { error } = await supabase.rpc('set_profile_online_status', { p_enabled: enabled });
+  if (error) throw error;
+}
+
 export async function exchangeBalanceCoinsForPoints(coins: number, exchangeId: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   if (!Number.isFinite(coins) || coins < 10 || coins > 3000 || coins % 10 !== 0) {
@@ -367,7 +389,7 @@ export async function fetchLeaderboard() {
 
   const primary = await supabase
     .from('profiles')
-    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame')
+    .select('user_id:id, display_name, total_points:points, created_at, avatar_path, equipped_frame, is_verified, show_online_status, last_seen_at')
     .order('points', { ascending: false })
     .limit(50);
 
@@ -377,7 +399,7 @@ export async function fetchLeaderboard() {
   if (error) {
     const fallback = await supabase
       .from('profiles')
-      .select('user_id:id, display_name, total_points:points, created_at, avatar_path')
+      .select('user_id:id, display_name, total_points:points, created_at, avatar_path, is_verified, show_online_status, last_seen_at')
       .order('points', { ascending: false })
       .limit(50);
 
