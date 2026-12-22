@@ -1555,6 +1555,45 @@ $items = foreach ($root in $roots) {
   }
 }
 
+# Add apps that register their executable in Windows uninstall metadata
+# even when they do not create a Start Menu shortcut.
+$uninstallRoots = @(
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+)
+$registryItems = foreach ($root in $uninstallRoots) {
+  if (Test-Path $root) {
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $displayName = [string]$entry.DisplayName
+        $displayIcon = [string]$entry.DisplayIcon
+        if ($displayName -and $displayIcon) {
+          $iconPath = $displayIcon.Trim()
+          if ($iconPath.StartsWith('"')) {
+            $iconPath = ($iconPath -split '"')[1]
+          } else {
+            $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+          }
+          if (
+            $iconPath -and
+            [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+            (Test-Path -LiteralPath $iconPath) -and
+            ($iconPath -notlike "$env:WINDIR\*")
+          ) {
+            $exe = [IO.Path]::GetFileName($iconPath)
+            if ($exe -notmatch '^(?i:uninstall|unins.*|setup|update|updater|bootstrapper).*\.exe$') {
+              [PSCustomObject]@{ Name = $displayName; Exe = $exe }
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+}
+$items = @($items) + @($registryItems)
+
 @($items | Where-Object { $_.Exe }) |
   Sort-Object Exe -Unique |
   ConvertTo-Json -Compress
@@ -1791,6 +1830,42 @@ if (-not $path) {
       }
       if ($candidate -and (Test-Path -LiteralPath $candidate)) { $path = $candidate; break }
     } catch {}
+  }
+}
+
+# Resolve registered app icons when the executable has no App Paths entry.
+if (-not $path) {
+  $uninstallRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+  )
+  foreach ($root in $uninstallRoots) {
+    if (-not (Test-Path $root)) { continue }
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $iconText = [string]$entry.DisplayIcon
+        if ($iconText) {
+          $iconPath = $iconText.Trim()
+          if ($iconPath.StartsWith('"')) {
+            $iconPath = ($iconPath -split '"')[1]
+          } else {
+            $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+          }
+          if (
+            $iconPath -and
+            [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+            [IO.Path]::GetFileName($iconPath) -ieq $Exe -and
+            (Test-Path -LiteralPath $iconPath)
+          ) {
+            $path = $iconPath
+            break
+          }
+        }
+      } catch {}
+    }
+    if ($path) { break }
   }
 }
 
