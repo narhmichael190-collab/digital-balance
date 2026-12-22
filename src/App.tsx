@@ -108,18 +108,18 @@ const APP_BRAND_SLUGS: Record<string, string> = {
 
 function normalizeAppIdentity(value: string) {
   return value.toLowerCase()
-    .replace(/\\.exe$/i, '')
+    .replace(/\.exe$/i, '')
     .replace(/[®™]/g, '')
     .replace(/&/g, ' and ')
     .replace(/[^a-z0-9]+/g, ' ')
     .trim()
-    .replace(/\\s+/g, ' ');
+    .replace(/\s+/g, ' ');
 }
 
 function getAppBrandSlug(exe: string, name: string) {
   const candidates = [exe, name].map(normalizeAppIdentity);
   for (const candidate of candidates) {
-    const compact = candidate.replace(/\\s/g, '');
+    const compact = candidate.replace(/\s/g, '');
     const match = APP_BRAND_SLUGS[candidate] || APP_BRAND_SLUGS[compact];
     if (match) return match;
   }
@@ -851,10 +851,10 @@ function friendlyAppName(name: string, exe = '') {
   if (canonical[nameKey]) return canonical[nameKey];
 
   const raw = (name || exe || 'Unknown app')
-    .replace(/\\.exe$/i, '')
+    .replace(/\.exe$/i, '')
     .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
     .replace(/[._-]+/g, ' ')
-    .replace(/\\s+/g, ' ')
+    .replace(/\s+/g, ' ')
     .trim();
   if (!raw) return 'Unknown app';
   return raw.split(' ').map(word => {
