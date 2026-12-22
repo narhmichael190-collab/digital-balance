@@ -65,9 +65,43 @@ const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
 const appIconCache = new Map<string, string>();
 const appIconRequests = new Map<string, Promise<string | null>>();
+const brandIconCache = new Map<string, string>();
+const brandIconRequests = new Map<string, Promise<string | null>>();
+const BRAND_ICON_STORAGE_PREFIX = 'liba-bilancia-brand-icon-v1:';
+
+function loadBrandIcon(slug: string): Promise<string | null> {
+  const cached=brandIconCache.get(slug);
+  if(cached)return Promise.resolve(cached);
+  try {
+    const saved=localStorage.getItem(BRAND_ICON_STORAGE_PREFIX+slug);
+    if(saved?.startsWith('data:image/svg+xml')) {
+      brandIconCache.set(slug,saved);
+      return Promise.resolve(saved);
+    }
+  } catch {}
+
+  let request=brandIconRequests.get(slug);
+  if(!request) {
+    request=fetch(`https://cdn.simpleicons.org/${slug}`)
+      .then(async response=>{
+        if(!response.ok) return null;
+        const svg=await response.text();
+        if(!svg.includes('<svg')) return null;
+        const dataUrl=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+        brandIconCache.set(slug,dataUrl);
+        try { localStorage.setItem(BRAND_ICON_STORAGE_PREFIX+slug,dataUrl); } catch {}
+        return dataUrl;
+      })
+      .catch(()=>null)
+      .finally(()=>{brandIconRequests.delete(slug);});
+    brandIconRequests.set(slug,request);
+  }
+  return request;
+}
 
 // Brand fallbacks cover common targets even when they are not installed on this PC.
-// Native Windows icons remain the first choice whenever Windows can provide one.
+// Native Windows icons remain the first choice; downloaded brand marks are cached
+// locally so they remain available when the app is used offline later.
 const APP_BRAND_SLUGS: Record<string, string> = {
   msedge: 'microsoftedge', 'microsoft edge': 'microsoftedge',
   chrome: 'googlechrome', 'google chrome': 'googlechrome',
@@ -79,8 +113,8 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   robloxplayerbeta: 'roblox', roblox: 'roblox',
   minecraftlauncher: 'minecraft', minecraft: 'minecraft',
   epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
-  'battle.net': 'battlenet', battlenet: 'battlenet',
-  galaxyclient: 'gog', 'gog galaxy': 'gog',
+  'battle.net': 'battledotnet', battlenet: 'battledotnet',
+  galaxyclient: 'gogdotcom', 'gog galaxy': 'gogdotcom',
   teams: 'microsoftteams', 'microsoft teams': 'microsoftteams',
   outlook: 'microsoftoutlook', winword: 'microsoftword', word: 'microsoftword',
   excel: 'microsoftexcel', powerpnt: 'microsoftpowerpoint',
@@ -92,7 +126,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
   capcut: 'capcut', canva: 'canva', photoshop: 'adobephotoshop',
   illustrator: 'adobeillustrator', premiere: 'adobepremierepro',
-  'snipping tool': 'windows', snippingtool: 'windows',
+  windowsterminal: 'windowsterminal', powershell: 'powershell',
 };
 
 function getAppBrandSlug(exe: string, name: string) {
@@ -104,7 +138,6 @@ function getAppBrandSlug(exe: string, name: string) {
 function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
   const key=exe.toLowerCase();
   const brandSlug=getAppBrandSlug(exe,name);
-  const brandSrc=brandSlug ? `https://cdn.simpleicons.org/${brandSlug}` : null;
   const [icon,setIcon]=useState<string|null>(()=>appIconCache.get(key)??null);
   const [source,setSource]=useState<'loading'|'native'|'brand'|'fallback'>(()=>appIconCache.has(key)?'native':'loading');
 
@@ -125,20 +158,34 @@ function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;classNa
         .finally(()=>{appIconRequests.delete(key);});
       appIconRequests.set(key,request);
     }
-    void request.then(value=>{
+    void request.then(async value=>{
       if(!alive)return;
-      setIcon(value || brandSrc);
-      setSource(value?'native':brandSrc?'brand':'fallback');
+      if(value) {
+        setIcon(value);
+        setSource('native');
+        return;
+      }
+      const brand=brandSlug?await loadBrandIcon(brandSlug):null;
+      if(!alive)return;
+      setIcon(brand);
+      setSource(brand?'brand':'fallback');
     });
     return ()=>{alive=false;};
-  },[key,exe,brandSrc]);
+  },[key,exe,brandSlug]);
 
-  const handleNativeError=()=>{
+  const handleNativeError=async()=>{
     appIconCache.delete(key);
-    setIcon(brandSrc);
-    setSource(brandSrc?'brand':'fallback');
+    setIcon(null);
+    setSource('loading');
+    const brand=brandSlug?await loadBrandIcon(brandSlug):null;
+    setIcon(brand);
+    setSource(brand?'brand':'fallback');
   };
   const handleBrandError=()=>{
+    if(brandSlug) {
+      brandIconCache.delete(brandSlug);
+      try { localStorage.removeItem(BRAND_ICON_STORAGE_PREFIX+brandSlug); } catch {}
+    }
     setIcon(null);
     setSource('fallback');
   };
