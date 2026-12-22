@@ -76,7 +76,7 @@ const bundledAppIcons = import.meta.glob('./assets/app-icons/*.svg', {
 }) as Record<string, string>;
 
 const APP_BRAND_SLUGS: Record<string, string> = {
-  msedge: 'microsoftedge', edge: 'microsoftedge', 'microsoft edge': 'microsoftedge',
+  msedge: 'microsoftedge', edge: 'microsoftedge', 'microsoft edge': 'microsoftedge', brave: 'brave', 'brave browser': 'brave', opera: 'opera',
   chrome: 'googlechrome', 'google chrome': 'googlechrome',
   firefox: 'firefoxbrowser', 'mozilla firefox': 'firefoxbrowser',
   discord: 'discord', spotify: 'spotify', steam: 'steam', steamwebhelper: 'steam',
@@ -92,7 +92,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   outlook: 'microsoftoutlook', outlooknew: 'microsoftoutlook',
   winword: 'microsoftword', word: 'microsoftword', excel: 'microsoftexcel',
   powerpnt: 'microsoftpowerpoint', powerpoint: 'microsoftpowerpoint',
-  onenote: 'microsoftonenote', onedrive: 'onedrive', 'one drive': 'onedrive',
+  onenote: 'microsoftonenote', onedrive: 'onedrive', 'one drive': 'onedrive', 'microsoft onedrive': 'onedrive',
   youtube: 'youtube', twitch: 'twitch', reddit: 'reddit', instagram: 'instagram',
   tiktok: 'tiktok', netflix: 'netflix', slack: 'slack', github: 'github', gitlab: 'gitlab',
   figma: 'figma', postman: 'postman', blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
@@ -101,7 +101,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   python: 'python', pythonw: 'python', fsquirt: 'bluetooth',
   'bluetooth file transfer': 'bluetooth',
   chatgpt: 'chatgpt', 'chat gpt': 'chatgpt', openai: 'chatgpt', 'openai chatgpt': 'chatgpt',
-  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail',
+  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail', dropbox: 'dropbox', googlemeet: 'googlemeet', 'google meet': 'googlemeet', googlecalendar: 'googlecalendar', 'google calendar': 'googlecalendar',
   
 };
 
@@ -840,7 +840,7 @@ function friendlyAppName(name: string, exe = '') {
     premierepro: 'Adobe Premiere Pro', 'adobe premiere pro': 'Adobe Premiere Pro',
     onedrive: 'OneDrive', 'one drive': 'OneDrive',
     'google drive': 'Google Drive', googledrive: 'Google Drive',
-    'google docs': 'Google Docs', googledocs: 'Google Docs',
+    'google docs': 'Google Docs', googledocs: 'Google Docs', brave: 'Brave', 'brave browser': 'Brave', opera: 'Opera', dropbox: 'Dropbox', 'google meet': 'Google Meet', googlemeet: 'Google Meet', 'google calendar': 'Google Calendar', googlecalendar: 'Google Calendar',
   };
   // Prefer the shortcut/product label for browser-hosted apps such as Gmail
   // and ChatGPT; their executable is only Chrome/Edge's shared PWA host.
