@@ -121,6 +121,11 @@ function getAppBrandSlug(exe: string, name: string) {
     const compact = candidate.replace(/\s/g, '');
     const match = APP_BRAND_SLUGS[candidate] || APP_BRAND_SLUGS[compact];
     if (match) return match;
+    const prefixAlias = Object.keys(APP_BRAND_SLUGS)
+      .map(alias => [normalizeAppIdentity(alias), APP_BRAND_SLUGS[alias]] as const)
+      .sort((a, b) => b[0].length - a[0].length)
+      .find(([alias]) => alias && candidate.startsWith(alias + ' '));
+    if (prefixAlias) return prefixAlias[1];
   }
   return null;
 }
@@ -847,9 +852,12 @@ function friendlyAppName(name: string, exe = '') {
   // Prefer the shortcut/product label for browser-hosted apps such as Gmail
   // and ChatGPT; their executable is only Chrome/Edge's shared PWA host.
   const browserHost = ['chrome', 'msedge', 'chrome proxy', 'msedge proxy', 'firefox'].includes(exeKey);
-  if (browserHost && canonical[nameKey]) return canonical[nameKey];
+  const nameAlias = Object.keys(canonical)
+    .sort((a, b) => b.length - a.length)
+    .find(alias => nameKey === alias || nameKey.startsWith(alias + ' '));
+  if (browserHost && nameAlias) return canonical[nameAlias];
   if (canonical[exeKey]) return canonical[exeKey];
-  if (canonical[nameKey]) return canonical[nameKey];
+  if (nameAlias) return canonical[nameAlias];
 
   const raw = (name || exe || 'Unknown app')
     .replace(/\.exe$/i, '')
