@@ -1675,6 +1675,50 @@ fn get_running_apps() -> Vec<RunningApp> {
     running_apps_for_windows()
 }
 
+#[cfg(windows)]
+fn extract_app_icon_base64(exe: String) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    let script = r#"
+param([string]$Exe)
+Add-Type -AssemblyName System.Drawing
+$roots = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs","$env:USERPROFILE\Desktop","$env:ProgramData\Microsoft\Windows\Start Menu\Programs","$env:PUBLIC\Desktop") | Where-Object { Test-Path $_ } | Select-Object -Unique
+$path = $null
+$p = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
+if ($p) { $path = $p.Path }
+if (-not $path) {
+  $ws = New-Object -ComObject WScript.Shell
+  foreach ($root in $roots) {
+    $shortcut = Get-ChildItem -Path $root -Filter *.lnk -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { try { $item=$ws.CreateShortcut($_.FullName); if ($item.TargetPath -and ([IO.Path]::GetFileName($item.TargetPath) -ieq $Exe)) { $item.TargetPath; break } } catch {} } | Select-Object -First 1
+    if ($shortcut) { $path=$shortcut; break }
+  }
+}
+if (-not $path -or -not (Test-Path -LiteralPath $path)) { exit 0 }
+$icon=[Drawing.Icon]::ExtractAssociatedIcon($path)
+if (-not $icon) { exit 0 }
+$bitmap=$icon.ToBitmap(); $stream=New-Object IO.MemoryStream
+$bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
+[Convert]::ToBase64String($stream.ToArray())
+$stream.Dispose(); $bitmap.Dispose(); $icon.Dispose()
+"#;
+    let output=std::process::Command::new("powershell.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args(["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-Command",script,"-Exe",&exe])
+        .output().ok()?;
+    if !output.status.success(){return None;}
+    let value=String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if value.is_empty() || value.len()>2_000_000 {None} else {Some(value)}
+}
+
+#[cfg(not(windows))]
+fn extract_app_icon_base64(_exe:String)->Option<String>{None}
+
+#[tauri::command]
+async fn get_app_icon(exe:String)->Option<String>{
+    if !safe_exe(&exe){return None;}
+    tauri::async_runtime::spawn_blocking(move||extract_app_icon_base64(exe)).await.unwrap_or(None)
+}
+
 #[tauri::command]
 async fn get_tracker_data(state: State<'_, AppState>) -> Result<TrackerData, String> {
     let shared = state.0.clone();
@@ -2591,6 +2635,7 @@ pub fn run() {
             get_tracker_data,
             get_running_apps,
             get_protection_apps,
+            get_app_icon,
             save_settings,
             spend_balance_coins,
             refund_balance_coins,
