@@ -70,7 +70,7 @@ const appIconRequests = new Map<string, Promise<string | null>>();
 // continue working with no internet connection.
 const bundledAppIcons = import.meta.glob('./assets/app-icons/*.svg', {
   eager: true,
-  query: '?url',
+  query: '?raw',
   import: 'default',
 }) as Record<string, string>;
 
@@ -144,8 +144,11 @@ function getAppBrandSlug(exe: string, name: string) {
 function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
   const key = exe.toLowerCase();
   const brandSlug = getAppBrandSlug(exe, name);
-  const bundledBrandIcon = brandSlug
+  const bundledBrandSvg = brandSlug
     ? bundledAppIcons[`./assets/app-icons/${brandSlug}.svg`] ?? null
+    : null;
+  const bundledBrandIcon = bundledBrandSvg
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(bundledBrandSvg)}`
     : null;
   const [icon, setIcon] = useState<string | null>(() =>
     bundledBrandIcon ?? appIconCache.get(key) ?? null
