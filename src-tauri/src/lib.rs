@@ -1760,6 +1760,7 @@ if (-not $path) {
 
 if (-not $path -or -not (Test-Path -LiteralPath $path)) { exit 0 }
 $icon = $null
+$iconHandle = [IntPtr]::Zero
 try { $icon = [Drawing.Icon]::ExtractAssociatedIcon($path) } catch {}
 
 # If .NET cannot read the executable's icon resource, ask the Windows Shell.
@@ -1783,17 +1784,11 @@ public static class LibaShellIcon {
   public static extern bool DestroyIcon(IntPtr icon);
 }
 '@ -ErrorAction Stop
-    $info = New-Object LibaShellIcon+SHFILEINFO
+    $info = New-Object -TypeName 'LibaShellIcon+SHFILEINFO'
     $shellResult = [LibaShellIcon]::SHGetFileInfo($path, 0, [ref]$info, [Runtime.InteropServices.Marshal]::SizeOf($info), 0x100)
     if ($shellResult -ne [IntPtr]::Zero -and $info.hIcon -ne [IntPtr]::Zero) {
-      $icon = [Drawing.Icon]::FromHandle($info.hIcon)
-      $bitmap = $icon.ToBitmap()
-      $stream = New-Object IO.MemoryStream
-      $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
-      [Console]::Out.Write([Convert]::ToBase64String($stream.ToArray()))
-      $stream.Dispose()
-      $bitmap.Dispose()
-      [LibaShellIcon]::DestroyIcon($info.hIcon) | Out-Null
+      $iconHandle = $info.hIcon
+      $icon = [Drawing.Icon]::FromHandle($iconHandle)
     }
   } catch { exit 0 }
 }
@@ -1806,8 +1801,11 @@ try {
   [Console]::Out.Write([Convert]::ToBase64String($stream.ToArray()))
   $stream.Dispose()
   $bitmap.Dispose()
-  $icon.Dispose()
 } catch { exit 0 }
+finally {
+  if ($iconHandle -ne [IntPtr]::Zero) { [LibaShellIcon]::DestroyIcon($iconHandle) | Out-Null }
+  if ($icon) { $icon.Dispose() }
+}
 "#;
 
     let command = format!("$Exe = '{}';\n{}", exe, script);
