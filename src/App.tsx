@@ -101,7 +101,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   python: 'python', pythonw: 'python', fsquirt: 'bluetooth',
   'bluetooth file transfer': 'bluetooth',
   chatgpt: 'chatgpt', 'chat gpt': 'chatgpt', openai: 'chatgpt', 'openai chatgpt': 'chatgpt',
-  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail', dropbox: 'dropbox', googlemeet: 'googlemeet', 'google meet': 'googlemeet', googlecalendar: 'googlecalendar', 'google calendar': 'googlecalendar', googledrive: 'googledrive', 'google drive': 'googledrive', googledocs: 'googledocs', 'google docs': 'googledocs', googlesheets: 'googlesheets', 'google sheets': 'googlesheets', googleslides: 'googleslides', 'google slides': 'googleslides',
+  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail', googlemeet: 'googlemeet', 'google meet': 'googlemeet', googlecalendar: 'googlecalendar', 'google calendar': 'googlecalendar', googledrive: 'googledrive', 'google drive': 'googledrive', googledocs: 'googledocs', 'google docs': 'googledocs', googlesheets: 'googlesheets', 'google sheets': 'googlesheets', googleslides: 'googleslides', 'google slides': 'googleslides',
   
 };
 
