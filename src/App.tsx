@@ -76,7 +76,7 @@ const bundledAppIcons = import.meta.glob('./assets/app-icons/*.svg', {
 }) as Record<string, string>;
 
 const APP_BRAND_SLUGS: Record<string, string> = {
-  msedge: 'microsoftedge', edge: 'microsoftedge', 'microsoft edge': 'microsoftedge', brave: 'brave', 'brave browser': 'brave', opera: 'opera',
+  msedge: 'microsoftedge', edge: 'microsoftedge', 'microsoft edge': 'microsoftedge', brave: 'brave', 'brave browser': 'brave', opera: 'opera', dropbox: 'dropbox',
   chrome: 'googlechrome', 'google chrome': 'googlechrome',
   firefox: 'firefoxbrowser', 'mozilla firefox': 'firefoxbrowser',
   discord: 'discord', spotify: 'spotify', steam: 'steam', steamwebhelper: 'steam',
@@ -88,11 +88,11 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
   'battle.net': 'battledotnet', 'battle net': 'battledotnet', battlenet: 'battledotnet', 'battle.net launcher': 'battledotnet',
   galaxyclient: 'gogdotcom', 'gog galaxy': 'gogdotcom',
-  teams: 'microsoftteams', 'microsoft teams': 'microsoftteams',
-  outlook: 'microsoftoutlook', outlooknew: 'microsoftoutlook',
+  teams: 'microsoftteams', msteams: 'microsoftteams', 'ms teams': 'microsoftteams', 'microsoft teams': 'microsoftteams',
+  outlook: 'microsoftoutlook', outlooknew: 'microsoftoutlook', olk: 'microsoftoutlook',
   winword: 'microsoftword', word: 'microsoftword', excel: 'microsoftexcel',
   powerpnt: 'microsoftpowerpoint', powerpoint: 'microsoftpowerpoint',
-  onenote: 'microsoftonenote', onedrive: 'onedrive', 'one drive': 'onedrive', 'microsoft onedrive': 'onedrive',
+  onenote: 'microsoftonenote', onedrive: 'onedrive', 'one drive': 'onedrive', 'microsoft onedrive': 'onedrive', googledrivefs: 'googledrive',
   youtube: 'youtube', twitch: 'twitch', reddit: 'reddit', instagram: 'instagram',
   tiktok: 'tiktok', netflix: 'netflix', slack: 'slack', github: 'github', gitlab: 'gitlab',
   figma: 'figma', postman: 'postman', blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
@@ -826,8 +826,8 @@ function friendlyAppName(name: string, exe = '') {
     'gog galaxy': 'GOG Galaxy', galaxyclient: 'GOG Galaxy',
     'bluetooth file transfer': 'Bluetooth File Transfer', fsquirt: 'Bluetooth File Transfer',
     'vlc media player': 'VLC media player', vlc: 'VLC media player',
-    'microsoft teams': 'Microsoft Teams', teams: 'Microsoft Teams',
-    'microsoft outlook': 'Microsoft Outlook', outlook: 'Microsoft Outlook',
+    'microsoft teams': 'Microsoft Teams', teams: 'Microsoft Teams', 'ms teams': 'Microsoft Teams', msteams: 'Microsoft Teams',
+    'microsoft outlook': 'Microsoft Outlook', outlook: 'Microsoft Outlook', outlooknew: 'Microsoft Outlook', olk: 'Microsoft Outlook',
     'microsoft word': 'Microsoft Word', winword: 'Microsoft Word', word: 'Microsoft Word',
     'microsoft excel': 'Microsoft Excel', excel: 'Microsoft Excel',
     'microsoft powerpoint': 'Microsoft PowerPoint', powerpnt: 'Microsoft PowerPoint', powerpoint: 'Microsoft PowerPoint',
@@ -847,7 +847,7 @@ function friendlyAppName(name: string, exe = '') {
     'google drive': 'Google Drive', googledrive: 'Google Drive',
     'google docs': 'Google Docs', googledocs: 'Google Docs',
     'google sheets': 'Google Sheets', googlesheets: 'Google Sheets',
-    'google slides': 'Google Slides', googleslides: 'Google Slides', brave: 'Brave', 'brave browser': 'Brave', opera: 'Opera', dropbox: 'Dropbox', 'google meet': 'Google Meet', googlemeet: 'Google Meet', 'google calendar': 'Google Calendar', googlecalendar: 'Google Calendar',
+    'google slides': 'Google Slides', googleslides: 'Google Slides', brave: 'Brave', 'brave browser': 'Brave', opera: 'Opera', dropbox: 'Dropbox', googledrivefs: 'Google Drive', 'google meet': 'Google Meet', googlemeet: 'Google Meet', 'google calendar': 'Google Calendar', googlecalendar: 'Google Calendar',
   };
   // Prefer the shortcut/product label for browser-hosted apps such as Gmail
   // and ChatGPT; their executable is only Chrome/Edge's shared PWA host.
