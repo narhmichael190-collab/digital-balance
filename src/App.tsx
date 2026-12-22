@@ -807,6 +807,7 @@ const COMMON_TARGETS = [
   { name: 'WhatsApp', exe: 'WhatsApp.exe', category: 'Communication' as Category },
   { name: 'VLC media player', exe: 'vlc.exe', category: 'Media' as Category },
   { name: 'Visual Studio Code', exe: 'Code.exe', category: 'Productive' as Category },
+  { name: 'Python', exe: 'python.exe', category: 'Productive' as Category },
   { name: 'Notion', exe: 'Notion.exe', category: 'Productive' as Category },
   { name: 'Obsidian', exe: 'Obsidian.exe', category: 'Productive' as Category },
   { name: 'Zoom', exe: 'Zoom.exe', category: 'Communication' as Category },
