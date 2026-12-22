@@ -1693,6 +1693,14 @@ try {
     Where-Object { $_.Path -and (Split-Path $_.Path -Leaf) -ieq $Exe } |
     Select-Object -First 1
   if ($process) { $path = $process.Path }
+
+  # Elevated and packaged processes may hide Get-Process.Path.
+  if (-not $path) {
+    $process = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -ieq $Exe -and $_.ExecutablePath } |
+      Select-Object -First 1
+    if ($process) { $path = $process.ExecutablePath }
+  }
 } catch {}
 
 # Resolve installed apps through the Windows App Paths registry.
