@@ -101,7 +101,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   python: 'python', pythonw: 'python', fsquirt: 'bluetooth',
   'bluetooth file transfer': 'bluetooth',
   chatgpt: 'chatgpt', 'chat gpt': 'chatgpt', openai: 'chatgpt', 'openai chatgpt': 'chatgpt',
-  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail', dropbox: 'dropbox', googlemeet: 'googlemeet', 'google meet': 'googlemeet', googlecalendar: 'googlecalendar', 'google calendar': 'googlecalendar',
+  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail', dropbox: 'dropbox', googlemeet: 'googlemeet', 'google meet': 'googlemeet', googlecalendar: 'googlecalendar', 'google calendar': 'googlecalendar', googledrive: 'googledrive', 'google drive': 'googledrive', googledocs: 'googledocs', 'google docs': 'googledocs', googlesheets: 'googlesheets', 'google sheets': 'googlesheets', googleslides: 'googleslides', 'google slides': 'googleslides',
   
 };
 
@@ -840,7 +840,9 @@ function friendlyAppName(name: string, exe = '') {
     premierepro: 'Adobe Premiere Pro', 'adobe premiere pro': 'Adobe Premiere Pro',
     onedrive: 'OneDrive', 'one drive': 'OneDrive',
     'google drive': 'Google Drive', googledrive: 'Google Drive',
-    'google docs': 'Google Docs', googledocs: 'Google Docs', brave: 'Brave', 'brave browser': 'Brave', opera: 'Opera', dropbox: 'Dropbox', 'google meet': 'Google Meet', googlemeet: 'Google Meet', 'google calendar': 'Google Calendar', googlecalendar: 'Google Calendar',
+    'google docs': 'Google Docs', googledocs: 'Google Docs',
+    'google sheets': 'Google Sheets', googlesheets: 'Google Sheets',
+    'google slides': 'Google Slides', googleslides: 'Google Slides', brave: 'Brave', 'brave browser': 'Brave', opera: 'Opera', dropbox: 'Dropbox', 'google meet': 'Google Meet', googlemeet: 'Google Meet', 'google calendar': 'Google Calendar', googlecalendar: 'Google Calendar',
   };
   // Prefer the shortcut/product label for browser-hosted apps such as Gmail
   // and ChatGPT; their executable is only Chrome/Edge's shared PWA host.
