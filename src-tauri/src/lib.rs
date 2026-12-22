@@ -266,10 +266,7 @@ fn local_day() -> String {
 
 fn safe_exe(exe: &str) -> bool {
     let lower = exe.to_ascii_lowercase();
-    if exe.is_empty() || exe.len() > 160 {
-        return false;
-    }
-    if !lower.ends_with(".exe") {
+    if exe.is_empty() || exe.len() > 160 || !lower.ends_with(".exe") {
         return false;
     }
     if !exe
@@ -279,6 +276,8 @@ fn safe_exe(exe: &str) -> bool {
         return false;
     }
 
+    // These are Windows shell, settings, diagnostics, service and updater
+    // helpers, not user-facing apps that should appear in protection lists.
     !matches!(
         lower.as_str(),
         "system.exe"
@@ -320,6 +319,17 @@ fn safe_exe(exe: &str) -> bool {
             | "securityhealthservice.exe"
             | "securityhealthsystray.exe"
             | "audiodg.exe"
+            | "credentialuibroker.exe"
+            | "gamingservicesui.exe"
+            | "mmc.exe"
+            | "msdt.exe"
+            | "openwith.exe"
+            | "pcaui.exe"
+            | "pickerhost.exe"
+            | "systemsettingsadminflows.exe"
+            | "werfault.exe"
+            | "innoupdater.exe"
+            | "inno-updater.exe"
     )
 }
 
@@ -1349,6 +1359,11 @@ fn friendly_process_name(exe: &str) -> String {
         "discord.exe" => "Discord".into(),
         "spotify.exe" => "Spotify".into(),
         "steam.exe" => "Steam".into(),
+        "battle.net.exe" | "battlenet.exe" => "Battle.net".into(),
+        "galaxyclient.exe" => "GOG Galaxy".into(),
+        "obsidian.exe" => "Obsidian".into(),
+        "python.exe" | "pythonw.exe" => "Python".into(),
+        "fsquirt.exe" => "Bluetooth File Transfer".into(),
         _ => std::path::Path::new(exe)
             .file_stem()
             .unwrap_or_default()
@@ -1443,6 +1458,19 @@ fn running_apps_for_windows() -> Vec<RunningApp> {
 
             let path =
                 String::from_utf16_lossy(&buffer[..size as usize]);
+
+            // Keep built-in Windows tools out of the user app catalogue.
+            // Bluetooth File Transfer is deliberately retained as a named utility.
+            let windows_root = std::env::var("WINDIR")
+                .unwrap_or_else(|_| "C:\\Windows".to_string())
+                .to_ascii_lowercase();
+            let normalized_path = path.to_ascii_lowercase();
+            let windows_prefix = format!("{}\\", windows_root.trim_end_matches('\\'));
+            if normalized_path.starts_with(&windows_prefix)
+                && !path.to_ascii_lowercase().ends_with("\\fsquirt.exe")
+            {
+                continue;
+            }
 
             let exe = std::path::Path::new(&path)
                 .file_name()
