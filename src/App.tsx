@@ -76,70 +76,54 @@ const bundledAppIcons = import.meta.glob('./assets/app-icons/*.svg', {
 }) as Record<string, string>;
 
 const APP_BRAND_SLUGS: Record<string, string> = {
-  msedge: 'microsoftedge',
-  'microsoft edge': 'microsoftedge',
-  chrome: 'googlechrome',
-  'google chrome': 'googlechrome',
-  firefox: 'firefoxbrowser',
-  'mozilla firefox': 'firefoxbrowser',
-  discord: 'discord',
-  spotify: 'spotify',
-  steam: 'steam',
-  telegram: 'telegram',
-  whatsapp: 'whatsapp',
-  vlc: 'vlcmediaplayer',
-  'vlc media player': 'vlcmediaplayer',
-  code: 'visualstudiocode',
-  'visual studio code': 'visualstudiocode',
-  notion: 'notion',
-  obsidian: 'obsidian',
-  zoom: 'zoom',
-  robloxplayerbeta: 'roblox',
-  roblox: 'roblox',
-  minecraftlauncher: 'minecraft',
-  minecraft: 'minecraft',
-  epicgameslauncher: 'epicgames',
-  'epic games launcher': 'epicgames',
-  'battle.net': 'battledotnet',
-  battlenet: 'battledotnet',
-  'battle.net launcher': 'battledotnet',
-  galaxyclient: 'gogdotcom',
-  'gog galaxy': 'gogdotcom',
-  teams: 'microsoftteams',
-  'microsoft teams': 'microsoftteams',
-  outlook: 'microsoftoutlook',
-  winword: 'microsoftword',
-  word: 'microsoftword',
-  excel: 'microsoftexcel',
-  powerpnt: 'microsoftpowerpoint',
-  youtube: 'youtube',
-  twitch: 'twitch',
-  reddit: 'reddit',
-  instagram: 'instagram',
-  tiktok: 'tiktok',
-  netflix: 'netflix',
-  slack: 'slack',
-  github: 'github',
-  gitlab: 'gitlab',
-  figma: 'figma',
-  postman: 'postman',
-  blender: 'blender',
-  obs64: 'obsstudio',
-  obs: 'obsstudio',
-  canva: 'canva',
-  photoshop: 'adobephotoshop',
-  illustrator: 'adobeillustrator',
-  premiere: 'adobepremierepro',
-  python: 'python',
-  pythonw: 'python',
-  fsquirt: 'bluetooth',
+  msedge: 'microsoftedge', edge: 'microsoftedge', 'microsoft edge': 'microsoftedge',
+  chrome: 'googlechrome', 'google chrome': 'googlechrome',
+  firefox: 'firefoxbrowser', 'mozilla firefox': 'firefoxbrowser',
+  discord: 'discord', spotify: 'spotify', steam: 'steam', steamwebhelper: 'steam',
+  telegram: 'telegram', whatsapp: 'whatsapp', vlc: 'vlcmediaplayer', 'vlc media player': 'vlcmediaplayer',
+  code: 'visualstudiocode', vscode: 'visualstudiocode', 'visual studio code': 'visualstudiocode',
+  notion: 'notion', obsidian: 'obsidian', zoom: 'zoom', zoomworkplace: 'zoom',
+  robloxplayerbeta: 'roblox', roblox: 'roblox',
+  minecraftlauncher: 'minecraft', minecraft: 'minecraft',
+  epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
+  'battle.net': 'battledotnet', battlenet: 'battledotnet', 'battle.net launcher': 'battledotnet',
+  galaxyclient: 'gogdotcom', 'gog galaxy': 'gogdotcom',
+  teams: 'microsoftteams', 'microsoft teams': 'microsoftteams',
+  outlook: 'microsoftoutlook', outlooknew: 'microsoftoutlook',
+  winword: 'microsoftword', word: 'microsoftword', excel: 'microsoftexcel',
+  powerpnt: 'microsoftpowerpoint', powerpoint: 'microsoftpowerpoint',
+  onenote: 'microsoftonenote', onedrive: 'onedrive',
+  youtube: 'youtube', twitch: 'twitch', reddit: 'reddit', instagram: 'instagram',
+  tiktok: 'tiktok', netflix: 'netflix', slack: 'slack', github: 'github', gitlab: 'gitlab',
+  figma: 'figma', postman: 'postman', blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
+  canva: 'canva', photoshop: 'adobephotoshop', illustrator: 'adobeillustrator',
+  premiere: 'adobepremierepro', premierepro: 'adobepremierepro',
+  python: 'python', pythonw: 'python', fsquirt: 'bluetooth',
   'bluetooth file transfer': 'bluetooth',
+  chatgpt: 'chatgpt', 'chat gpt': 'chatgpt', openai: 'chatgpt', 'openai chatgpt': 'chatgpt',
+  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail',
+  'google drive': 'google', googledrive: 'google',
+  'google docs': 'google', googledocs: 'google',
 };
 
+function normalizeAppIdentity(value: string) {
+  return value.toLowerCase()
+    .replace(/\\.exe$/i, '')
+    .replace(/[®™]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\\s+/g, ' ');
+}
+
 function getAppBrandSlug(exe: string, name: string) {
-  const executable = exe.toLowerCase().replace(/\.exe$/i, '').trim();
-  const displayName = name.toLowerCase().trim();
-  return APP_BRAND_SLUGS[executable] || APP_BRAND_SLUGS[displayName] || null;
+  const candidates = [exe, name].map(normalizeAppIdentity);
+  for (const candidate of candidates) {
+    const compact = candidate.replace(/\\s/g, '');
+    const match = APP_BRAND_SLUGS[candidate] || APP_BRAND_SLUGS[compact];
+    if (match) return match;
+  }
+  return null;
 }
 
 function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
@@ -825,33 +809,59 @@ function isProtectedCandidate(exe: string) {
   return true;
 }
 function friendlyAppName(name: string, exe = '') {
-  const key = (exe || name).toLowerCase().replace(/\.exe$/, '');
-  const known: Record<string, string> = {
-    chrome: 'Google Chrome',
-    msedge: 'Microsoft Edge',
-    firefox: 'Mozilla Firefox',
-    code: 'Visual Studio Code',
-    powerpnt: 'PowerPoint',
-    winword: 'Word',
-    excel: 'Excel',
-    vlc: 'VLC media player',
-    fsquirt: 'Bluetooth File Transfer',
-    snippingtool: 'Snipping Tool',
-    windowsterminal: 'Windows Terminal',
-    telegram: 'Telegram',
-    discord: 'Discord',
-    spotify: 'Spotify',
-    steam: 'Steam',
-    'battle.net': 'Battle.net',
-    battlenet: 'Battle.net',
-    galaxyclient: 'GOG Galaxy',
-    obsidian: 'Obsidian',
-    python: 'Python',
-    pythonw: 'Python',
+  const exeKey = normalizeAppIdentity(exe);
+  const nameKey = normalizeAppIdentity(name);
+  const canonical: Record<string, string> = {
+    'chat gpt': 'ChatGPT', chatgpt: 'ChatGPT', openai: 'ChatGPT',
+    gmail: 'Gmail', 'google mail': 'Gmail',
+    'google chrome': 'Google Chrome', chrome: 'Google Chrome',
+    'microsoft edge': 'Microsoft Edge', edge: 'Microsoft Edge', msedge: 'Microsoft Edge',
+    'mozilla firefox': 'Mozilla Firefox', firefox: 'Mozilla Firefox',
+    'visual studio code': 'Visual Studio Code', vscode: 'Visual Studio Code', code: 'Visual Studio Code',
+    'battle net': 'Battle.net', battlenet: 'Battle.net',
+    'gog galaxy': 'GOG Galaxy', galaxyclient: 'GOG Galaxy',
+    'bluetooth file transfer': 'Bluetooth File Transfer', fsquirt: 'Bluetooth File Transfer',
+    'vlc media player': 'VLC media player', vlc: 'VLC media player',
+    'microsoft teams': 'Microsoft Teams', teams: 'Microsoft Teams',
+    'microsoft outlook': 'Microsoft Outlook', outlook: 'Microsoft Outlook',
+    'microsoft word': 'Microsoft Word', winword: 'Microsoft Word', word: 'Microsoft Word',
+    'microsoft excel': 'Microsoft Excel', excel: 'Microsoft Excel',
+    'microsoft powerpoint': 'Microsoft PowerPoint', powerpnt: 'Microsoft PowerPoint', powerpoint: 'Microsoft PowerPoint',
+    'microsoft onenote': 'Microsoft OneNote', onenote: 'Microsoft OneNote',
+    'windows terminal': 'Windows Terminal', windowsterminal: 'Windows Terminal',
+    python: 'Python', pythonw: 'Python',
+    obsidian: 'Obsidian', discord: 'Discord', spotify: 'Spotify', steam: 'Steam',
+    telegram: 'Telegram', whatsapp: 'WhatsApp', notion: 'Notion', zoom: 'Zoom',
+    'zoom workplace': 'Zoom Workplace', roblox: 'Roblox',
+    'minecraft launcher': 'Minecraft Launcher', minecraft: 'Minecraft',
+    'epic games launcher': 'Epic Games Launcher', epicgameslauncher: 'Epic Games Launcher',
+    'obs studio': 'OBS Studio', obs64: 'OBS Studio', obs: 'OBS Studio',
+    adobephotoshop: 'Adobe Photoshop', photoshop: 'Adobe Photoshop',
+    adobeillustrator: 'Adobe Illustrator', illustrator: 'Adobe Illustrator',
+    premierepro: 'Adobe Premiere Pro', 'adobe premiere pro': 'Adobe Premiere Pro',
+    onedrive: 'OneDrive', 'one drive': 'OneDrive',
+    'google drive': 'Google Drive', googledrive: 'Google Drive',
+    'google docs': 'Google Docs', googledocs: 'Google Docs',
   };
-  if (known[key]) return known[key];
-  const clean = (name || key).replace(/\.exe$/i, '').replace(/[_-]+/g, ' ').trim();
-  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Unknown app';
+  // Prefer the shortcut/product label for browser-hosted apps such as Gmail
+  // and ChatGPT; their executable is only Chrome/Edge's shared PWA host.
+  const browserHost = ['chrome', 'msedge', 'chrome proxy', 'msedge proxy', 'firefox'].includes(exeKey);
+  if (browserHost && canonical[nameKey]) return canonical[nameKey];
+  if (canonical[exeKey]) return canonical[exeKey];
+  if (canonical[nameKey]) return canonical[nameKey];
+
+  const raw = (name || exe || 'Unknown app')
+    .replace(/\\.exe$/i, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[._-]+/g, ' ')
+    .replace(/\\s+/g, ' ')
+    .trim();
+  if (!raw) return 'Unknown app';
+  return raw.split(' ').map(word => {
+    const lower = word.toLowerCase();
+    if (['vpn','pdf','obs','ai','usb','gpu','cpu','ui','ide'].includes(lower)) return lower.toUpperCase();
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+  }).join(' ');
 }
 
 
