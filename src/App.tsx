@@ -64,6 +64,7 @@ import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
 const appIconCache = new Map<string, string>();
+const appIconMisses = new Set<string>();
 const appIconRequests = new Map<string, Promise<string | null>>();
 
 // Vite bundles these SVGs into the app. They are available immediately and
@@ -174,6 +175,11 @@ function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;classNa
       setSource('native');
       return () => { alive = false; };
     }
+    if (appIconMisses.has(key)) {
+      setIcon(null);
+      setSource('fallback');
+      return () => { alive = false; };
+    }
 
     setIcon(null);
     setSource('loading');
@@ -184,6 +190,7 @@ function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;classNa
         .then(value => {
           const src = value ? `data:image/png;base64,${value}` : null;
           if (src) appIconCache.set(key, src);
+          else appIconMisses.add(key);
           return src;
         })
         .catch(() => null)
@@ -202,6 +209,7 @@ function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;classNa
 
   const handleNativeError = () => {
     appIconCache.delete(key);
+    appIconMisses.add(key);
     setIcon(null);
     setSource('fallback');
   };
