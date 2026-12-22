@@ -1884,7 +1884,17 @@ if (-not $path) {
         try {
           $shortcut = $shell.CreateShortcut($file.FullName)
           if ($shortcut.TargetPath -and ([IO.Path]::GetFileName($shortcut.TargetPath) -ieq $Exe)) {
-            if (Test-Path -LiteralPath $shortcut.TargetPath) { $path = $shortcut.TargetPath; break }
+            $iconLocation = [string]$shortcut.IconLocation
+            if ($iconLocation) {
+              $iconCandidate = ($iconLocation -split ',')[0].Trim().Trim('"')
+              if ($iconCandidate -and (Test-Path -LiteralPath $iconCandidate)) {
+                $path = $iconCandidate
+              }
+            }
+            if (-not $path -and (Test-Path -LiteralPath $shortcut.TargetPath)) {
+              $path = $shortcut.TargetPath
+            }
+            if ($path) { break }
           }
         } catch {}
       }
