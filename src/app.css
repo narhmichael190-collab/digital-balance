@@ -4277,3 +4277,158 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .leader-row-v2 > .leader-identity-cluster{gap:8px !important}
   .leader-row-v2 .leader-crest-slot{flex-basis:26px !important;width:26px !important;min-width:26px !important}
 }
+
+
+/* =========================================================
+   LIBA BILANCIA — PLAYFUL, THEME-AWARE DESIGN FOUNDATION
+   Shared component polish. All colour values derive from the
+   equipped reward theme and the selected light/dark appearance.
+   ========================================================= */
+:root{
+  --ui-surface-sidebar:color-mix(in srgb,var(--bg) 84%,var(--panel) 16%);
+  --ui-surface-raised:color-mix(in srgb,var(--panel) 94%,var(--accent) 6%);
+  --ui-surface-soft:color-mix(in srgb,var(--panel2) 88%,var(--accent) 12%);
+  --ui-surface-hover:color-mix(in srgb,var(--panel) 88%,var(--accent) 12%);
+  --ui-outline:color-mix(in srgb,var(--line) 82%,var(--accent) 18%);
+  --ui-radius-card:18px;
+  --ui-radius-control:12px;
+  --ui-radius-small:9px;
+  --ui-motion:160ms;
+}
+html,body,#root{font-family:var(--app-font,Inter,ui-sans-serif,system-ui,sans-serif)}
+button,input,select,textarea{font-family:inherit}
+:where(button,a,input,select,textarea,[tabindex]):focus-visible{
+  outline:2px solid color-mix(in srgb,var(--accent) 78%,white 22%);
+  outline-offset:3px;
+}
+.sidebar{
+  background:linear-gradient(180deg,var(--ui-surface-sidebar),color-mix(in srgb,var(--bg) 94%,var(--panel) 6%));
+  border-right-color:var(--ui-outline);
+}
+.brand strong{color:var(--text)}
+.brand span{color:var(--muted)}
+.nav-list{gap:7px}
+.nav-item{
+  min-height:42px;
+  border-radius:var(--ui-radius-control);
+  color:var(--muted);
+  transition:background var(--ui-motion) ease,color var(--ui-motion) ease,transform var(--ui-motion) ease,box-shadow var(--ui-motion) ease;
+}
+.nav-item:hover{
+  background:var(--ui-surface-hover);
+  color:var(--text);
+  transform:translateX(2px);
+}
+.nav-item.active{
+  color:var(--text);
+  background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 17%,var(--panel)),color-mix(in srgb,var(--accent) 7%,var(--panel2)));
+  box-shadow:inset 3px 0 0 var(--accent),inset 0 0 0 1px color-mix(in srgb,var(--accent) 18%,transparent);
+}
+.sidebar-bottom{border-top-color:var(--ui-outline)}
+.coin-mini{
+  background:linear-gradient(145deg,var(--ui-surface-raised),var(--ui-surface-soft));
+  border:1px solid var(--ui-outline);
+  border-radius:var(--ui-radius-control);
+}
+.coin-mini span,.coin-mini strong{color:var(--text)}
+.pause-btn{
+  border-color:var(--ui-outline);
+  background:var(--ui-surface-raised);
+  color:var(--text);
+  border-radius:var(--ui-radius-control);
+  transition:background var(--ui-motion) ease,border-color var(--ui-motion) ease;
+}
+.pause-btn:hover{background:var(--ui-surface-hover);border-color:var(--accent)}
+.main-pane{min-width:0}
+.panel,.hero-card,.stat-card,.momentum-strip,.shop-hero{
+  border-radius:var(--ui-radius-card);
+  border-color:var(--ui-outline);
+}
+.panel{
+  background:linear-gradient(150deg,var(--ui-surface-raised),var(--panel2));
+}
+.hero-card,.stat-card,.momentum-strip,.shop-hero{
+  background:linear-gradient(145deg,var(--ui-surface-raised),var(--panel2));
+}
+.stat-card,.panel,.hero-main,.shop-hero,.momentum-strip{
+  transition:border-color var(--ui-motion) ease,box-shadow var(--ui-motion) ease;
+}
+.stat-card:hover,.reward-card:hover{
+  border-color:color-mix(in srgb,var(--accent) 42%,var(--line));
+}
+.primary-btn,.ghost-btn,.danger-btn,.command-btn,.mode-switch,.profile-chip,
+.reward-tabs button,.duration-row button,.app-chip{
+  border-radius:var(--ui-radius-control);
+}
+.primary-btn{
+  background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 78%,var(--accent2)));
+  color:color-mix(in srgb,var(--bg) 88%,black 12%);
+  border-color:color-mix(in srgb,var(--accent) 72%,var(--line));
+  box-shadow:0 7px 18px color-mix(in srgb,var(--accent) 17%,transparent);
+  transition:transform var(--ui-motion) ease,filter var(--ui-motion) ease,box-shadow var(--ui-motion) ease;
+}
+.primary-btn:hover:not(:disabled){
+  transform:translateY(-1px);
+  filter:saturate(1.08) brightness(1.04);
+  box-shadow:0 10px 22px color-mix(in srgb,var(--accent) 22%,transparent);
+}
+.ghost-btn,.command-btn{
+  background:var(--ui-surface-raised);
+  border-color:var(--ui-outline);
+  color:var(--text);
+  transition:background var(--ui-motion) ease,border-color var(--ui-motion) ease;
+}
+.ghost-btn:hover,.command-btn:hover{
+  background:var(--ui-surface-hover);
+  border-color:color-mix(in srgb,var(--accent) 45%,var(--line));
+}
+.mode-switch{
+  background:var(--ui-surface-soft);
+  border-color:var(--ui-outline);
+}
+.mode-switch button{border-radius:9px}
+.mode-switch button.selected{
+  background:color-mix(in srgb,var(--accent) 22%,var(--panel));
+  color:var(--text);
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 36%,transparent);
+}
+.profile-chip{
+  background:var(--ui-surface-raised);
+  border-color:var(--ui-outline);
+}
+.notice{
+  background:color-mix(in srgb,var(--accent) 9%,var(--panel));
+  border-color:color-mix(in srgb,var(--accent) 28%,var(--line));
+  color:var(--text);
+  border-radius:var(--ui-radius-control);
+}
+.progress,.bar{
+  background:color-mix(in srgb,var(--panel2) 78%,var(--line));
+}
+.progress span,.bar span{box-shadow:none}
+.reward-card,.earning-card{
+  border-radius:var(--ui-radius-card);
+  border-color:var(--ui-outline);
+}
+.reward-art{
+  background:radial-gradient(circle at 50% 40%,color-mix(in srgb,var(--reward-accent,var(--accent)) 20%,transparent),transparent 66%),var(--ui-surface-soft);
+}
+.reward-art span{text-shadow:0 5px 18px color-mix(in srgb,var(--reward-accent,var(--accent)) 24%,transparent)}
+.consistency-day{
+  border-radius:var(--ui-radius-control);
+  transition:background var(--ui-motion) ease,border-color var(--ui-motion) ease,transform var(--ui-motion) ease;
+}
+.consistency-day:hover{transform:translateY(-2px);border-color:color-mix(in srgb,var(--accent) 42%,var(--line))}
+.focus-history-row,.metric-list>div,.rule-row{border-color:var(--ui-outline)}
+:root[data-appearance="light"] .sidebar{color:var(--text)}
+:root[data-appearance="light"] .nav-item{color:var(--muted)}
+:root[data-appearance="light"] .nav-item.active{color:var(--text)}
+:root[data-appearance="light"] .pause-btn,
+:root[data-appearance="light"] .ghost-btn,
+:root[data-appearance="light"] .command-btn{color:var(--text)}
+@media(prefers-reduced-motion:reduce){
+  .nav-item,.primary-btn,.ghost-btn,.command-btn,.pause-btn,.stat-card,.consistency-day,.reward-card{
+    transition:none!important;
+  }
+  .nav-item:hover,.primary-btn:hover:not(:disabled),.consistency-day:hover{transform:none}
+}
