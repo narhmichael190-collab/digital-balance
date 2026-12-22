@@ -4320,3 +4320,142 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   background:color-mix(in srgb,var(--accent) 15%,#f8fafc)!important;
   border-color:color-mix(in srgb,var(--accent) 55%,#aab7c5)!important;
 }
+
+
+/* Playful Control refresh — clearer setup flow, friendly cards, theme-aware accents. */
+.control-v2{display:grid;gap:16px}
+.control-v2 .control-hero{
+  position:relative;display:flex;align-items:center;justify-content:space-between;gap:24px;
+  padding:25px 26px;overflow:hidden;
+  background:radial-gradient(circle at 88% 18%,color-mix(in srgb,var(--accent) 16%,transparent),transparent 34%),linear-gradient(145deg,color-mix(in srgb,var(--panel) 96%,white 4%),var(--panel2));
+}
+.control-v2 .control-hero:after{
+  content:"🛡️";position:absolute;right:150px;bottom:-20px;font-size:92px;opacity:.075;
+  transform:rotate(-12deg);pointer-events:none;
+}
+.control-v2 .control-hero>div:first-child{position:relative;z-index:1;max-width:690px}
+.control-v2 .control-hero h2{margin-top:8px;font-size:clamp(23px,2.1vw,30px);line-height:1.12}
+.control-v2 .control-hero p{max-width:620px;margin-top:9px;color:var(--muted);font-size:12px;line-height:1.65}
+.control-v2 .control-summary{
+  position:relative;z-index:1;min-width:112px;padding:13px 16px;text-align:center;
+  border:1px solid color-mix(in srgb,var(--accent) 32%,var(--line));border-radius:17px;
+  background:color-mix(in srgb,var(--accent) 8%,var(--panel));box-shadow:0 10px 28px color-mix(in srgb,var(--accent) 9%,transparent);
+}
+.control-v2 .control-summary strong{display:block;color:var(--accent);font-size:29px;line-height:1;font-weight:950}
+.control-v2 .control-summary span{display:block;margin-top:6px;color:var(--muted);font-size:9px;font-weight:850;letter-spacing:.08em;text-transform:uppercase}
+.control-v2 .control-builder{
+  padding:22px;border-color:color-mix(in srgb,var(--accent) 24%,var(--line));
+  background:linear-gradient(145deg,color-mix(in srgb,var(--accent) 5%,var(--panel)),var(--panel2));
+}
+.control-v2 .builder-head{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:16px}
+.control-v2 .builder-head h3{margin-top:5px;font-size:19px}
+.control-v2 .builder-head .mini-pill,.control-v2 .panel-head .mini-pill{
+  background:color-mix(in srgb,var(--accent) 10%,var(--panel2));color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));letter-spacing:.07em;
+}
+.control-v2 .app-picker-trigger{
+  width:100%;min-height:72px;display:flex;align-items:center;gap:13px;padding:12px 15px;
+  border:1px solid var(--line);border-radius:14px;text-align:left;
+  background:color-mix(in srgb,var(--panel2) 86%,var(--accent) 4%);color:var(--text);
+  transition:border-color .16s,background .16s,transform .16s;
+}
+.control-v2 .app-picker-trigger:hover{border-color:color-mix(in srgb,var(--accent) 58%,var(--line));background:color-mix(in srgb,var(--accent) 7%,var(--panel2))}
+.control-v2 .app-picker-trigger-icon{
+  width:44px;height:44px;display:grid;place-items:center;flex:none;border-radius:13px;
+  color:var(--accent);font-size:20px;font-weight:950;
+  background:color-mix(in srgb,var(--accent) 14%,var(--panel));border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));
+}
+.control-v2 .app-picker-trigger>span:nth-child(2){display:grid;gap:4px;min-width:0;flex:1}
+.control-v2 .app-picker-trigger strong{font-size:13px;color:var(--text)}
+.control-v2 .app-picker-trigger small{font-size:9px;color:var(--muted);overflow-wrap:anywhere}
+.control-v2 .app-picker-trigger-arrow{font-size:21px;color:var(--accent);padding:0 5px}
+.control-v2 .control-fields{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:12px;margin-top:17px}
+.control-v2 .control-fields label{display:grid;gap:7px;min-width:0}
+.control-v2 .control-fields label>span{font-size:9px;font-weight:850;letter-spacing:.07em;color:var(--muted);text-transform:uppercase}
+.control-v2 .control-fields input{
+  width:100%;min-height:41px;padding:10px 11px;border:1px solid var(--line);border-radius:10px;
+  background:var(--panel2);color:var(--text);outline:none;font-size:11px;
+}
+.control-v2 .control-fields input:focus{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+.control-v2 .quick-times{display:flex;align-items:center;gap:7px;margin:13px 0 16px}
+.control-v2 .quick-times:before{content:"QUICK SET";margin-right:3px;color:var(--muted);font-size:8px;font-weight:900;letter-spacing:.09em}
+.control-v2 .quick-times button{
+  min-width:48px;padding:7px 10px;border:1px solid var(--line);border-radius:999px;
+  background:var(--panel2);color:var(--muted);font-size:9px;font-weight:850;
+}
+.control-v2 .quick-times button:hover{border-color:var(--accent);color:var(--accent);background:color-mix(in srgb,var(--accent) 8%,var(--panel2))}
+.control-v2 .control-builder>.primary-btn{min-width:170px;min-height:39px}
+.control-v2 .control-note{
+  display:flex;align-items:center;gap:11px;margin-top:17px;padding:12px 14px;
+  border:1px dashed color-mix(in srgb,var(--accent) 38%,var(--line));border-radius:12px;
+  background:color-mix(in srgb,var(--accent) 5%,var(--panel2));
+}
+.control-v2 .control-note strong{flex:none;color:var(--accent);font-size:10px}
+.control-v2 .control-note span{color:var(--muted);font-size:9px;line-height:1.5}
+.control-v2 .protection-rules,.control-v2 .focus-blocklist{padding:21px}
+.control-v2 .protection-rules .panel-head,.control-v2 .focus-blocklist .panel-head{margin-bottom:9px}
+.control-v2 .protection-rules .panel-head h3,.control-v2 .focus-blocklist .panel-head h3{font-size:16px}
+.control-v2 .protection-row{
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  margin-top:9px;padding:12px 13px;border:1px solid var(--line);border-radius:13px;
+  background:color-mix(in srgb,var(--panel2) 90%,transparent);
+}
+.control-v2 .protection-app{display:flex;align-items:center;gap:11px;min-width:0}
+.control-v2 .protection-icon{
+  width:37px;height:37px;display:grid;place-items:center;flex:none;border-radius:11px;
+  background:color-mix(in srgb,var(--accent) 12%,var(--panel));color:var(--accent);
+  border:1px solid color-mix(in srgb,var(--accent) 22%,var(--line));font-size:15px;font-weight:950;
+}
+.control-v2 .protection-app>div{min-width:0}
+.control-v2 .protection-app strong{display:block;color:var(--text);font-size:11px}
+.control-v2 .protection-app small{display:block;margin-top:4px;color:var(--muted);font-size:9px;line-height:1.4}
+.control-v2 .protection-status{display:flex;align-items:center;gap:8px;flex:none;color:var(--muted);font-size:9px;font-weight:800}
+.control-v2 .protection-status .action-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 13%,transparent)}
+.control-v2 .protection-status .action-dot.warn{background:#eab308}
+.control-v2 .protection-status .action-dot.close{background:#f97316}
+.control-v2 .protection-status .action-dot.block{background:var(--danger)}
+.control-v2 .protection-status .text-btn{margin-left:7px;padding:6px 8px;border-radius:8px;background:color-mix(in srgb,var(--danger) 8%,transparent);color:var(--danger)}
+.control-v2 .protection-rules .empty{margin-top:12px;padding:17px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);font-size:10px;line-height:1.55}
+.control-v2 .focus-blocklist>p{max-width:900px;margin-top:8px;color:var(--muted);font-size:10px;line-height:1.6}
+.control-v2 .focus-blocklist .chip-grid{gap:8px;margin-top:16px}
+.control-v2 .focus-blocklist .app-chip{
+  padding:9px 12px;border-radius:999px;background:var(--panel2);color:var(--muted);
+  border:1px solid var(--line);font-size:9px;font-weight:750;
+}
+.control-v2 .focus-blocklist .app-chip.selected{
+  color:var(--accent);border-color:color-mix(in srgb,var(--accent) 52%,var(--line));
+  background:color-mix(in srgb,var(--accent) 11%,var(--panel2));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 10%,transparent);
+}
+.control-v2 .focus-blocklist .app-chip:hover{border-color:var(--accent)}
+.app-picker .app-picker-item{border-radius:12px}
+.app-picker .app-picker-item.selected{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,var(--panel2))}
+:root[data-appearance="light"] .control-v2 .control-hero p,
+:root[data-appearance="light"] .control-v2 .control-fields label>span,
+:root[data-appearance="light"] .control-v2 .app-picker-trigger small,
+:root[data-appearance="light"] .control-v2 .control-note span,
+:root[data-appearance="light"] .control-v2 .protection-app small,
+:root[data-appearance="light"] .control-v2 .protection-status,
+:root[data-appearance="light"] .control-v2 .focus-blocklist>p{
+  color:#526174!important;
+}
+:root[data-appearance="light"] .control-v2 .control-fields input,
+:root[data-appearance="light"] .control-v2 .app-picker-trigger,
+:root[data-appearance="light"] .control-v2 .protection-row,
+:root[data-appearance="light"] .control-v2 .focus-blocklist .app-chip{
+  color:#1e293b;
+}
+@media(max-width:1050px){
+  .control-v2 .control-fields{grid-template-columns:1fr 1fr}
+  .control-v2 .control-fields label:last-child{grid-column:1/-1}
+}
+@media(max-width:760px){
+  .control-v2 .control-hero{align-items:flex-start;padding:20px}
+  .control-v2 .control-summary{min-width:84px;padding:11px}
+  .control-v2 .control-summary strong{font-size:24px}
+  .control-v2 .control-fields{grid-template-columns:1fr}
+  .control-v2 .control-fields label:last-child{grid-column:auto}
+  .control-v2 .protection-row{align-items:flex-start;flex-direction:column}
+  .control-v2 .protection-status{width:100%;justify-content:flex-end}
+  .control-v2 .control-note{align-items:flex-start;flex-direction:column;gap:5px}
+}
