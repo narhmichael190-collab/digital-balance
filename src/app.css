@@ -4690,3 +4690,56 @@ button,input,select,textarea{font-family:inherit}
  .app-shell[data-view="Overview"] .home-primary-score{display:none!important}
  .app-shell[data-view="Overview"] .home-support-grid{grid-template-columns:1fr!important}
 }
+
+
+/* Home polish pass: readable, playful icons and a clean focus ring. */
+.app-shell[data-view="Overview"] .home-stat-card{
+  min-height:184px!important;
+  padding:22px 24px!important;
+  border-radius:22px!important;
+  gap:0!important;
+}
+.app-shell[data-view="Overview"] .home-stat-head{
+  align-items:center!important;
+  gap:14px!important;
+  font-size:12px!important;
+}
+.app-shell[data-view="Overview"] .home-stat-icon.home-stat-sticker{
+  width:64px!important;
+  height:64px!important;
+  min-width:64px!important;
+  border-radius:20px!important;
+  display:grid!important;
+  place-items:center!important;
+  font-size:38px!important;
+  line-height:1!important;
+  font-family:"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji",sans-serif!important;
+  box-shadow:0 5px 14px color-mix(in srgb,var(--accent) 12%,transparent)!important;
+}
+.app-shell[data-view="Overview"] .home-stat-card:nth-child(2) .home-stat-icon.home-stat-sticker{
+  background:color-mix(in srgb,var(--accent2) 13%,var(--panel2))!important;
+  border-color:color-mix(in srgb,var(--accent2) 25%,var(--line))!important;
+}
+.app-shell[data-view="Overview"] .home-stat-card:nth-child(3) .home-stat-icon.home-stat-sticker{
+  background:color-mix(in srgb,#f4b84a 14%,var(--panel2))!important;
+  border-color:color-mix(in srgb,#f4b84a 25%,var(--line))!important;
+}
+.app-shell[data-view="Overview"] .home-stat-card>strong{margin-top:15px!important}
+.app-shell[data-view="Overview"] .home-stat-card>small{font-size:11px!important}
+.app-shell[data-view="Overview"] .home-primary-score{z-index:3!important}
+.app-shell[data-view="Overview"] .home-primary-score .score-ring:after{
+  background:var(--panel)!important;
+  opacity:1!important;
+}
+.app-shell[data-view="Overview"] .home-primary-accent{z-index:0!important;opacity:.28!important}
+.app-shell[data-view="Overview"] .home-primary-copy{position:relative!important;z-index:2!important}
+.app-shell[data-view="Overview"] .home-primary-focus{
+  min-height:258px!important;
+  border-radius:24px!important;
+}
+.app-shell[data-view="Overview"] .home-primary-focus .score-ring{
+  width:178px!important;height:178px!important;
+}
+.app-shell[data-view="Overview"] .home-primary-focus .score-ring:after{inset:10px!important}
+.app-shell[data-view="Overview"] .home-primary-focus .score-ring span{font-size:31px!important}
+.app-shell[data-view="Overview"] .home-primary-focus .score-ring small{font-size:11px!important}
