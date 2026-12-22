@@ -65,136 +65,155 @@ const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
 const appIconCache = new Map<string, string>();
 const appIconRequests = new Map<string, Promise<string | null>>();
-const brandIconCache = new Map<string, string>();
-const brandIconRequests = new Map<string, Promise<string | null>>();
-const BRAND_ICON_STORAGE_PREFIX = 'liba-bilancia-brand-icon-v1:';
 
-function loadBrandIcon(slug: string): Promise<string | null> {
-  const cached=brandIconCache.get(slug);
-  if(cached)return Promise.resolve(cached);
-  try {
-    const saved=localStorage.getItem(BRAND_ICON_STORAGE_PREFIX+slug);
-    if(saved?.startsWith('data:image/svg+xml')) {
-      brandIconCache.set(slug,saved);
-      return Promise.resolve(saved);
-    }
-  } catch {}
+// Vite bundles these SVGs into the app. They are available immediately and
+// continue working with no internet connection.
+const bundledAppIcons = import.meta.glob('./assets/app-icons/*.svg', {
+  eager: true,
+  query: '?url',
+  import: 'default',
+}) as Record<string, string>;
 
-  let request=brandIconRequests.get(slug);
-  if(!request) {
-    request=fetch(`https://cdn.simpleicons.org/${slug}`)
-      .then(async response=>{
-        if(!response.ok) return null;
-        const svg=await response.text();
-        if(!svg.includes('<svg')) return null;
-        const dataUrl=`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-        brandIconCache.set(slug,dataUrl);
-        try { localStorage.setItem(BRAND_ICON_STORAGE_PREFIX+slug,dataUrl); } catch {}
-        return dataUrl;
-      })
-      .catch(()=>null)
-      .finally(()=>{brandIconRequests.delete(slug);});
-    brandIconRequests.set(slug,request);
-  }
-  return request;
-}
-
-// Brand fallbacks cover common targets even when they are not installed on this PC.
-// Native Windows icons remain the first choice; downloaded brand marks are cached
-// locally so they remain available when the app is used offline later.
 const APP_BRAND_SLUGS: Record<string, string> = {
-  msedge: 'microsoftedge', 'microsoft edge': 'microsoftedge',
-  chrome: 'googlechrome', 'google chrome': 'googlechrome',
-  firefox: 'firefoxbrowser', 'mozilla firefox': 'firefoxbrowser',
-  discord: 'discord', spotify: 'spotify', steam: 'steam',
-  telegram: 'telegram', whatsapp: 'whatsapp', vlc: 'videolan',
-  code: 'visualstudiocode', 'visual studio code': 'visualstudiocode',
-  notion: 'notion', obsidian: 'obsidian', zoom: 'zoom',
-  robloxplayerbeta: 'roblox', roblox: 'roblox',
-  minecraftlauncher: 'minecraft', minecraft: 'minecraft',
-  epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
-  'battle.net': 'battledotnet', battlenet: 'battledotnet',
-  galaxyclient: 'gogdotcom', 'gog galaxy': 'gogdotcom',
-  teams: 'microsoftteams', 'microsoft teams': 'microsoftteams',
-  outlook: 'microsoftoutlook', winword: 'microsoftword', word: 'microsoftword',
-  excel: 'microsoftexcel', powerpnt: 'microsoftpowerpoint',
-  onenote: 'microsoftonenote', onedrive: 'onedrive',
-  youtube: 'youtube', twitch: 'twitch', reddit: 'reddit',
-  instagram: 'instagram', tiktok: 'tiktok', netflix: 'netflix',
-  slack: 'slack', github: 'github', gitlab: 'gitlab', figma: 'figma',
-  postman: 'postman', notepadplusplus: 'notepadplusplus',
-  blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
-  capcut: 'capcut', canva: 'canva', photoshop: 'adobephotoshop',
-  illustrator: 'adobeillustrator', premiere: 'adobepremierepro',
-  windowsterminal: 'windowsterminal', powershell: 'powershell',
+  msedge: 'microsoftedge',
+  'microsoft edge': 'microsoftedge',
+  chrome: 'googlechrome',
+  'google chrome': 'googlechrome',
+  firefox: 'firefoxbrowser',
+  'mozilla firefox': 'firefoxbrowser',
+  discord: 'discord',
+  spotify: 'spotify',
+  steam: 'steam',
+  telegram: 'telegram',
+  whatsapp: 'whatsapp',
+  vlc: 'vlcmediaplayer',
+  'vlc media player': 'vlcmediaplayer',
+  code: 'visualstudiocode',
+  'visual studio code': 'visualstudiocode',
+  notion: 'notion',
+  obsidian: 'obsidian',
+  zoom: 'zoom',
+  robloxplayerbeta: 'roblox',
+  roblox: 'roblox',
+  minecraftlauncher: 'minecraft',
+  minecraft: 'minecraft',
+  epicgameslauncher: 'epicgames',
+  'epic games launcher': 'epicgames',
+  'battle.net': 'battledotnet',
+  battlenet: 'battledotnet',
+  'battle.net launcher': 'battledotnet',
+  galaxyclient: 'gogdotcom',
+  'gog galaxy': 'gogdotcom',
+  teams: 'microsoftteams',
+  'microsoft teams': 'microsoftteams',
+  outlook: 'microsoftoutlook',
+  winword: 'microsoftword',
+  word: 'microsoftword',
+  excel: 'microsoftexcel',
+  powerpnt: 'microsoftpowerpoint',
+  onenote: 'microsoftonenote',
+  onedrive: 'onedrive',
+  youtube: 'youtube',
+  twitch: 'twitch',
+  reddit: 'reddit',
+  instagram: 'instagram',
+  tiktok: 'tiktok',
+  netflix: 'netflix',
+  slack: 'slack',
+  github: 'github',
+  gitlab: 'gitlab',
+  figma: 'figma',
+  postman: 'postman',
+  notepadplusplus: 'notepadplusplus',
+  blender: 'blender',
+  obs64: 'obsstudio',
+  obs: 'obsstudio',
+  capcut: 'capcut',
+  canva: 'canva',
+  photoshop: 'adobephotoshop',
+  illustrator: 'adobeillustrator',
+  premiere: 'adobepremierepro',
+  windowsterminal: 'windowsterminal',
+  powershell: 'powershell',
+  python: 'python',
+  pythonw: 'python',
 };
 
 function getAppBrandSlug(exe: string, name: string) {
-  const executable = exe.toLowerCase().replace(/\.exe$/i, '').trim();
+  const executable = exe.toLowerCase().replace(/\\.exe$/i, '').trim();
   const displayName = name.toLowerCase().trim();
   return APP_BRAND_SLUGS[executable] || APP_BRAND_SLUGS[displayName] || null;
 }
 
 function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
-  const key=exe.toLowerCase();
-  const brandSlug=getAppBrandSlug(exe,name);
-  const [icon,setIcon]=useState<string|null>(()=>appIconCache.get(key)??null);
-  const [source,setSource]=useState<'loading'|'native'|'brand'|'fallback'>(()=>appIconCache.has(key)?'native':'loading');
+  const key = exe.toLowerCase();
+  const brandSlug = getAppBrandSlug(exe, name);
+  const bundledBrandIcon = brandSlug
+    ? bundledAppIcons[`./assets/app-icons/${brandSlug}.svg`] ?? null
+    : null;
+  const [icon, setIcon] = useState<string | null>(() =>
+    bundledBrandIcon ?? appIconCache.get(key) ?? null
+  );
+  const [source, setSource] = useState<'loading'|'native'|'brand'|'fallback'>(() =>
+    bundledBrandIcon ? 'brand' : appIconCache.has(key) ? 'native' : 'loading'
+  );
 
-  useEffect(()=>{
-    let alive=true;
-    const cached=appIconCache.get(key);
-    if(cached){setIcon(cached);setSource('native');return ()=>{alive=false;};}
+  useEffect(() => {
+    let alive = true;
 
-    let request=appIconRequests.get(key);
-    if(!request){
-      request=invoke<string|null>('get_app_icon',{exe})
-        .then(value=>{
-          const src=value?`data:image/png;base64,${value}`:null;
-          if(src) appIconCache.set(key,src);
-          return src;
-        })
-        .catch(()=>null)
-        .finally(()=>{appIconRequests.delete(key);});
-      appIconRequests.set(key,request);
+    // Brand assets are local package files: render them before asking Windows
+    // to inspect a process or executable. No network request is ever needed.
+    if (bundledBrandIcon) {
+      setIcon(bundledBrandIcon);
+      setSource('brand');
+      return () => { alive = false; };
     }
-    void request.then(async value=>{
-      if(!alive)return;
-      if(value) {
-        setIcon(value);
-        setSource('native');
-        return;
-      }
-      const brand=brandSlug?await loadBrandIcon(brandSlug):null;
-      if(!alive)return;
-      setIcon(brand);
-      setSource(brand?'brand':'fallback');
-    });
-    return ()=>{alive=false;};
-  },[key,exe,brandSlug]);
 
-  const handleNativeError=async()=>{
-    appIconCache.delete(key);
+    const cached = appIconCache.get(key);
+    if (cached) {
+      setIcon(cached);
+      setSource('native');
+      return () => { alive = false; };
+    }
+
     setIcon(null);
     setSource('loading');
-    const brand=brandSlug?await loadBrandIcon(brandSlug):null;
-    setIcon(brand);
-    setSource(brand?'brand':'fallback');
-  };
-  const handleBrandError=()=>{
-    if(brandSlug) {
-      brandIconCache.delete(brandSlug);
-      try { localStorage.removeItem(BRAND_ICON_STORAGE_PREFIX+brandSlug); } catch {}
+
+    let request = appIconRequests.get(key);
+    if (!request) {
+      request = invoke<string | null>('get_app_icon', { exe })
+        .then(value => {
+          const src = value ? `data:image/png;base64,${value}` : null;
+          if (src) appIconCache.set(key, src);
+          return src;
+        })
+        .catch(() => null)
+        .finally(() => { appIconRequests.delete(key); });
+      appIconRequests.set(key, request);
     }
+
+    void request.then(value => {
+      if (!alive) return;
+      setIcon(value);
+      setSource(value ? 'native' : 'fallback');
+    });
+
+    return () => { alive = false; };
+  }, [key, exe, bundledBrandIcon]);
+
+  const handleNativeError = () => {
+    appIconCache.delete(key);
     setIcon(null);
     setSource('fallback');
   };
 
-  return <span className={className} data-icon-source={source}>
-    {icon && source!=='fallback'
-      ? <img src={icon} alt="" draggable={false} onError={source==='native'?handleNativeError:handleBrandError}/>
-      : <span className="app-icon-fallback">{(name||exe).trim().slice(0,1).toUpperCase()}</span>}
-  </span>;
+  return (
+    <span className={className} data-icon-source={source}>
+      {icon && source !== 'fallback'
+        ? <img src={icon} alt="" draggable={false} onError={handleNativeError} />
+        : <span className="app-icon-fallback">{(name || exe).trim().slice(0, 1).toUpperCase()}</span>}
+    </span>
+  );
 }
 
 type FocusAlarmDefinition = {
