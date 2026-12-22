@@ -2851,7 +2851,8 @@ foreach ($root in $uninstallRoots) {
   }
 }
 
-Sort-Object Exe -Unique |
+@($items | Where-Object { $_.Exe }) |
+  Sort-Object Exe -Unique |
   ConvertTo-Json -Compress
 "#;
 
