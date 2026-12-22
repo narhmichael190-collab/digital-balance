@@ -63,6 +63,28 @@ import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
+const appIconCache = new Map<string, string | null>();
+const appIconRequests = new Map<string, Promise<string | null>>();
+function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
+  const key=exe.toLowerCase();
+  const [icon,setIcon]=useState<string|null>(()=>appIconCache.get(key)??null);
+  useEffect(()=>{
+    let alive=true;
+    if(appIconCache.has(key)){setIcon(appIconCache.get(key)??null);return;}
+    let request=appIconRequests.get(key);
+    if(!request){
+      request=invoke<string|null>('get_app_icon',{exe}).catch(()=>null).then(value=>{
+        const src=value?(`data:image/png;base64,${value}`):null;
+        appIconCache.set(key,src);appIconRequests.delete(key);return src;
+      });
+      appIconRequests.set(key,request);
+    }
+    void request.then(value=>{if(alive)setIcon(value);});
+    return ()=>{alive=false;};
+  },[key,exe]);
+  return <span className={className}>{icon?<img src={icon} alt="" draggable={false}/>:<span className="app-icon-fallback">{(name||exe).trim().slice(0,1).toUpperCase()}</span>}</span>;
+}
+
 type FocusAlarmDefinition = {
   id: string;
   name: string;
@@ -3437,7 +3459,8 @@ function FocusPage({
                       )
                     }
                   >
-                    <span>{app.name}</span>
+                    <AppIcon exe={app.exe} name={app.name} className="focus-clean-app-icon"/>
+                    <span className="focus-clean-app-name">{app.name}</span>
                     {selected && <span className="focus-clean-check">✓</span>}
                   </button>
                 );
@@ -3527,7 +3550,7 @@ function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;p
       <div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div>
       <div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}>
         <span className="rank-num">#{String(i+1).padStart(2,'0')}</span>
-        <div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div>
+        <AppIcon exe={app.exe} name={app.name} className="rank-app-icon"/><div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div>
         <b>{time(app.secs)}</b>
       </div>)}</div>
     </section>
@@ -3547,7 +3570,7 @@ function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{
       <div className="app-picker-head"><div><span className="section-label">APP LIBRARY</span><h3 id="app-picker-title">Choose an app</h3><p>Search installed desktop apps, recent apps, or currently running apps.</p><small className="app-picker-count">{apps.length} available targets {loading ? '· refreshing…' : ''}</small></div><div className="app-picker-head-actions"><button className="ghost-btn small" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh library'}</button><button className="icon-close" onClick={onClose} aria-label="Close app picker">×</button></div></div>
       <div className="app-picker-search"><span>⌕</span><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();onClose();}}} placeholder="Search apps…"/><kbd>ESC</kbd></div>
       <div className="app-picker-tabs">{([['all','All apps'],['installed','Installed'],['running','Running now'],['recent','Recently used']] as const).map(([id,label])=><button key={id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}</div>
-      <div className="app-picker-grid">{grouped.map(app=><button key={app.exe} className={`app-picker-item ${value.toLowerCase()===app.exe.toLowerCase()?'selected':''}`} onClick={()=>{onChange(app.exe);onClose();}}><span className="app-picker-icon">{friendlyAppName(app.name,app.exe).slice(0,1).toUpperCase()}</span><span><strong>{app.name}</strong><small>{app.running?'Running now':app.installed?'Installed on this PC':app.recent?'Recently used':'Available target'}</small></span>{value.toLowerCase()===app.exe.toLowerCase()&&<b>✓</b>}</button>)}
+      <div className="app-picker-grid">{grouped.map(app=><button key={app.exe} className={`app-picker-item ${value.toLowerCase()===app.exe.toLowerCase()?'selected':''}`} onClick={()=>{onChange(app.exe);onClose();}}><AppIcon exe={app.exe} name={app.name} className="app-picker-icon"/><span><strong>{app.name}</strong><small>{app.running?'Running now':app.installed?'Installed on this PC':app.recent?'Recently used':'Available target'}</small></span>{value.toLowerCase()===app.exe.toLowerCase()&&<b>✓</b>}</button>)}
       {!grouped.length&&<div className="app-picker-empty"><strong>{loading?'Loading app library…':'No matching app'}</strong><span>{error || 'Search by app name or executable. Installed apps can be selected even while closed.'}</span>{canUseManual&&<button className="ghost-btn small" onClick={()=>{onChange(manualTarget);onClose();}}>Use {manualTarget} as target</button>}</div>}</div>
     </div>
   </div>;
@@ -3576,13 +3599,13 @@ function ControlPage({data,topApps,runningApps,protectionApps,protectionAppsLoad
   return <div className="control-v2">
     <section className="control-hero panel"><div><span className="section-label">CONTROL CENTER</span><h2>Protect the apps that pull you away.</h2><p>Rules stay local to this device. Choose an app, set the limit, then decide exactly how Liba Bilancia responds.</p></div><div className="control-summary"><strong>{configured.length}</strong><span>active rules</span></div></section>
     <section className="control-builder panel" data-onboarding-target="control-protection"><div className="builder-head"><div><span className="section-label">APP PROTECTION</span><h3>Choose your app</h3></div><span className="mini-pill">APP TARGETS</span></div>
-      <button className="app-picker-trigger" type="button" onClick={()=>setPickerOpen(true)} aria-haspopup="dialog" aria-expanded={pickerOpen}><span className="app-picker-trigger-icon">{selectedName.slice(0,1).toUpperCase()}</span><span><strong>{selectedName}</strong><small>{selected}</small></span><span className="app-picker-trigger-arrow">⌄</span></button>
+      <button className="app-picker-trigger" type="button" onClick={()=>setPickerOpen(true)} aria-haspopup="dialog" aria-expanded={pickerOpen}><AppIcon exe={selected} name={selectedName} className="app-picker-trigger-icon"/><span><strong>{selectedName}</strong><small>{selected}</small></span><span className="app-picker-trigger-arrow">⌄</span></button>
       <div className="control-fields"><label><span>{scope==='Daily'?'Minutes / day':'Total minutes'}</span><input type="number" min="1" step="1" value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label><label><span>Scope</span><SmartSelect value={scope} onChange={v=>setScope(v as LimitScope)} options={[{value:'Daily',label:'Daily'},{value:'UntilDate',label:'Until date'}]}/></label><label><span>Action</span><SmartSelect value={action} onChange={v=>setAction(v as LimitAction)} options={[{value:'Warn',label:'Warn — 3 chances'},{value:'Close',label:'Close'},{value:'Block',label:'Block'}]}/></label>{scope==='UntilDate'&&<label><span>Deadline</span><input type="datetime-local" value={expiresAt} onChange={e=>setExpiresAt(e.target.value)}/></label>}</div>
       <div className="quick-times"><button onClick={()=>setLimit(15)}>15m</button><button onClick={()=>setLimit(30)}>30m</button><button onClick={()=>setLimit(60)}>1h</button><button onClick={()=>setLimit(120)}>2h</button></div><button className="primary-btn" disabled={!selected || (scope==='UntilDate'&&!expiresAt)} onClick={handleSave}>Save protection</button>
       <div className="control-note"><strong>Warn mode</strong><span>Opening the app triggers 1/3 → 2/3 → 3/3. The fourth opening is blocked.</span></div>
     </section>
-    <section className="panel protection-rules"><div className="panel-head"><div><span className="section-label">ACTIVE RULES</span><h3>What Liba Bilancia is enforcing</h3></div><span className="mini-pill">{configured.length} rules</span></div>{configured.length?configured.map(([exe,rule])=><div className="protection-row" key={exe}><div className="protection-app"><span className="protection-icon">{friendlyAppName(exe,exe).slice(0,1)}</span><div><strong>{friendlyAppName(exe,exe)}</strong><small>{rule.dailyMinutes.toLocaleString()} min · {rule.scope==='UntilDate'?'until '+new Date(rule.expiresAt??'').toLocaleString():'per day'}</small></div></div><div className="protection-status"><span className={`action-dot ${String(rule.action).toLowerCase()}`}/>{rule.action}<button className="text-btn danger-text" onClick={()=>void onRemoveLimit(exe)}>Remove</button></div></div>):<div className="empty">No protection rules yet. Liba Bilancia itself is never offered as a target.</div>}</section>
-    <section className="panel focus-blocklist"><div className="panel-head"><div><span className="section-label">FOCUS PROTECTION</span><h3>Protected apps during Focus</h3></div><span className="mini-pill">{focusApps.length} selected</span></div><p className="muted-copy">Choose which apps Focus should protect. The active Focus mode decides the enforcement: Casual warns, Smart closes, and Deep Focus blocks. These settings are separate from your normal Control rules.</p><div className="chip-grid">{appCatalog.slice(0,18).map(app=><button key={app.exe} className={`app-chip ${focusApps.includes(app.exe)?'selected':''}`} onClick={()=>setFocusApps(focusApps.includes(app.exe)?focusApps.filter(x=>x!==app.exe):[...focusApps,app.exe])}>{app.name}</button>)}</div></section>
+    <section className="panel protection-rules"><div className="panel-head"><div><span className="section-label">ACTIVE RULES</span><h3>What Liba Bilancia is enforcing</h3></div><span className="mini-pill">{configured.length} rules</span></div>{configured.length?configured.map(([exe,rule])=><div className="protection-row" key={exe}><div className="protection-app"><AppIcon exe={exe} name={friendlyAppName(exe,exe)} className="protection-icon"/><div><strong>{friendlyAppName(exe,exe)}</strong><small>{rule.dailyMinutes.toLocaleString()} min · {rule.scope==='UntilDate'?'until '+new Date(rule.expiresAt??'').toLocaleString():'per day'}</small></div></div><div className="protection-status"><span className={`action-dot ${String(rule.action).toLowerCase()}`}/>{rule.action}<button className="text-btn danger-text" onClick={()=>void onRemoveLimit(exe)}>Remove</button></div></div>):<div className="empty">No protection rules yet. Liba Bilancia itself is never offered as a target.</div>}</section>
+    <section className="panel focus-blocklist"><div className="panel-head"><div><span className="section-label">FOCUS PROTECTION</span><h3>Protected apps during Focus</h3></div><span className="mini-pill">{focusApps.length} selected</span></div><p className="muted-copy">Choose which apps Focus should protect. The active Focus mode decides the enforcement: Casual warns, Smart closes, and Deep Focus blocks. These settings are separate from your normal Control rules.</p><div className="chip-grid">{appCatalog.slice(0,18).map(app=><button key={app.exe} className={`app-chip ${focusApps.includes(app.exe)?'selected':''}`} onClick={()=>setFocusApps(focusApps.includes(app.exe)?focusApps.filter(x=>x!==app.exe):[...focusApps,app.exe])}><AppIcon exe={app.exe} name={app.name} className="app-chip-icon"/>{app.name}</button>)}</div></section>
     {pickerOpen&&<AppPicker apps={appCatalog} value={selected} onChange={setSelected} onClose={()=>setPickerOpen(false)} onRefresh={onRefreshProtectionApps} loading={protectionAppsLoading} error={protectionAppsError}/>}
   </div>;
 }
