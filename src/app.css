@@ -4544,3 +4544,149 @@ button,input,select,textarea{font-family:inherit}
   .app-shell[data-view="Overview"] .home-greeting h2{font-size:34px!important}
   .app-shell[data-view="Overview"] .home-support-grid{grid-template-columns:1fr!important}
 }
+
+
+/* =========================================================
+   LIGHT MODE CONTRAST + HOME REFERENCE REDESIGN
+   Keep equipped reward accents; strengthen neutral contrast.
+   ========================================================= */
+:root[data-appearance="light"]{
+  --bg:#edf1f6;
+  --panel:#ffffff;
+  --panel2:#f5f7fb;
+  --line:#c7d1de;
+  --text:#1d293b;
+  --muted:#53647a;
+  --shadow:0 10px 26px rgba(25,39,58,.09);
+  --ui-outline:color-mix(in srgb,#aebdce 72%,var(--accent) 28%);
+  --ref-border:color-mix(in srgb,#b9c6d5 78%,var(--accent) 22%);
+  --ref-surface:#ffffff;
+  --ref-surface-2:#f4f7fa;
+  --ref-shadow:0 9px 24px rgba(25,39,58,.075);
+}
+:root[data-appearance="light"] .app-shell,
+:root[data-appearance="light"] .main-pane{color:var(--text)!important}
+:root[data-appearance="light"] .app-shell .sidebar{
+  background:color-mix(in srgb,#e7edf4 94%,var(--accent) 6%)!important;
+  border-right-color:#cbd5e1!important;
+}
+:root[data-appearance="light"] .app-shell .nav-item{color:#46566b!important}
+:root[data-appearance="light"] .app-shell .nav-item:hover{color:#1e2b3d!important;background:color-mix(in srgb,var(--accent) 9%,#e7edf4)!important}
+:root[data-appearance="light"] .app-shell .nav-item.active{
+  color:#1c2b3d!important;
+  background:color-mix(in srgb,var(--accent) 17%,#ffffff)!important;
+  box-shadow:inset 3px 0 0 var(--accent),inset 0 0 0 1px color-mix(in srgb,var(--accent) 22%,transparent)!important;
+}
+:root[data-appearance="light"] .app-shell .panel,
+:root[data-appearance="light"] .app-shell .hero-card,
+:root[data-appearance="light"] .app-shell .stat-card,
+:root[data-appearance="light"] .app-shell .home-support-card,
+:root[data-appearance="light"] .app-shell .home-stat-card{
+  background:linear-gradient(145deg,#ffffff,#f7f9fc)!important;
+  border:1px solid #c8d3df!important;
+  box-shadow:0 8px 22px rgba(27,43,63,.065)!important;
+}
+:root[data-appearance="light"] .app-shell .section-label,
+:root[data-appearance="light"] .app-shell .home-stat-head,
+:root[data-appearance="light"] .app-shell .home-stat-card small,
+:root[data-appearance="light"] .app-shell .home-support-card small,
+:root[data-appearance="light"] .app-shell .muted-copy{
+  color:#52647a!important;
+}
+:root[data-appearance="light"] .app-shell .home-stat-card>strong,
+:root[data-appearance="light"] .app-shell .home-support-card h3,
+:root[data-appearance="light"] .app-shell .home-primary-focus h2{
+  color:#1c293b!important;
+}
+:root[data-appearance="light"] .app-shell .home-date-chip,
+:root[data-appearance="light"] .app-shell .weather-pill,
+:root[data-appearance="light"] .app-shell .command-btn,
+:root[data-appearance="light"] .app-shell .mode-switch,
+:root[data-appearance="light"] .app-shell .profile-chip,
+:root[data-appearance="light"] .app-shell .ghost-btn{
+  background:#ffffff!important;color:#26364a!important;border:1px solid #c6d2df!important;
+}
+:root[data-appearance="light"] .app-shell .mode-switch button{color:#46566b!important}
+:root[data-appearance="light"] .app-shell .mode-switch button.selected{
+  background:color-mix(in srgb,var(--accent) 17%,#ffffff)!important;
+  border-color:color-mix(in srgb,var(--accent) 55%,#c6d2df)!important;color:#1d2b3d!important;
+}
+:root[data-appearance="light"] .app-shell .home-stat-progress,
+:root[data-appearance="light"] .app-shell .progress,
+:root[data-appearance="light"] .app-shell .home-week-bar-track{
+  background:#dce4ed!important;
+}
+:root[data-appearance="light"] .app-shell .home-week-bar>span,
+:root[data-appearance="light"] .app-shell .home-insight-tip small,
+:root[data-appearance="light"] .app-shell .home-tool strong{
+  color:#52647a!important;
+}
+:root[data-appearance="light"] .app-shell input,
+:root[data-appearance="light"] .app-shell select,
+:root[data-appearance="light"] .app-shell textarea{
+  color:#1d293b!important;border-color:#bdcad8!important;
+}
+:root[data-appearance="light"] .app-shell .home-primary-focus{
+  background:
+    radial-gradient(circle at 88% 50%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 27%),
+    linear-gradient(120deg,color-mix(in srgb,var(--accent) 11%,#ffffff),#ffffff 65%,color-mix(in srgb,var(--accent2) 7%,#f2f6fa))!important;
+  border:1px solid color-mix(in srgb,var(--accent) 34%,#b9c6d5)!important;
+  box-shadow:0 12px 30px rgba(27,43,63,.08)!important;
+}
+:root[data-appearance="light"] .app-shell .home-primary-focus p{color:#465970!important}
+:root[data-appearance="light"] .app-shell .home-primary-score .score-ring:after{background:#fff!important}
+:root[data-appearance="light"] .app-shell .home-tool{
+  background:#f7f9fc!important;border-color:#cbd6e1!important;color:#25364a!important;
+}
+:root[data-appearance="light"] .app-shell .home-tool:hover{
+  background:color-mix(in srgb,var(--accent) 9%,#ffffff)!important;
+  border-color:color-mix(in srgb,var(--accent) 45%,#bdcad8)!important;
+}
+/* Make the Home layout closer to the supplied reference: remove the
+   decorative signal stripe and give the stats illustrated sticker icons. */
+.app-shell[data-view="Overview"] .home-glow-bars,
+.app-shell[data-view="Overview"] .home-visual-accent{display:none!important}
+.app-shell[data-view="Overview"] .home-greeting{min-height:112px!important;align-items:center!important}
+.app-shell[data-view="Overview"] .home-greeting h2{
+  font-size:clamp(38px,3.5vw,49px)!important;line-height:1.04!important;letter-spacing:-.055em!important;
+}
+.app-shell[data-view="Overview"] .home-greeting p{font-size:14px!important;margin-top:9px!important}
+.app-shell[data-view="Overview"] .home-stats-row{gap:20px!important}
+.app-shell[data-view="Overview"] .home-stat-card{
+  min-height:176px!important;padding:22px!important;border-radius:20px!important;
+  display:flex!important;flex-direction:column!important;align-items:flex-start!important;
+}
+.app-shell[data-view="Overview"] .home-stat-icon.home-stat-sticker{
+  width:48px!important;height:48px!important;display:grid!important;place-items:center!important;
+  border-radius:15px!important;font-size:26px!important;line-height:1!important;
+  background:color-mix(in srgb,var(--accent) 11%,var(--panel2))!important;
+  border:1px solid color-mix(in srgb,var(--accent) 18%,var(--line))!important;
+  box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 10%,transparent)!important;
+}
+.app-shell[data-view="Overview"] .home-stat-head{gap:12px!important;font-size:11px!important}
+.app-shell[data-view="Overview"] .home-stat-card>strong{font-size:32px!important;margin:12px 0 5px!important}
+.app-shell[data-view="Overview"] .home-primary-focus{
+  min-height:250px!important;padding:30px 34px!important;
+  grid-template-columns:minmax(0,1fr) 210px!important;column-gap:32px!important;
+}
+.app-shell[data-view="Overview"] .home-primary-copy{max-width:620px!important}
+.app-shell[data-view="Overview"] .home-primary-focus h2{font-size:clamp(32px,3vw,39px)!important}
+.app-shell[data-view="Overview"] .home-primary-focus p{font-size:14px!important;max-width:560px!important}
+.app-shell[data-view="Overview"] .home-primary-score{position:relative!important;inset:auto!important;transform:none!important;justify-self:center!important}
+.app-shell[data-view="Overview"] .home-primary-score .score-ring{
+  width:174px!important;height:174px!important;
+  box-shadow:0 0 0 10px color-mix(in srgb,var(--accent) 5%,transparent),0 0 0 20px color-mix(in srgb,var(--accent2) 4%,transparent)!important;
+}
+.app-shell[data-view="Overview"] .home-support-grid{gap:20px!important;grid-template-columns:1.35fr 1fr!important}
+.app-shell[data-view="Overview"] .home-support-card{min-height:220px!important;padding:22px!important}
+.app-shell[data-view="Overview"] .home-tool{min-height:108px!important;border-radius:16px!important}
+@media(max-width:1100px){
+ .app-shell[data-view="Overview"] .home-primary-focus{grid-template-columns:minmax(0,1fr) 170px!important}
+ .app-shell[data-view="Overview"] .home-primary-score .score-ring{width:145px!important;height:145px!important}
+}
+@media(max-width:760px){
+ .app-shell[data-view="Overview"] .home-stats-row{grid-template-columns:1fr!important}
+ .app-shell[data-view="Overview"] .home-primary-focus{grid-template-columns:1fr!important}
+ .app-shell[data-view="Overview"] .home-primary-score{display:none!important}
+ .app-shell[data-view="Overview"] .home-support-grid{grid-template-columns:1fr!important}
+}
