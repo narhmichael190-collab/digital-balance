@@ -2821,7 +2821,7 @@ $uninstallRoots = @(
   'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
   'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
 )
-$items += foreach ($root in $uninstallRoots) {
+foreach ($root in $uninstallRoots) {
   if (Test-Path $root) {
     Get-ChildItem -Path $root -ErrorAction SilentlyContinue | ForEach-Object {
       try {
@@ -2830,9 +2830,28 @@ $items += foreach ($root in $uninstallRoots) {
         $displayIcon = [string]$entry.DisplayIcon
         if (-not $displayName -or -not $displayIcon) { return }
         $iconPath = $displayIcon.Trim()
-        if ($iconPath.StartsWith('"')) { $iconPath = ($iconPath -split '"')[1] }
-        else { $iconPath = $iconPath -replace ',\s*-?\d+
-  Sort-Object Exe -Unique |
+        if ($iconPath.StartsWith('"')) {
+          $iconPath = ($iconPath -split '"')[1]
+        } else {
+          $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+        }
+        if (
+          $iconPath -and
+          [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+          (Test-Path -LiteralPath $iconPath) -and
+          ($iconPath -notlike "$env:WINDIR\*")
+        ) {
+          $exe = [IO.Path]::GetFileName($iconPath)
+          if ($exe -notmatch '^(?i:uninstall|unins.*|setup|update|updater|bootstrapper).*\.exe$') {
+            $items += [PSCustomObject]@{ Name = $displayName; Exe = $exe }
+          }
+        }
+      } catch {}
+    }
+  }
+}
+
+Sort-Object Exe -Unique |
   ConvertTo-Json -Compress
 "#;
 
