@@ -3617,7 +3617,7 @@ function FocusPage({
                     }
                   >
                     <AppIcon exe={app.exe} name={app.name} className="focus-clean-app-icon"/>
-                    <span className="focus-clean-app-name">{app.name}</span>
+                    <span className="focus-clean-app-name">{friendlyAppName(app.name, app.exe)}</span>
                     {selected && <span className="focus-clean-check">✓</span>}
                   </button>
                 );
@@ -3707,7 +3707,7 @@ function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;p
       <div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div>
       <div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}>
         <span className="rank-num">#{String(i+1).padStart(2,'0')}</span>
-        <AppIcon exe={app.exe} name={app.name} className="rank-app-icon"/><div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div>
+        <AppIcon exe={app.exe} name={app.name} className="rank-app-icon"/><div className="rank-app-copy"><strong>{friendlyAppName(app.name, app.exe)}</strong><small>{app.category}</small></div>
         <b>{time(app.secs)}</b>
       </div>)}</div>
     </section>
@@ -3718,7 +3718,7 @@ function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{
   const [query,setQuery]=useState('');
   const [tab,setTab]=useState<'all'|'installed'|'running'|'recent'>('all');
   const q=query.trim().toLowerCase();
-  const filtered=apps.filter(app=>isProtectedCandidate(app.exe)).filter(app=>!q || app.name.toLowerCase().includes(q) || app.exe.toLowerCase().includes(q)).filter(app=>{ if(tab==='installed') return app.installed; if(tab==='running') return app.running; if(tab==='recent') return Boolean(app.recent); return true; });
+  const filtered=apps.filter(app=>isProtectedCandidate(app.exe)).filter(app=>!q || friendlyAppName(app.name, app.exe).toLowerCase().includes(q) || app.exe.toLowerCase().includes(q)).filter(app=>{ if(tab==='installed') return app.installed; if(tab==='running') return app.running; if(tab==='recent') return Boolean(app.recent); return true; });
   const manualTarget = q.toLowerCase().endsWith('.exe') ? q : `${q}.exe`;
   const canUseManual = /^[a-z0-9][a-z0-9._-]{0,155}\.exe$/i.test(manualTarget) && isProtectedCandidate(manualTarget);
   const grouped=filtered.slice(0,60);
@@ -3727,7 +3727,7 @@ function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{
       <div className="app-picker-head"><div><span className="section-label">APP LIBRARY</span><h3 id="app-picker-title">Choose an app</h3><p>Search installed desktop apps, recent apps, or currently running apps.</p><small className="app-picker-count">{apps.length} available targets {loading ? '· refreshing…' : ''}</small></div><div className="app-picker-head-actions"><button className="ghost-btn small" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh library'}</button><button className="icon-close" onClick={onClose} aria-label="Close app picker">×</button></div></div>
       <div className="app-picker-search"><span>⌕</span><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();onClose();}}} placeholder="Search apps…"/><kbd>ESC</kbd></div>
       <div className="app-picker-tabs">{([['all','All apps'],['installed','Installed'],['running','Running now'],['recent','Recently used']] as const).map(([id,label])=><button key={id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}</div>
-      <div className="app-picker-grid">{grouped.map(app=><button key={app.exe} className={`app-picker-item ${value.toLowerCase()===app.exe.toLowerCase()?'selected':''}`} onClick={()=>{onChange(app.exe);onClose();}}><AppIcon exe={app.exe} name={app.name} className="app-picker-icon"/><span><strong>{app.name}</strong><small>{app.running?'Running now':app.installed?'Installed on this PC':app.recent?'Recently used':'Available target'}</small></span>{value.toLowerCase()===app.exe.toLowerCase()&&<b>✓</b>}</button>)}
+      <div className="app-picker-grid">{grouped.map(app=><button key={app.exe} className={`app-picker-item ${value.toLowerCase()===app.exe.toLowerCase()?'selected':''}`} onClick={()=>{onChange(app.exe);onClose();}}><AppIcon exe={app.exe} name={app.name} className="app-picker-icon"/><span><strong>{friendlyAppName(app.name, app.exe)}</strong><small>{app.running?'Running now':app.installed?'Installed on this PC':app.recent?'Recently used':'Available target'}</small></span>{value.toLowerCase()===app.exe.toLowerCase()&&<b>✓</b>}</button>)}
       {!grouped.length&&<div className="app-picker-empty"><strong>{loading?'Loading app library…':'No matching app'}</strong><span>{error || 'Search by app name or executable. Installed apps can be selected even while closed.'}</span>{canUseManual&&<button className="ghost-btn small" onClick={()=>{onChange(manualTarget);onClose();}}>Use {manualTarget} as target</button>}</div>}</div>
     </div>
   </div>;
