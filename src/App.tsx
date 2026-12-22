@@ -63,26 +63,91 @@ import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
-const appIconCache = new Map<string, string | null>();
+const appIconCache = new Map<string, string>();
 const appIconRequests = new Map<string, Promise<string | null>>();
+
+// Brand fallbacks cover common targets even when they are not installed on this PC.
+// Native Windows icons remain the first choice whenever Windows can provide one.
+const APP_BRAND_SLUGS: Record<string, string> = {
+  msedge: 'microsoftedge', 'microsoft edge': 'microsoftedge',
+  chrome: 'googlechrome', 'google chrome': 'googlechrome',
+  firefox: 'firefoxbrowser', 'mozilla firefox': 'firefoxbrowser',
+  discord: 'discord', spotify: 'spotify', steam: 'steam',
+  telegram: 'telegram', whatsapp: 'whatsapp', vlc: 'videolan',
+  code: 'visualstudiocode', 'visual studio code': 'visualstudiocode',
+  notion: 'notion', obsidian: 'obsidian', zoom: 'zoom',
+  robloxplayerbeta: 'roblox', roblox: 'roblox',
+  minecraftlauncher: 'minecraft', minecraft: 'minecraft',
+  epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
+  'battle.net': 'battlenet', battlenet: 'battlenet',
+  galaxyclient: 'gog', 'gog galaxy': 'gog',
+  teams: 'microsoftteams', 'microsoft teams': 'microsoftteams',
+  outlook: 'microsoftoutlook', winword: 'microsoftword', word: 'microsoftword',
+  excel: 'microsoftexcel', powerpnt: 'microsoftpowerpoint',
+  onenote: 'microsoftonenote', onedrive: 'onedrive',
+  youtube: 'youtube', twitch: 'twitch', reddit: 'reddit',
+  instagram: 'instagram', tiktok: 'tiktok', netflix: 'netflix',
+  slack: 'slack', github: 'github', gitlab: 'gitlab', figma: 'figma',
+  postman: 'postman', notepadplusplus: 'notepadplusplus',
+  blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
+  capcut: 'capcut', canva: 'canva', photoshop: 'adobephotoshop',
+  illustrator: 'adobeillustrator', premiere: 'adobepremierepro',
+  'snipping tool': 'windows', snippingtool: 'windows',
+};
+
+function getAppBrandSlug(exe: string, name: string) {
+  const executable = exe.toLowerCase().replace(/\.exe$/i, '').trim();
+  const displayName = name.toLowerCase().trim();
+  return APP_BRAND_SLUGS[executable] || APP_BRAND_SLUGS[displayName] || null;
+}
+
 function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
   const key=exe.toLowerCase();
+  const brandSlug=getAppBrandSlug(exe,name);
+  const brandSrc=brandSlug ? `https://cdn.simpleicons.org/${brandSlug}` : null;
   const [icon,setIcon]=useState<string|null>(()=>appIconCache.get(key)??null);
+  const [source,setSource]=useState<'loading'|'native'|'brand'|'fallback'>(()=>appIconCache.has(key)?'native':'loading');
+
   useEffect(()=>{
     let alive=true;
-    if(appIconCache.has(key)){setIcon(appIconCache.get(key)??null);return;}
+    const cached=appIconCache.get(key);
+    if(cached){setIcon(cached);setSource('native');return ()=>{alive=false;};}
+
     let request=appIconRequests.get(key);
     if(!request){
-      request=invoke<string|null>('get_app_icon',{exe}).catch(()=>null).then(value=>{
-        const src=value?(`data:image/png;base64,${value}`):null;
-        appIconCache.set(key,src);appIconRequests.delete(key);return src;
-      });
+      request=invoke<string|null>('get_app_icon',{exe})
+        .then(value=>{
+          const src=value?`data:image/png;base64,${value}`:null;
+          if(src) appIconCache.set(key,src);
+          return src;
+        })
+        .catch(()=>null)
+        .finally(()=>{appIconRequests.delete(key);});
       appIconRequests.set(key,request);
     }
-    void request.then(value=>{if(alive)setIcon(value);});
+    void request.then(value=>{
+      if(!alive)return;
+      setIcon(value || brandSrc);
+      setSource(value?'native':brandSrc?'brand':'fallback');
+    });
     return ()=>{alive=false;};
-  },[key,exe]);
-  return <span className={className}>{icon?<img src={icon} alt="" draggable={false}/>:<span className="app-icon-fallback">{(name||exe).trim().slice(0,1).toUpperCase()}</span>}</span>;
+  },[key,exe,brandSrc]);
+
+  const handleNativeError=()=>{
+    appIconCache.delete(key);
+    setIcon(brandSrc);
+    setSource(brandSrc?'brand':'fallback');
+  };
+  const handleBrandError=()=>{
+    setIcon(null);
+    setSource('fallback');
+  };
+
+  return <span className={className} data-icon-source={source}>
+    {icon && source!=='fallback'
+      ? <img src={icon} alt="" draggable={false} onError={source==='native'?handleNativeError:handleBrandError}/>
+      : <span className="app-icon-fallback">{(name||exe).trim().slice(0,1).toUpperCase()}</span>}
+  </span>;
 }
 
 type FocusAlarmDefinition = {
