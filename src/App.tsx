@@ -3454,7 +3454,85 @@ function FocusPage({
   );
 }
 
-function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;productive:number;distracting:number;total:number}[];topApps:{name:string;exe:string;category:Category;secs:number}[]}){const max=Math.max(1,...weekly.map(x=>x.total));const consistency=Array.from({length:14},(_,index)=>{const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-(13-index));const key=date.toDateString();const minutes=data.focus_sessions.filter(s=>new Date(s.completed_at).toDateString()===key).reduce((a,s)=>a+s.minutes,0);return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};});const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);return <div className="insights-grid" data-onboarding-target="insights"><section className="panel"><div className="panel-head"><div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div><span className="mini-pill">Live</span></div><div className="week-chart">{weekly.map(day=><div className="week-day" key={day.label}><div className="stack"><i className="productive" style={{height:`${(day.productive/max)*190}px`}}/><i className="distracting" style={{height:`${(day.distracting/max)*190}px`}}/></div><small>{day.label}</small></div>)}</div></section><section className="panel"><span className="section-label">Session Patterns</span><div className="metric-list"><div><span>Longest session</span><strong>{time(Math.max(0,...data.sessions.map(s=>s.duration_secs)))}</strong></div><div><span>Most-used app</span><strong>{topApps[0]?.name??'No data yet'}</strong></div><div><span>Focus completions</span><strong>{data.focus_sessions.length}</strong></div><div><span>Coins earned</span><strong>{data.focus_sessions.reduce((a,s)=>a+s.coins,0)}</strong></div></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Focus Consistency</span><h3>Last 14 days</h3></div><span className="mini-pill">{consistency.filter(d=>d.minutes>0).length} active days</span></div><div className="consistency-grid">{consistency.map(day=><div className={`consistency-day ${day.minutes>0?'active':''}`} key={day.key} title={`${day.label} ${day.day}: ${day.minutes} min`}><span style={{opacity:Math.min(1,0.25+day.minutes/60)}}>{day.day}</span></div>)}</div><div className="consistency-legend"><span><i className="consistency-dot"/> Focus completed</span><span>{consistency.reduce((a,d)=>a+d.minutes,0)} min total</span></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Recent Focus</span><h3>Latest completed sessions</h3></div><span className="mini-pill">{recentFocus.length} shown</span></div><div className="focus-history-list">{recentFocus.length?recentFocus.map((item,index)=><div className="focus-history-row" key={`${item.completed_at}-${index}`}><div><strong>{item.minutes} min · {item.mode}</strong><small>{new Date(item.completed_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div><div><span>{item.coins} coins</span><b>{item.points} focus pts</b></div></div>):<div className="empty">Complete a Focus session and your history will appear here.</div>}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div><div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}><span className="rank-num">#{String(i+1).padStart(2,'0')}</span><div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div><b>{time(app.secs)}</b></div>)}</div></section></div>;}
+function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;productive:number;distracting:number;total:number}[];topApps:{name:string;exe:string;category:Category;secs:number}[]}) {
+  const max=Math.max(1,...weekly.map(x=>x.total));
+  const consistency=Array.from({length:14},(_,index)=>{
+    const date=new Date();
+    date.setHours(12,0,0,0);
+    date.setDate(date.getDate()-(13-index));
+    const key=date.toDateString();
+    const minutes=data.focus_sessions.filter(s=>new Date(s.completed_at).toDateString()===key).reduce((a,s)=>a+s.minutes,0);
+    return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};
+  });
+  const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);
+  return <div className="insights-grid" data-onboarding-target="insights">
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div>
+        <span className="mini-pill">Live</span>
+      </div>
+      <div className="week-chart">
+        {weekly.map(day=><div className="week-day" key={day.label}>
+          <div className="stack">
+            <i className="productive" style={{height:`${(day.productive/max)*190}px`}}/>
+            <i className="distracting" style={{height:`${(day.distracting/max)*190}px`}}/>
+          </div>
+          <small>{day.label}</small>
+        </div>)}
+      </div>
+      <div className="week-chart-legend">
+        <span><i className="productive"/> Productive time</span>
+        <span><i className="distracting"/> Distracting time</span>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Your routine</span><h3>Session Patterns <span className="insights-heading-icon" aria-hidden="true">🎯</span></h3></div>
+      </div>
+      <div className="metric-list">
+        <div><span>Longest session</span><strong>{time(Math.max(0,...data.sessions.map(s=>s.duration_secs)))}</strong></div>
+        <div><span>Most-used app</span><strong>{topApps[0]?.name??'No data yet'}</strong></div>
+        <div><span>Focus completions</span><strong>{data.focus_sessions.length}</strong></div>
+        <div><span>Coins earned</span><strong>{data.focus_sessions.reduce((a,s)=>a+s.coins,0)}</strong></div>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Focus Consistency</span><h3>Last 14 days</h3></div>
+        <span className="mini-pill">{consistency.filter(d=>d.minutes>0).length} active days</span>
+      </div>
+      <div className="consistency-grid">
+        {consistency.map(day=><div className={`consistency-day ${day.minutes>0?'active':''}`} key={day.key} title={`${day.label} ${day.day}: ${day.minutes} min`}>
+          <span>{day.day}</span>
+        </div>)}
+      </div>
+      <div className="consistency-legend">
+        <span><i className="consistency-dot"/> Focus completed</span>
+        <span>{consistency.reduce((a,d)=>a+d.minutes,0)} min total</span>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Recent Focus</span><h3>Latest completed sessions</h3></div>
+        <span className="mini-pill">{recentFocus.length} shown</span>
+      </div>
+      <div className="focus-history-list">
+        {recentFocus.length?recentFocus.map((item,index)=><div className="focus-history-row" key={`${item.completed_at}-${index}`}>
+          <div><strong>{item.minutes} min · {item.mode}</strong><small>{new Date(item.completed_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div>
+          <div><span>{item.coins} coins</span><b>{item.points} focus pts</b></div>
+        </div>):<div className="empty">Complete a Focus session and your history will appear here.</div>}
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div>
+      <div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}>
+        <span className="rank-num">#{String(i+1).padStart(2,'0')}</span>
+        <div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div>
+        <b>{time(app.secs)}</b>
+      </div>)}</div>
+    </section>
+  </div>;
+}
 
 function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{name:string;exe:string;category?:Category;secs?:number;running?:boolean;recent?:boolean;installed?:boolean}[];value:string;onChange:(exe:string)=>void;onClose:()=>void;onRefresh:()=>Promise<void>;loading:boolean;error:string}){
   const [query,setQuery]=useState('');
