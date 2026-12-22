@@ -4459,3 +4459,20 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .control-v2 .protection-status{width:100%;justify-content:flex-end}
   .control-v2 .control-note{align-items:flex-start;flex-direction:column;gap:5px}
 }
+
+
+/* Shared native Windows app icons across Control, Focus and Insights. */
+.app-picker-icon,.app-picker-trigger-icon,.protection-icon,.focus-clean-app-icon,.app-chip-icon,.rank-app-icon{display:inline-flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+.app-picker-icon img,.app-picker-trigger-icon img,.protection-icon img,.focus-clean-app-icon img,.app-chip-icon img,.rank-app-icon img{width:100%;height:100%;object-fit:contain;display:block}
+.app-icon-fallback{display:grid;place-items:center;width:100%;height:100%;font-weight:900;color:var(--accent)}
+.app-picker-icon{width:42px;height:42px;border-radius:12px;padding:5px}
+.app-picker-trigger-icon{width:44px;height:44px;padding:5px}
+.protection-icon{padding:5px}
+.focus-clean-app-grid .focus-clean-app{display:flex;align-items:center;gap:10px;text-align:left}
+.focus-clean-app-icon{width:30px;height:30px;padding:3px;border-radius:8px;background:color-mix(in srgb,var(--panel) 85%,transparent)}
+.focus-clean-app-name{min-width:0;flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.app-chip-icon{width:18px;height:18px;margin-right:6px;vertical-align:middle}
+.app-chip-icon img{width:18px;height:18px}
+.rank-app-icon{width:34px;height:34px;padding:4px;border-radius:10px;background:color-mix(in srgb,var(--accent) 8%,var(--panel2));border:1px solid var(--line)}
+.rank-list>div{display:flex;align-items:center;gap:10px}
+.rank-app-copy{flex:1;min-width:0}
