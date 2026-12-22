@@ -269,6 +269,11 @@ fn safe_exe(exe: &str) -> bool {
     if exe.is_empty() || exe.len() > 160 || !lower.ends_with(".exe") {
         return false;
     }
+    if lower.starts_with("unins")
+        || (lower.starts_with("inno") && (lower.contains("update") || lower.contains("setup")))
+    {
+        return false;
+    }
     if !exe
         .chars()
         .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_'))
@@ -1685,6 +1690,26 @@ fn protection_apps_for_windows() -> Vec<RunningApp> {
         RunningApp {
             name: "VLC media player".into(),
             exe: "vlc.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Battle.net".into(),
+            exe: "Battle.net.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "GOG Galaxy".into(),
+            exe: "GalaxyClient.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Obsidian".into(),
+            exe: "Obsidian.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Python".into(),
+            exe: "python.exe".into(),
             installed: false,
         },
     ] {
