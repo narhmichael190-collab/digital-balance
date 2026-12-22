@@ -330,6 +330,8 @@ fn safe_exe(exe: &str) -> bool {
             | "werfault.exe"
             | "innoupdater.exe"
             | "inno-updater.exe"
+            | "inno_updater.exe"
+            | "innoupdate.exe"
     )
 }
 
@@ -1600,12 +1602,21 @@ $items = foreach ($root in $roots) {
             .unwrap_or(exe);
 
         if safe_exe(exe) {
+            let friendly = friendly_process_name(exe);
+            let executable_label = std::path::Path::new(exe)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let display_name = if !friendly.eq_ignore_ascii_case(&executable_label) {
+                friendly
+            } else if name.trim().is_empty() {
+                friendly
+            } else {
+                name.to_string()
+            };
+
             apps.push(RunningApp {
-                name: if name.trim().is_empty() {
-                    friendly_process_name(exe)
-                } else {
-                    name.to_string()
-                },
+                name: display_name,
                 exe: exe.to_string(),
                 installed: true,
             });
