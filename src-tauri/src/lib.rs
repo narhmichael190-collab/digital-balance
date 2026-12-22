@@ -1679,35 +1679,104 @@ fn get_running_apps() -> Vec<RunningApp> {
 fn extract_app_icon_base64(exe: String) -> Option<String> {
     use std::os::windows::process::CommandExt;
     const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    // safe_exe() restricts this value to simple executable filenames, so it is
+    // safe to insert into this PowerShell single-quoted assignment.
     let script = r#"
-param([string]$Exe)
 Add-Type -AssemblyName System.Drawing
-$roots = @("$env:APPDATA\Microsoft\Windows\Start Menu\Programs","$env:USERPROFILE\Desktop","$env:ProgramData\Microsoft\Windows\Start Menu\Programs","$env:PUBLIC\Desktop") | Where-Object { Test-Path $_ } | Select-Object -Unique
 $path = $null
-$p = Get-Process -Name ([IO.Path]::GetFileNameWithoutExtension($Exe)) -ErrorAction SilentlyContinue | Where-Object { $_.Path } | Select-Object -First 1
-if ($p) { $path = $p.Path }
+
+# First choice: the exact executable path of a currently running app.
+try {
+  $processName = [IO.Path]::GetFileNameWithoutExtension($Exe)
+  $process = Get-Process -Name $processName -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and (Split-Path $_.Path -Leaf) -ieq $Exe } |
+    Select-Object -First 1
+  if ($process) { $path = $process.Path }
+} catch {}
+
+# Resolve installed apps through the Windows App Paths registry.
 if (-not $path) {
-  $ws = New-Object -ComObject WScript.Shell
-  foreach ($root in $roots) {
-    $shortcut = Get-ChildItem -Path $root -Filter *.lnk -File -Recurse -ErrorAction SilentlyContinue | ForEach-Object { try { $item=$ws.CreateShortcut($_.FullName); if ($item.TargetPath -and ([IO.Path]::GetFileName($item.TargetPath) -ieq $Exe)) { $item.TargetPath; break } } catch {} } | Select-Object -First 1
-    if ($shortcut) { $path=$shortcut; break }
+  $registryRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths'
+  )
+  foreach ($root in $registryRoots) {
+    try {
+      $candidate = (Get-ItemProperty -LiteralPath (Join-Path $root $Exe) -ErrorAction Stop).'(default)'
+      if (-not $candidate) {
+        $candidate = (Get-Item -LiteralPath (Join-Path $root $Exe) -ErrorAction Stop).GetValue('')
+      }
+      if ($candidate -and (Test-Path -LiteralPath $candidate)) { $path = $candidate; break }
+    } catch {}
   }
 }
+
+# Last choice: resolve a Start Menu or Desktop shortcut to its target.
+if (-not $path) {
+  $roots = @(
+    "$env:APPDATA\Microsoft\Windows\Start Menu\Programs",
+    "$env:USERPROFILE\Desktop",
+    "$env:ProgramData\Microsoft\Windows\Start Menu\Programs",
+    "$env:PUBLIC\Desktop"
+  ) | Where-Object { Test-Path -LiteralPath $_ }
+  try { $shell = New-Object -ComObject WScript.Shell } catch { $shell = $null }
+  if ($shell) {
+    foreach ($root in $roots) {
+      foreach ($file in (Get-ChildItem -LiteralPath $root -Filter '*.lnk' -File -Recurse -ErrorAction SilentlyContinue)) {
+        try {
+          $shortcut = $shell.CreateShortcut($file.FullName)
+          if ($shortcut.TargetPath -and ([IO.Path]::GetFileName($shortcut.TargetPath) -ieq $Exe)) {
+            if (Test-Path -LiteralPath $shortcut.TargetPath) { $path = $shortcut.TargetPath; break }
+          }
+        } catch {}
+      }
+      if ($path) { break }
+    }
+  }
+}
+
 if (-not $path -or -not (Test-Path -LiteralPath $path)) { exit 0 }
-$icon=[Drawing.Icon]::ExtractAssociatedIcon($path)
-if (-not $icon) { exit 0 }
-$bitmap=$icon.ToBitmap(); $stream=New-Object IO.MemoryStream
-$bitmap.Save($stream,[Drawing.Imaging.ImageFormat]::Png)
-[Convert]::ToBase64String($stream.ToArray())
-$stream.Dispose(); $bitmap.Dispose(); $icon.Dispose()
+try {
+  $icon = [Drawing.Icon]::ExtractAssociatedIcon($path)
+  if (-not $icon) { exit 0 }
+  $bitmap = $icon.ToBitmap()
+  $stream = New-Object IO.MemoryStream
+  $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+  [Console]::Out.Write([Convert]::ToBase64String($stream.ToArray()))
+  $stream.Dispose()
+  $bitmap.Dispose()
+  $icon.Dispose()
+} catch { exit 0 }
 "#;
-    let output=std::process::Command::new("powershell.exe")
+
+    let command = format!("$Exe = '{}';\n{}", exe, script);
+    let output = std::process::Command::new("powershell.exe")
         .creation_flags(CREATE_NO_WINDOW)
-        .args(["-NoProfile","-NonInteractive","-ExecutionPolicy","Bypass","-WindowStyle","Hidden","-Command",script,"-Exe",&exe])
-        .output().ok()?;
-    if !output.status.success(){return None;}
-    let value=String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if value.is_empty() || value.len()>2_000_000 {None} else {Some(value)}
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &command,
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if value.is_empty() || value.len() > 2_000_000 {
+        None
+    } else {
+        Some(value)
+    }
 }
 
 #[cfg(not(windows))]
