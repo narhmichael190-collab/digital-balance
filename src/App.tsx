@@ -612,7 +612,10 @@ const PROTECTED_EXES = new Set([
   'dllhost.exe','conhost.exe','fontdrvhost.exe','sihost.exe','ctfmon.exe','taskhostw.exe',
   'wmiprvse.exe','searchindexer.exe','spoolsv.exe','smartscreen.exe','msedgewebview2.exe',
   'backgroundtaskhost.exe','widgetservice.exe','widgets.exe','securityhealthservice.exe',
-  'securityhealthsystray.exe','audiodg.exe','registry','memory compression'
+  'securityhealthsystray.exe','audiodg.exe','registry','memory compression',
+  'credentialuibroker.exe','gamingservicesui.exe','mmc.exe','msdt.exe','openwith.exe',
+  'pcaui.exe','pickerhost.exe','systemsettingsadminflows.exe','werfault.exe',
+  'innoupdater.exe','inno-updater.exe','inno_updater.exe'
 ].map(value => value.toLowerCase()));
 const AESTHETIC_NAMES = [
   'Midnight Atlas','Velvet Raven','Quiet Nova','Neon Sage','Lunar Fox','Cobalt Drift','Ivory Orbit','Solar Echo','Ghost Signal','Arctic Bloom',
@@ -813,7 +816,13 @@ const COMMON_TARGETS = [
   { name: 'Battle.net', exe: 'Battle.net.exe', category: 'Media' as Category },
   { name: 'GOG Galaxy', exe: 'GalaxyClient.exe', category: 'Media' as Category },
 ];
-function isProtectedCandidate(exe: string) { return Boolean(exe) && !PROTECTED_EXES.has(exe.toLowerCase()); }
+function isProtectedCandidate(exe: string) {
+  const key = exe.toLowerCase();
+  if (!key || PROTECTED_EXES.has(key)) return false;
+  if (key.startsWith('unins')) return false;
+  if (key.startsWith('inno') && (key.includes('update') || key.includes('setup'))) return false;
+  return true;
+}
 function friendlyAppName(name: string, exe = '') {
   const key = (exe || name).toLowerCase().replace(/\.exe$/, '');
   const known: Record<string, string> = {
