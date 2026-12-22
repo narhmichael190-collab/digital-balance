@@ -3796,41 +3796,6 @@ function ControlPage({data,topApps,runningApps,protectionApps,protectionAppsLoad
   </div>;
 }
 
-function ActivityVisualizer({activity,phase,countdown}:{activity:ActivityDefinition;phase:ActivityPhase & {elapsedInPhase:number;progress:number;index:number};countdown:number}){
-  const breathing=activity.id==='box-breathing';
-  const grounding=activity.id==='grounding-5';
-  const screenReset=activity.id==='desk-reset'&&phase.index===0;
-  const walk=activity.id==='walk-reset';
-  const movement=['desk-stretch','morning-flow','march-break','balance-break','walk-reset'].includes(activity.id)||(activity.id==='desk-reset'&&phase.index===1);
-  const breathScale=phase.kind==='inhale'?1.25:phase.kind==='exhale'?.83:1;
-  const visualStep=grounding?activity.steps[phase.index]?.title.toLowerCase()??'see':phase.title.toLowerCase().replaceAll(' ','-');
-  const shift=Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*18;
-  const balanceCue=phase.progress<20?'SHIFT RIGHT':phase.progress<48?'RETURN TO CENTER':phase.progress<72?'SHIFT LEFT':'CENTER & SETTLE';
-  return <div className={`wellbeing-visual ${activity.id} ${breathing?'breath-visual':grounding?'sense-visual':screenReset?'eye-visual':walk?'walk-visual':movement?'move-visual':'calm-visual'} sense-${visualStep} phase-${phase.index} ${phase.kind}`} style={{'--phase-duration':`${Math.max(1,phase.duration)}s`,'--phase-progress':`${Math.min(100,phase.progress)}%`,'--breath-scale':breathScale,'--weight-shift':`${shift}px`} as React.CSSProperties} aria-hidden="true">
-    {breathing?<><span className="breath-halo"/><span className="breath-ring breath-ring-outer"/><span className="breath-ring breath-ring-mid"/><span className="breath-core"><b>{phase.kind==='inhale'?'IN':phase.kind==='exhale'?'OUT':'·'}</b></span></>:null}
-    {grounding&&visualStep==='see'?<><span className="tracking-path"/><span className="tracking-center"/><span className="tracking-target" style={{'--track-x':`${Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*70}px`,'--track-y':`${Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI)*12}px`} as React.CSSProperties}/><span className="sense-current">FOLLOW THE TARGET</span></>:null}
-    {grounding&&visualStep==='hear'?<><span className="sound-wave wave-one"/><span className="sound-wave wave-two"/><span className="sound-wave wave-three"/><span className="sound-center">LISTEN</span><span className="sense-current">NOTICE · DO NOT SEARCH</span></>:null}
-    {grounding&&visualStep==='feel'?<><span className="touch-surface"/><span className="touch-ripple ripple-one"/><span className="touch-ripple ripple-two"/><span className="touch-point"/><span className="sense-current">NOTICE WHAT SUPPORTS YOU</span></>:null}
-    {grounding&&visualStep==='smell'?<><span className="scent-vessel"/><span className="scent-trail trail-one"/><span className="scent-trail trail-two"/><span className="scent-trail trail-three"/><i className="scent-particle particle-one"/><i className="scent-particle particle-two"/><i className="scent-particle particle-three"/><span className="sense-current">NOTICE THE AIR AROUND YOU</span></>:null}
-    {grounding&&visualStep==='taste'?<><span className="taste-orbit orbit-one"/><span className="taste-orbit orbit-two"/><span className="taste-drop"/><span className="sense-current">NOTICE · NO RUSH</span></>:null}
-    {screenReset?<><span className="eye-guide-line"/><span className="eye-target" style={{'--target-x':`${Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*34}px`,'--target-y':`${Math.cos((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*15}px`} as React.CSSProperties}/><span className="eye-direction">LOOK AWAY · SOFT FOCUS</span></>:null}
-    {movement?<><svg className={`movement-figure figure-${activity.id}`} viewBox="0 0 180 180" role="presentation">
-      <ellipse className="figure-shadow" cx="90" cy="157" rx="46" ry="7"/>
-      <g className="figure-person" style={{'--weight-shift':`${shift}px`} as React.CSSProperties}>
-        <g className="figure-legs"><path className="figure-leg leg-left" d="M79 103 C76 117 73 132 70 146"/><path className="figure-leg leg-right" d="M101 103 C104 117 107 132 110 146"/><path className="figure-foot foot-left" d="M70 143 C68 149 61 150 57 153 C55 156 58 158 63 158 L79 158 C83 157 81 152 76 149Z"/><path className="figure-foot foot-right" d="M110 143 C112 149 119 150 123 153 C125 156 122 158 117 158 L101 158 C97 157 99 152 104 149Z"/></g>
-        <g className="figure-arms"><path className="figure-arm arm-left" d="M70 61 C63 68 59 77 58 86 L55 101"/><path className="figure-arm arm-right" d="M110 61 C117 68 121 77 122 86 L125 101"/><ellipse className="figure-hand hand-left" cx="55" cy="103" rx="5" ry="7"/><ellipse className="figure-hand hand-right" cx="125" cy="103" rx="5" ry="7"/></g>
-        <path className="figure-neck" d="M83 43 Q90 48 97 43 L98 58 Q90 63 82 58Z"/>
-        <path className="figure-torso" d="M75 54 Q82 50 90 51 Q98 50 105 54 L113 65 L106 72 L105 105 Q90 113 75 105 L74 72 L67 65Z"/>
-        <path className="figure-shirt-detail" d="M83 55 Q90 61 97 55"/>
-        <ellipse className="figure-head" cx="90" cy="31" rx="14" ry="16"/>
-      </g>
-      <path className="figure-ground-line" d="M48 161 Q90 165 132 161"/>
-    </svg><span className="movement-ground"/><span className="movement-cue">{activity.id==='balance-break'&&phase.index===1?balanceCue:activity.id==='balance-break'&&phase.index===2?'HOLD · USE SUPPORT IF NEEDED':activity.id==='desk-stretch'?'GENTLE RANGE':activity.id==='morning-flow'?'FOLLOW THE POSE':activity.id==='march-break'?'EASY, CONTROLLED MOVEMENT':'MOVE AT YOUR PACE'}</span></>:null}
-    {walk?<><span className="walk-sky"/><span className="walk-sun"/><span className="walk-hill hill-back"/><span className="walk-hill hill-front"/><span className="walk-path"/><span className="walk-caption">STEP AWAY · NOTICE THE WORLD</span></>:null}
-    {!breathing&&!grounding&&!screenReset&&!walk&&!movement?<><span className="calm-orbit"/><span className="calm-point"/><span className="calm-sweep"/></>:null}
-  </div>;
-}
-
 function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onComplete,onCancel,onTogglePause}:{records:ActivityRecord[];todayRecords:ActivityRecord[];todayPoints:number;session:{id:string;startedAt:number;elapsed:number;step:number;paused:boolean}|null;onStart:(id:string)=>void;onComplete:()=>void;onCancel:()=>void;onTogglePause:()=>void}){
   if(session){
     const activity=activityDefinition(session.id);
@@ -3838,33 +3803,82 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
     const progress=Math.min(100,(session.elapsed/Math.max(1,total))*100);
     const phase=activityPhaseAtElapsed(activity,session.elapsed);
     const phaseCountdown=Math.max(0,Math.ceil(phase.remaining));
+    const remaining=Math.max(0,Math.ceil(total-session.elapsed));
     const finished=session.elapsed>=total && session.step>=3;
     const isBreathing=activity.id==='box-breathing';
     const stepProgress=isBreathing?Math.min(4,Math.max(1,Math.floor(((phase.cycle??1)-1)/4)+1)):Math.min(activity.steps.length,phase.index+1);
-    return <div className={`wellbeing-page wellbeing-session-page ${session.paused?'session-paused':''}`}>
-      <section className={`panel wellbeing-session-card ${isBreathing?'is-breathing':''}`}>
-        <div className="wellbeing-session-top"><div className="wellbeing-session-heading"><div className="wellbeing-session-kicker"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(activity.category).emoji}</span><span>{activityMeta(activity.category).label}</span></div><h2>{activity.title}</h2><p>{activity.purpose}</p></div><div className="wellbeing-top-actions"><button className="ghost-btn small" onClick={onTogglePause}>{session.paused?'Resume':'Pause'}</button><button className="ghost-btn small" onClick={onCancel}>Exit</button></div></div>
-        <div className="wellbeing-session-progress-head"><span>{Math.round(progress)}% complete</span><span>{Math.max(0,Math.ceil(total-session.elapsed))} sec left</span></div>
-        <div className="wellbeing-progress wellbeing-progress-soft"><span style={{width:`${progress}%`}}/></div>
-        <div className={`wellbeing-guided-stage visual-${activity.id}`}>
-          <ActivityVisualizer activity={activity} phase={phase} countdown={phaseCountdown}/>
-          <div className="wellbeing-stage-copy">
-            <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'INHALE':phase.kind==='exhale'?'EXHALE':'SETTLE') : `STEP ${stepProgress} OF ${activity.steps.length}`}</span>
-            <h3>{phase.title}</h3><p>{phase.detail}</p>
-            {isBreathing&&phase.cycle&&<small>Cycle {phase.cycle} of 15 · follow a comfortable rhythm</small>}
-            {!isBreathing&&<small>{session.paused?'Paused · resume when you are ready.':phase.cue ?? 'Move at a comfortable pace. You can stay still whenever you need.'}</small>}
+    const minutesLeft=String(Math.floor(remaining/60)).padStart(2,'0');
+    const secondsLeft=String(remaining%60).padStart(2,'0');
+    return <div className={'wellbeing-page wellbeing-session-page ' + (session.paused?'session-paused':'')}>
+      <section className="wellbeing-session-intro">
+        <div><span className="wellbeing-eyebrow">YOUR RESET SPACE</span><h2>Take this moment at your own pace.</h2><p>This is your time. Follow the guidance, pause whenever you need, and keep it comfortable.</p></div>
+        <div className="wellbeing-session-controls"><button className="ghost-btn small" onClick={onTogglePause}>{session.paused?'Resume activity':'Pause activity'}</button><button className="ghost-btn small" onClick={onCancel}>Exit activity</button></div>
+      </section>
+      <section className="wellbeing-session-card">
+        <div className="wellbeing-session-top">
+          <div className="wellbeing-session-heading">
+            <div className={'wellbeing-session-kicker wellbeing-category-' + activity.category.toLowerCase()}><span>{activityMeta(activity.category).emoji}</span>{activityMeta(activity.category).label}</div>
+            <h2>{activity.title}</h2><p>{activity.purpose}</p>
           </div>
-          <span className="wellbeing-phase-clock" aria-label={`${phaseCountdown} seconds in this step`}>{String(phaseCountdown).padStart(2,'0')}<small>SEC</small></span>
+          <div className="wellbeing-total-clock" aria-label={minutesLeft + ' minutes ' + secondsLeft + ' seconds remaining'}><span>TIME LEFT</span><strong>{minutesLeft}:{secondsLeft}</strong><small>{activity.minutes} minute session</small></div>
         </div>
-        {isBreathing ? <div className="breathing-cycle-strip" aria-label={`Breathing cycle ${phase.cycle??1} of 15`}>{Array.from({length:15},(_,index)=><span key={index} className={`${index < (phase.cycle??1)-1 ? 'done' : ''} ${index === (phase.cycle??1)-1 ? 'current' : ''}`}/>)}</div> : <div className="activity-step-list activity-step-list-soft">{activity.steps.map((step,i)=><div key={step.title} className={`activity-step-dot ${i<stepProgress-1?'done':''} ${i===stepProgress-1?'current':''}`}><span>{i<stepProgress-1?'✓':String(i+1)}</span><strong>{step.title}</strong></div>)}</div>}
-        <div className="wellbeing-session-actions wellbeing-session-actions-soft"><div><span className="wellbeing-auto-note">{session.paused?'Session paused':'Guidance follows your session timer.'}</span><small>Stay comfortable. You can exit whenever you need.</small></div><button className="primary-btn" disabled={!finished||session.paused} onClick={onComplete}>{finished?'Complete activity':'Keep going'}</button></div>
+        <div className="wellbeing-session-progress-head"><span>Session progress</span><strong>{Math.round(progress)}%</strong></div>
+        <div className="wellbeing-progress wellbeing-progress-soft"><span style={{width:progress + '%'}}/></div>
+        <div className={'wellbeing-guided-stage wellbeing-category-' + activity.category.toLowerCase()}>
+          <div className="wellbeing-stage-art" aria-hidden="true">
+            <span className="wellbeing-art-orbit wellbeing-art-orbit-one"/>
+            <span className="wellbeing-art-orbit wellbeing-art-orbit-two"/>
+            <span className="wellbeing-art-core">{activityMeta(activity.category).emoji}</span>
+            <span className="wellbeing-art-spark wellbeing-art-spark-one"/>
+            <span className="wellbeing-art-spark wellbeing-art-spark-two"/>
+            <span className="wellbeing-art-caption">{activityMeta(activity.category).label}</span>
+          </div>
+          <div className="wellbeing-stage-copy">
+            <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'BREATHING · INHALE':phase.kind==='exhale'?'BREATHING · EXHALE':'BREATHING · SETTLE') : 'STEP ' + stepProgress + ' OF ' + activity.steps.length}</span>
+            <h3>{phase.title}</h3><p>{phase.detail}</p>
+            <small>{session.paused?'Paused · resume whenever you are ready.':phase.cue ?? 'Move gently and stay within a comfortable range. There is no need to rush.'}</small>
+            {isBreathing&&phase.cycle&&<span className="wellbeing-cycle-note">Cycle {phase.cycle} of 15 · keep the rhythm comfortable</span>}
+          </div>
+          <div className="wellbeing-phase-clock"><span>THIS STEP</span><strong>{String(phaseCountdown).padStart(2,'0')}</strong><small>SECONDS</small></div>
+        </div>
+        <div className="wellbeing-step-heading"><span>YOUR ACTIVITY PATH</span><small>{isBreathing?'Breathing cycles':'Move through each step'}</small></div>
+        {isBreathing
+          ? <div className="breathing-cycle-strip wellbeing-cycle-strip" aria-label={'Breathing cycle ' + (phase.cycle??1) + ' of 15'}>{Array.from({length:15},(_,index)=><span key={index} className={(index < (phase.cycle??1)-1?'done ':'') + (index === (phase.cycle??1)-1?'current':'')}/>)}</div>
+          : <div className="activity-step-list activity-step-list-soft">{activity.steps.map((step,i)=><div key={step.title} className={'activity-step-dot ' + (i<stepProgress-1?'done ':'') + (i===stepProgress-1?'current':'')}><span>{i<stepProgress-1?'✓':String(i+1)}</span><strong>{step.title}</strong></div>)}</div>}
+        <div className="wellbeing-session-footer"><div><strong>{session.paused?'Your activity is paused':finished?'You made it through the full reset':'One step at a time.'}</strong><small>{finished?'Complete your activity to save this session and collect any available reward.':'The timer and step guidance stay in sync while your activity is running.'}</small></div><button className="primary-btn" disabled={!finished||session.paused} onClick={onComplete}>{finished?'Complete activity':'Keep going'}</button></div>
       </section>
     </div>;
   }
-  const groups=(['BREATHE','FLOW','ENERGISE','UNPLUG','RESET'] as const).map(category=>({category,items:ACTIVITY_LIBRARY.filter(a=>a.category===category)}));
-  const quickActivities=ACTIVITY_LIBRARY.filter(activity=>activity.minutes<=4).slice(0,4);
-  return <div className="wellbeing-page"><section className="wellbeing-hero wellbeing-hero-soft panel" data-onboarding-target="wellbeing-hero"><div className="wellbeing-hero-copy"><div className="wellbeing-hero-mark" aria-hidden="true">🌿</div><div><span className="section-label">WELLBEING</span><h2>Make space for a better minute.</h2><p>Guided resets that change with you, so you can step away from the screen without having to think about the next step.</p></div></div><div className="wellbeing-score wellbeing-score-soft"><strong>{todayPoints}</strong><span>points today</span><small>{todayRecords.length}/3 rewarded sessions</small></div></section><section className="wellbeing-daily panel wellbeing-daily-soft"><div><span className="section-label">TODAY</span><h3>Your wellbeing rhythm</h3></div><div className="wellbeing-metrics"><div><strong>{todayRecords.length}</strong><span>completed</span></div><div><strong>{todayPoints}</strong><span>points</span></div><div><strong>{records.length}</strong><span>all-time sessions</span></div></div></section><section className="quick-wellbeing panel quick-wellbeing-soft" data-onboarding-target="quick-wellbeing"><div className="quick-wellbeing-head"><div><span className="section-label">QUICK RESET</span><h3>A few minutes can change the feel of the day.</h3><p>Pick something short when you need a small reset between tasks.</p></div><span className="quick-wellbeing-badge">3–4 min</span></div><div className="quick-wellbeing-grid">{quickActivities.map(activity=><article className="quick-wellbeing-card quick-wellbeing-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start reset</button></article>)}</div></section>{groups.map(group=><section className="wellbeing-group wellbeing-group-soft" key={group.category}><div className="wellbeing-group-head"><div className="wellbeing-group-title"><span className="wellbeing-group-emoji" aria-hidden="true">{activityMeta(group.category).emoji}</span><div><span className="section-label">{activityMeta(group.category).label}</span><h3>{activityMeta(group.category).description}</h3></div></div><span className="mini-pill">{group.items.length} activities</span></div><div className="activity-grid">{group.items.map(activity=><article className="activity-card panel activity-card-soft" key={activity.id}><div className="activity-card-top"><span className="activity-duration">{activity.minutes} min</span><span className="activity-icon" aria-hidden="true">{activityMeta(activity.category).emoji}</span></div><h4>{activity.title}</h4><p>{activity.summary}</p><div className="activity-preview-steps">{activity.steps.slice(0,2).map(step=><span key={step.title}>{step.title}</span>)}</div><button className="primary-btn small" onClick={()=>onStart(activity.id)}>Start guided activity</button></article>)}</div></section>)}</div>;
+
+  const groups=(['BREATHE','FLOW','ENERGISE','UNPLUG','RESET'] as const).map(category=>({category,items:ACTIVITY_LIBRARY.filter(activity=>activity.category===category)}));
+  const recentRecords=[...records].sort((a,b)=>new Date(b.completedAt).getTime()-new Date(a.completedAt).getTime()).slice(0,3);
+  const dailyProgress=Math.min(100,(todayRecords.length/3)*100);
+  return <div className="wellbeing-page wellbeing-library">
+    <section className="wellbeing-hero-v3">
+      <div className="wellbeing-hero-v3-copy"><span className="wellbeing-eyebrow">A MOMENT FOR YOU</span><h2>Make a little room to feel good.</h2><p>Step away from the screen, reset your attention, and come back feeling a little more refreshed. Pick the kind of break you need right now.</p><div className="wellbeing-hero-tags"><span>🌿 Small, guided breaks</span><span>✦ At your own pace</span></div></div>
+      <div className="wellbeing-hero-art" aria-hidden="true"><span className="wellbeing-hero-sun"/><span className="wellbeing-hero-leaf leaf-one">✦</span><span className="wellbeing-hero-leaf leaf-two">✧</span><span className="wellbeing-hero-plant">✿</span><span className="wellbeing-hero-art-label">PAUSE. RESET. RETURN.</span></div>
+    </section>
+    <section className="wellbeing-overview-row">
+      <article className="wellbeing-today-card">
+        <div className="wellbeing-today-top"><div><span className="wellbeing-eyebrow">YOUR DAY, SO FAR</span><h3>A healthier little rhythm</h3></div><span className="wellbeing-today-mark">✦</span></div>
+        <div className="wellbeing-today-stats"><div><strong>{todayRecords.length}<small>/3</small></strong><span>sessions today</span></div><div><strong>{todayPoints}</strong><span>Balance Coins</span></div><div><strong>{records.length}</strong><span>all-time resets</span></div></div>
+        <div className="wellbeing-daily-track"><span style={{width:dailyProgress + '%'}}/></div><small className="wellbeing-daily-caption">{todayRecords.length>=3?'Today’s rewarded activity limit reached. Take a break just for you.':(3-todayRecords.length) + ' rewarded session' + (3-todayRecords.length===1?'':'s') + ' available today'}</small>
+      </article>
+      {recentRecords.length>0&&<article className="wellbeing-recent-card"><div className="wellbeing-recent-head"><div><span className="wellbeing-eyebrow">RECENTLY COMPLETED</span><h3>Your recent resets</h3></div><span className="wellbeing-recent-mark">↗</span></div><div className="wellbeing-recent-list">{recentRecords.map((record,index)=><div className="wellbeing-recent-item" key={record.id + '-' + record.completedAt}><span className={'wellbeing-recent-icon wellbeing-category-' + activityDefinition(record.id).category.toLowerCase()}>{activityMeta(activityDefinition(record.id).category).emoji}</span><div><strong>{activityDefinition(record.id).title}</strong><small>{new Date(record.completedAt).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</small></div><b>+{record.coins}</b></div>)}</div></article>}
+    </section>
+    <section className="wellbeing-library-heading"><div><span className="wellbeing-eyebrow">FIND YOUR RESET</span><h3>What would feel good right now?</h3><p>Choose a category and find a short guided activity that fits the moment.</p></div><span className="wellbeing-library-count">{ACTIVITY_LIBRARY.length} guided activities</span></section>
+    {groups.map(group=><section className={'wellbeing-category-section wellbeing-category-' + group.category.toLowerCase()} key={group.category}>
+      <div className="wellbeing-category-heading"><div className="wellbeing-category-symbol">{activityMeta(group.category).emoji}</div><div><span className="wellbeing-eyebrow">{activityMeta(group.category).label.toUpperCase()}</span><h3>{activityMeta(group.category).description}</h3></div><span className="wellbeing-category-count">{group.items.length}</span></div>
+      <div className="wellbeing-activity-grid">{group.items.map(activity=><article className={'wellbeing-activity-card wellbeing-category-' + activity.category.toLowerCase()} key={activity.id}>
+        <div className="wellbeing-activity-card-top"><span className="wellbeing-activity-icon">{activityMeta(activity.category).emoji}</span><span className="wellbeing-activity-duration">{activity.minutes} min</span></div>
+        <h4>{activity.title}</h4><p>{activity.summary}</p>
+        <div className="wellbeing-activity-purpose"><span>GOOD FOR</span><strong>{activity.purpose}</strong></div>
+        <div className="wellbeing-activity-card-bottom"><span>{activity.minutes<=4?'QUICK RESET':activity.minutes<=6?'SHORT BREAK':'TAKE YOUR TIME'}</span><button type="button" onClick={()=>onStart(activity.id)}>Start activity <span aria-hidden="true">↗</span></button></div>
+      </article>)}</div>
+    </section>)}
+  </div>;
 }
+
 function RewardsPage({
   onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect'|'alarm';setFilter:(v:'theme'|'frame'|'effect'|'alarm')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
   const [exchangePoints,setExchangePoints]=useState(10);
