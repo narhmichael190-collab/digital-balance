@@ -3085,13 +3085,12 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
     <section className="home-greeting" aria-label="Dashboard greeting">
       <div className="home-greeting-copy">
         <h2>{greeting}, {data.settings.displayName||'there'} <span className="home-greeting-mark" aria-hidden="true">{greetingEmoji}</span></h2>
-        <p>Take control. Live more intentionally.</p><div className="home-glow-bars" aria-hidden="true" data-active="true"><i/><i/><i/><i/><i/><i/><i/></div>
+        <p>Take control. Live more intentionally.</p>
       </div>
       <div className="home-greeting-actions">
         <div className="home-date-chip"><span aria-hidden="true">▣</span><strong>{clock.toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</strong></div>
         <WeatherPill/>
       </div>
-      <div className="home-visual-accent" aria-hidden="true"><span/><span/><span/><span className="active"/><span/><span/><span/></div>
     </section>
 
     <section className="home-stats-row" aria-label="Today at a glance">
