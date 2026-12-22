@@ -4432,3 +4432,37 @@ button,input,select,textarea{font-family:inherit}
   }
   .nav-item:hover,.primary-btn:hover:not(:disabled),.consistency-day:hover{transform:none}
 }
+
+
+/* Light appearance must preserve the equipped reward theme's accent.
+   Earlier legacy light-mode layers hard-coded violet/blue button fills.
+   These final, scoped rules intentionally restore the live theme tokens. */
+:root[data-appearance="light"]{
+  --action-accent:color-mix(in srgb,var(--accent) 88%,#172033 12%);
+  --action-accent-secondary:color-mix(in srgb,var(--accent2) 88%,#172033 12%);
+}
+:root[data-appearance="light"] .app-shell .primary-btn,
+:root[data-appearance="light"] .app-shell button.primary-btn,
+:root[data-appearance="light"] .app-shell .hero-actions .primary-btn{
+  background:linear-gradient(135deg,var(--action-accent),var(--action-accent-secondary))!important;
+  background-color:var(--action-accent)!important;
+  border-color:color-mix(in srgb,var(--accent) 78%,var(--line))!important;
+  color:#fff!important;
+  box-shadow:0 7px 18px color-mix(in srgb,var(--accent) 18%,transparent)!important;
+}
+:root[data-appearance="light"] .app-shell .primary-btn:hover:not(:disabled){
+  filter:saturate(1.08) brightness(1.04);
+  box-shadow:0 9px 22px color-mix(in srgb,var(--accent) 23%,transparent)!important;
+}
+:root[data-appearance="light"] .app-shell .nav-item.active{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--accent) 17%,var(--panel)),color-mix(in srgb,var(--accent) 7%,var(--panel2)))!important;
+  box-shadow:inset 3px 0 0 var(--accent),inset 0 0 0 1px color-mix(in srgb,var(--accent) 20%,transparent)!important;
+}
+:root[data-appearance="light"] .app-shell .mode-switch button.selected,
+:root[data-appearance="light"] .app-shell .focus-mode-options button.selected,
+:root[data-appearance="light"] .app-shell .duration-row button.selected{
+  background:color-mix(in srgb,var(--accent) 19%,var(--panel))!important;
+  border-color:color-mix(in srgb,var(--accent) 54%,var(--line))!important;
+  color:var(--text)!important;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 16%,transparent)!important;
+}
