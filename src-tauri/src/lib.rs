@@ -1612,9 +1612,17 @@ $items = foreach ($root in $roots) {
                 .file_stem()
                 .unwrap_or_default()
                 .to_string_lossy();
-            let display_name = if !friendly.eq_ignore_ascii_case(&executable_label) {
-                friendly
-            } else if name.trim().is_empty() {
+            let canonical_label = match exe.to_ascii_lowercase().as_str() {
+                "python.exe" | "pythonw.exe" => Some("Python"),
+                "battle.net.exe" | "battlenet.exe" => Some("Battle.net"),
+                "galaxyclient.exe" => Some("GOG Galaxy"),
+                "obsidian.exe" => Some("Obsidian"),
+                "fsquirt.exe" => Some("Bluetooth File Transfer"),
+                _ => None,
+            };
+            let display_name = if let Some(label) = canonical_label {
+                label.to_string()
+            } else if !friendly.eq_ignore_ascii_case(&executable_label) || name.trim().is_empty() {
                 friendly
             } else {
                 name.to_string()
