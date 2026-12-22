@@ -82,17 +82,17 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   discord: 'discord', spotify: 'spotify', steam: 'steam', steamwebhelper: 'steam',
   telegram: 'telegram', whatsapp: 'whatsapp', vlc: 'vlcmediaplayer', 'vlc media player': 'vlcmediaplayer',
   code: 'visualstudiocode', vscode: 'visualstudiocode', 'visual studio code': 'visualstudiocode',
-  notion: 'notion', obsidian: 'obsidian', zoom: 'zoom', zoomworkplace: 'zoom',
+  notion: 'notion', obsidian: 'obsidian', zoom: 'zoom', zoomworkplace: 'zoom', 'zoom workplace': 'zoom',
   robloxplayerbeta: 'roblox', roblox: 'roblox',
   minecraftlauncher: 'minecraft', minecraft: 'minecraft',
   epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
-  'battle.net': 'battledotnet', battlenet: 'battledotnet', 'battle.net launcher': 'battledotnet',
+  'battle.net': 'battledotnet', 'battle net': 'battledotnet', battlenet: 'battledotnet', 'battle.net launcher': 'battledotnet',
   galaxyclient: 'gogdotcom', 'gog galaxy': 'gogdotcom',
   teams: 'microsoftteams', 'microsoft teams': 'microsoftteams',
   outlook: 'microsoftoutlook', outlooknew: 'microsoftoutlook',
   winword: 'microsoftword', word: 'microsoftword', excel: 'microsoftexcel',
   powerpnt: 'microsoftpowerpoint', powerpoint: 'microsoftpowerpoint',
-  onenote: 'microsoftonenote', onedrive: 'onedrive',
+  onenote: 'microsoftonenote', onedrive: 'onedrive', 'one drive': 'onedrive',
   youtube: 'youtube', twitch: 'twitch', reddit: 'reddit', instagram: 'instagram',
   tiktok: 'tiktok', netflix: 'netflix', slack: 'slack', github: 'github', gitlab: 'gitlab',
   figma: 'figma', postman: 'postman', blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
@@ -102,8 +102,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
   'bluetooth file transfer': 'bluetooth',
   chatgpt: 'chatgpt', 'chat gpt': 'chatgpt', openai: 'chatgpt', 'openai chatgpt': 'chatgpt',
   gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail',
-  'google drive': 'google', googledrive: 'google',
-  'google docs': 'google', googledocs: 'google',
+  
 };
 
 function normalizeAppIdentity(value: string) {
