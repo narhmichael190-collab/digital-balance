@@ -1783,6 +1783,39 @@ if (-not $path) {
   }
 }
 
+# Uninstall registrations can expose the executable icon even when no
+# App Paths entry or Start Menu shortcut exists.
+if (-not $path) {
+  $uninstallRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+  )
+  foreach ($root in $uninstallRoots) {
+    if (-not (Test-Path $root)) { continue }
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $iconText = [string]$entry.DisplayIcon
+        if (-not $iconText) { continue }
+        $iconPath = $iconText.Trim()
+        if ($iconPath.StartsWith('"')) { $iconPath = ($iconPath -split '"')[1] }
+        else { $iconPath = $iconPath -replace ',\s*-?\d+$', '' }
+        if (
+          $iconPath -and
+          [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+          [IO.Path]::GetFileName($iconPath) -ieq $Exe -and
+          (Test-Path -LiteralPath $iconPath)
+        ) {
+          $path = $iconPath
+          break
+        }
+      } catch {}
+    }
+    if ($path) { break }
+  }
+}
+
 # Last choice: resolve a Start Menu or Desktop shortcut to its target.
 if (-not $path) {
   $roots = @(
@@ -1798,7 +1831,17 @@ if (-not $path) {
         try {
           $shortcut = $shell.CreateShortcut($file.FullName)
           if ($shortcut.TargetPath -and ([IO.Path]::GetFileName($shortcut.TargetPath) -ieq $Exe)) {
-            if (Test-Path -LiteralPath $shortcut.TargetPath) { $path = $shortcut.TargetPath; break }
+            $iconLocation = [string]$shortcut.IconLocation
+            if ($iconLocation) {
+              $iconCandidate = ($iconLocation -split ',')[0].Trim().Trim('"')
+              if ($iconCandidate -and (Test-Path -LiteralPath $iconCandidate)) {
+                $path = $iconCandidate
+              }
+            }
+            if (-not $path -and (Test-Path -LiteralPath $shortcut.TargetPath)) {
+              $path = $shortcut.TargetPath
+            }
+            if ($path) { break }
           }
         } catch {}
       }
