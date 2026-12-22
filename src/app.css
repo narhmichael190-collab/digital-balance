@@ -1842,7 +1842,7 @@ button:disabled{cursor:not-allowed}
 :root[data-appearance="light"] .mode-switch,
 :root[data-appearance="light"] .profile-chip{background:#f8fafc;border-color:#d8e0e9}
 :root[data-appearance="light"] .ghost-btn{background:#eef2f6;border-color:#d6dee8;color:#1b2a3e}
-:root[data-appearance="light"] .primary-btn{background:#7566df;border-color:#7566df}
+:root[data-appearance="light"] .primary-btn{background:var(--accent);border-color:var(--accent)}
 :root[data-appearance="light"] .wellbeing-score-soft,
 :root[data-appearance="light"] .activity-card-soft,
 :root[data-appearance="light"] .quick-wellbeing-card-soft,
@@ -2172,7 +2172,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 :root[data-appearance="light"] .profile-chip,
 :root[data-appearance="light"] .weather-pill,
 :root[data-appearance="light"] .ghost-btn{background:#eef2f5!important;border-color:#d4dbe3!important;color:#314056!important}
-:root[data-appearance="light"] .primary-btn{background:color-mix(in srgb,var(--accent) 86%,#334155)!important;border-color:color-mix(in srgb,var(--accent) 86%,#334155)!important;color:#fff!important;box-shadow:none!important}
+:root[data-appearance="light"] .primary-btn{background:var(--accent)!important;border-color:var(--accent)!important;color:#fff!important;box-shadow:none!important}
 :root[data-appearance="light"] .nav-item.active{background:color-mix(in srgb,var(--accent) 8%,#e5eaf0)!important;color:#203149!important}
 :root[data-appearance="light"] .home-glow-bars i{opacity:.56!important;box-shadow:none!important}
 :root[data-appearance="light"] .home-signal-line span{background:#c8d0da}.home-signal-line span.active{background:var(--accent)}
