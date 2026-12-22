@@ -140,7 +140,7 @@ const APP_BRAND_SLUGS: Record<string, string> = {
 };
 
 function getAppBrandSlug(exe: string, name: string) {
-  const executable = exe.toLowerCase().replace(/\\.exe$/i, '').trim();
+  const executable = exe.toLowerCase().replace(/\.exe$/i, '').trim();
   const displayName = name.toLowerCase().trim();
   return APP_BRAND_SLUGS[executable] || APP_BRAND_SLUGS[displayName] || null;
 }
