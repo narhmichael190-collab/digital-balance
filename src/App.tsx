@@ -193,7 +193,10 @@ function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;classNa
           else appIconMisses.add(key);
           return src;
         })
-        .catch(() => null)
+        .catch(() => {
+          appIconMisses.add(key);
+          return null;
+        })
         .finally(() => { appIconRequests.delete(key); });
       appIconRequests.set(key, request);
     }
