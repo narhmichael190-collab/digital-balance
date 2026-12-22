@@ -1639,9 +1639,10 @@ fn installed_apps_for_windows() -> Vec<RunningApp> {
 fn protection_apps_for_windows() -> Vec<RunningApp> {
     let mut merged: HashMap<String, RunningApp> = HashMap::new();
 
-    for app in running_apps_for_windows()
+    // Prefer installed shortcut metadata when an app is both installed and running.
+    for app in installed_apps_for_windows()
         .into_iter()
-        .chain(installed_apps_for_windows())
+        .chain(running_apps_for_windows())
     {
         if !safe_exe(&app.exe) {
             continue;
