@@ -1929,8 +1929,8 @@ button:disabled{cursor:not-allowed}
 :root[data-appearance="light"] .app-shell .profile-card,
 :root[data-appearance="light"] .app-shell .feedback-card{background:var(--panel);background-image:none}
 :root[data-appearance="light"] .app-shell .sidebar{background:var(--panel);box-shadow:none}
-:root[data-appearance="light"] .app-shell .nav-item.active{background:#e7e9f7;box-shadow:none}
-:root[data-appearance="light"] .app-shell .primary-btn{background:#7566df;color:#fff}
+:root[data-appearance="light"] .app-shell .nav-item.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel2));box-shadow:none}
+:root[data-appearance="light"] .app-shell .primary-btn{background:var(--accent);border-color:var(--accent);color:#fff}
 
 
 /* v1.16 — quieter light theme, purposeful state colours, real navigation motion. */
@@ -1952,7 +1952,7 @@ button:disabled{cursor:not-allowed}
 :root[data-appearance="light"] .app-shell .coin-mini span{color:#6e7b8b}
 :root[data-appearance="light"] .app-shell .nav-item{color:#647184}
 :root[data-appearance="light"] .app-shell .nav-item:hover{background:rgba(49,61,76,.055);color:#263140}
-:root[data-appearance="light"] .app-shell .nav-item.active{background:#dfe4ea!important;color:#273140!important}
+:root[data-appearance="light"] .app-shell .nav-item.active{background:color-mix(in srgb,var(--accent) 10%,var(--panel2))!important;color:#273140!important}
 :root[data-appearance="light"] .app-shell .main-pane{background:transparent}
 :root[data-appearance="light"] .app-shell .panel,
 :root[data-appearance="light"] .app-shell .hero-card,
@@ -1965,7 +1965,7 @@ button:disabled{cursor:not-allowed}
 :root[data-appearance="light"] .app-shell .command-btn,
 :root[data-appearance="light"] .app-shell .mode-switch,
 :root[data-appearance="light"] .app-shell .profile-chip{background:var(--panel2)!important;color:#344052!important;border-color:var(--line)!important;box-shadow:none!important}
-:root[data-appearance="light"] .app-shell .primary-btn{background:#6b63c7!important;color:#fff!important;border-color:#6b63c7!important;box-shadow:none!important}
+:root[data-appearance="light"] .app-shell .primary-btn{background:var(--accent)!important;color:#fff!important;border-color:var(--accent)!important;box-shadow:none!important}
 :root[data-appearance="light"] .app-shell .score-ring{box-shadow:none!important}
 
 /* Green is reserved for genuine positive status, never decoration. */
@@ -2291,7 +2291,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 :root[data-appearance="light"] .nav-item.active{background:color-mix(in srgb,var(--accent) 10%,#edf3f6)!important;color:#183047!important}
 :root[data-appearance="light"] .home-date-chip,:root[data-appearance="light"] .weather-pill,:root[data-appearance="light"] .home-break-btn{background:#f7f9fb!important;border-color:#d6dfe8!important}
 :root[data-appearance="light"] .home-stat-card,:root[data-appearance="light"] .home-support-card{background:#f8fafb!important;border-color:#d6dee7!important;box-shadow:0 10px 26px rgba(40,53,70,.05)!important}
-:root[data-appearance="light"] .home-primary-focus{background:linear-gradient(125deg,#e9e8fb 0%,#edf5f7 57%,#edf4f7 100%)!important;border-color:#d4dbe9!important}
+:root[data-appearance="light"] .home-primary-focus{background:linear-gradient(125deg,color-mix(in srgb,var(--accent) 13%,#fff) 0%,color-mix(in srgb,var(--accent2) 7%,#f5f8fb) 57%,#edf2f5 100%)!important;border-color:color-mix(in srgb,var(--accent) 25%,#d4dbe9)!important}
 :root[data-appearance="light"] .home-primary-focus p{color:#4f6072!important}
 :root[data-appearance="light"] .home-primary-score .score-ring:after{background:#f2f5f8!important}
 :root[data-appearance="light"] .home-tool{background:#f7fafb;border-color:#d9e0e7}
