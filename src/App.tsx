@@ -3096,19 +3096,19 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
 
     <section className="home-stats-row" aria-label="Today at a glance">
       <article className="stat-card home-stat-card">
-        <div className="home-stat-head"><span className="home-stat-icon home-stat-icon-theme"><Icon name="activity" size={20}/></span><span>Screen Time Today</span></div>
+        <div className="home-stat-head"><span className="home-stat-icon home-stat-icon-theme home-stat-sticker" aria-hidden="true">⏱️</span><span>Screen Time Today</span></div>
         <strong>{time(today.tracked)}</strong>
         <small>{minutes(today.productive)}m productive · {minutes(today.distracting)}m distracting</small>
         <div className="home-stat-sparkline" aria-hidden="true"><span/><span/><span/><span/><span/></div>
       </article>
       <article className="stat-card home-stat-card">
-        <div className="home-stat-head"><span className="home-stat-icon home-stat-icon-theme"><Icon name="focus" size={20}/></span><span>Focus Sessions</span></div>
+        <div className="home-stat-head"><span className="home-stat-icon home-stat-icon-theme home-stat-sticker" aria-hidden="true">🎯</span><span>Focus Sessions</span></div>
         <strong>{focusSessionsToday}</strong>
         <small>{time(today.focus*60)} focused today · {Math.round(progress)}% of target</small>
         <div className="home-stat-progress"><span style={{width:`${progress}%`}}/></div>
       </article>
       <article className="stat-card home-stat-card">
-        <div className="home-stat-head"><span className="home-stat-icon home-stat-icon-theme"><Icon name="trophy" size={20}/></span><span>Current Streak</span></div>
+        <div className="home-stat-head"><span className="home-stat-icon home-stat-icon-theme home-stat-sticker" aria-hidden="true">🔥</span><span>Current Streak</span></div>
         <strong>{streak} day{streak===1?'':'s'}</strong>
         <small>{streak>0?'Keep it going.':'Complete a Focus session today.'}</small>
         <div className="home-streak-bars" aria-hidden="true"><i/><i/><i/><i/><i/></div>
