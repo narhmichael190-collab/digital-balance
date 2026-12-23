@@ -2746,7 +2746,7 @@ fn append_diagnostics_line(path: &PathBuf, line: &str) -> Result<(), String> {
     use std::io::Write;
     let mut file = fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| e.to_string())?;
     file.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    file.write_all(b"\\n").map_err(|e| e.to_string())?;
+    file.write_all(b"\n").map_err(|e| e.to_string())?;
     Ok(())
 }
 #[tauri::command]
@@ -2760,7 +2760,7 @@ fn read_diagnostic_log(app: AppHandle) -> Result<String, String> {
     if !path.exists() { return Ok(String::new()); }
     let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
     let lines: Vec<&str> = raw.lines().rev().take(200).collect();
-    Ok(lines.into_iter().rev().collect::<Vec<_>>().join("\\n"))
+    Ok(lines.into_iter().rev().collect::<Vec<_>>().join("\n"))
 }
 #[tauri::command]
 fn clear_diagnostic_log(app: AppHandle) -> Result<(), String> {
