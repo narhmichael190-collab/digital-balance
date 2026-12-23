@@ -10,9 +10,9 @@ function poseFor(id:string,step:number,t:number):Pose {
   const s=wave(t), f=wave(t,2);
   const p:Pose={x:0,y:0,torso:0,head:0,la:0,ra:0,ll:0,rl:0,llift:0,rlift:0};
   if(id==='desk-stretch'){
-    if(step===0){p.torso=f*2;p.la=s*7;p.ra=-s*7;}
+    if(step===0){p.torso=f*2;p.la=s*16;p.ra=-s*16;}
     if(step===1)p.head=s*13;
-    if(step===2){p.la=54;p.ra=-54;p.torso=-3;}
+    if(step===2){p.la=88;p.ra=-88;p.torso=-3;}
     if(step===3){p.torso=f*1.2;p.la=-3;p.ra=3;}
   } else if(id==='morning-flow'){
     if(step===0){const v=t*t*(3-2*t);p.la=150*v;p.ra=-150*v;p.y=-3*Math.sin(t*Math.PI);}
@@ -51,32 +51,32 @@ function Person({pose,label}:{pose:Pose;label:string}) {
     <ellipse cx="160" cy="250" rx="72" ry="9" fill="var(--wb-shadow)" opacity=".55" filter="url(#wb-shadow)"/>
     <path d="M44 250H276" stroke="var(--wb-ground)" strokeWidth="2" strokeLinecap="round"/>
     <g transform={\`translate(\${pose.x} \${pose.y})\`}>
-      <g style={{...smoothStyle,transform:\`rotate(\${pose.torso}deg)\`,transformOrigin:'160px 120px'}}>
+      <g className="wb-joint" style={{...smoothStyle,transform:\`translate(160px,120px) rotate(\${pose.torso}deg) translate(-160px,-120px)\`,transformOrigin:'0 0'}}>
         <path d="M137 112Q160 103 183 112L190 174Q160 190 130 174Z" fill="url(#wb-shirt)" stroke="var(--wb-outline)" strokeWidth="2.5"/>
         <path d="M145 119Q160 126 175 119M151 143Q160 148 169 143" fill="none" stroke="rgba(255,255,255,.28)" strokeWidth="2.5" strokeLinecap="round"/>
       </g>
-      <g transform="translate(132 116)" style={{...smoothStyle,transform:\`rotate(\${pose.la}deg)\`,transformOrigin:'132px 116px'}}>
+      <g className="wb-joint" style={{...smoothStyle,transform:\`translate(132px,116px) rotate(\${pose.la}deg)\`,transformOrigin:'0 0'}}>
         <path d="M0 0Q-12 17-11 37L-8 54" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
         <path d="M0 0Q-12 17-11 37L-8 54" fill="none" stroke="url(#wb-skin)" strokeWidth="15" strokeLinecap="round"/>
         <path d="M-8 52Q-17 59-12 66Q-4 70 1 61" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
       </g>
-      <g transform="translate(188 116)" style={{...smoothStyle,transform:\`rotate(\${pose.ra}deg)\`,transformOrigin:'188px 116px'}}>
+      <g className="wb-joint" style={{...smoothStyle,transform:\`translate(188px,116px) rotate(\${pose.ra}deg)\`,transformOrigin:'0 0'}}>
         <path d="M0 0Q12 17 11 37L8 54" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
         <path d="M0 0Q12 17 11 37L8 54" fill="none" stroke="url(#wb-skin)" strokeWidth="15" strokeLinecap="round"/>
         <path d="M8 52Q17 59 12 66Q4 70-1 61" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
       </g>
-      <g transform="translate(145 174)" style={{...smoothStyle,transform:\`translateY(-\${pose.llift}px) rotate(\${pose.ll}deg)\`,transformOrigin:'145px 174px'}}>
+      <g className="wb-joint" style={{...smoothStyle,transform:\`translate(145px,174px) translateY(-\${pose.llift}px) rotate(\${pose.ll}deg)\`,transformOrigin:'0 0'}}>
         <path d="M0 0Q-2 24-4 47L-4 65" fill="none" stroke="var(--wb-outline)" strokeWidth="23" strokeLinecap="round"/>
         <path d="M0 0Q-2 24-4 47L-4 65" fill="none" stroke="url(#wb-pants)" strokeWidth="19" strokeLinecap="round"/>
         <path d="M-4 65Q-7 75-19 76L-30 76Q-34 70-25 66L-7 61" fill="#f0eee9" stroke="var(--wb-outline)" strokeWidth="2" strokeLinejoin="round"/>
       </g>
-      <g transform="translate(175 174)" style={{...smoothStyle,transform:\`translateY(-\${pose.rlift}px) rotate(\${pose.rl}deg)\`,transformOrigin:'175px 174px'}}>
+      <g className="wb-joint" style={{...smoothStyle,transform:\`translate(175px,174px) translateY(-\${pose.rlift}px) rotate(\${pose.rl}deg)\`,transformOrigin:'0 0'}}>
         <path d="M0 0Q2 24 4 47L4 65" fill="none" stroke="var(--wb-outline)" strokeWidth="23" strokeLinecap="round"/>
         <path d="M0 0Q2 24 4 47L4 65" fill="none" stroke="url(#wb-pants)" strokeWidth="19" strokeLinecap="round"/>
         <path d="M4 65Q7 75 19 76L30 76Q34 70 25 66L7 61" fill="#f0eee9" stroke="var(--wb-outline)" strokeWidth="2" strokeLinejoin="round"/>
       </g>
       <path d="M153 103V115H167V103" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
-      <g style={{...smoothStyle,transform:\`rotate(\${pose.head}deg)\`,transformOrigin:'160px 62px'}}>
+      <g className="wb-joint" style={{...smoothStyle,transform:\`translate(160px,62px) rotate(\${pose.head}deg) translate(-160px,-62px)\`,transformOrigin:'0 0'}}>
         <path d="M135 59Q135 29 160 29Q185 29 185 59L181 78Q174 94 160 94Q146 94 139 78Z" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="2"/>
         <path d="M134 59Q130 30 151 23Q177 15 188 41Q191 51 185 61Q180 49 171 44Q156 53 136 49Z" fill="#493b39" stroke="#342d31" strokeWidth="2" strokeLinejoin="round"/>
         <path d="M146 64Q151 60 156 64M165 64Q170 60 175 64" fill="none" stroke="#493b39" strokeWidth="2.4" strokeLinecap="round"/>
