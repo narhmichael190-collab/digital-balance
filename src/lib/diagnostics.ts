@@ -41,6 +41,21 @@ export function setDiagnosticContext(context: Record<string, unknown>) {
   currentContext = { ...currentContext, ...context };
 }
 
+export function recordDiagnosticEvent(source: string, context?: Record<string, unknown>) {
+  const entry: DiagnosticEntry = {
+    timestamp: new Date().toISOString(),
+    source,
+    message: 'Diagnostic breadcrumb',
+    context: { ...currentContext, ...(context ?? {}) },
+  };
+  const entries = readLocal();
+  entries.push(entry);
+  writeLocal(entries);
+  // Also persist in the native log when the bridge is available. The local
+  // write above is synchronous, so it survives an abrupt process termination.
+  void invoke('write_diagnostic_log', { payload: JSON.stringify(entry) }).catch(() => {});
+}
+
 export async function reportDiagnostic(source: string, error: unknown, context?: Record<string, unknown>) {
   const details = stringifyError(error);
   const entry: DiagnosticEntry = {
@@ -71,11 +86,14 @@ export async function getDiagnosticReport() {
   let version = 'unknown';
   try { version = await getVersion(); } catch {}
   const nativeLog = await readNativeLog();
-  const previousCrashDetected = nativeLog.includes('rust.panic') || entries.some(item =>
-    item.source === 'react.error-boundary' || item.source === 'window.error' || item.source === 'unhandledrejection'
-  );
+  const previousCrashDetected = nativeLog.includes('rust.panic')
+    || nativeLog.includes('app.previous_session_unclean')
+    || entries.some(item =>
+      item.source === 'react.error-boundary' || item.source === 'window.error' || item.source === 'unhandledrejection'
+    );
 
   const report = {
+    previousCrashDetected,
     product: 'Liba Bilancia',
     appVersion: version,
     generatedAt: new Date().toISOString(),
