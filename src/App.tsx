@@ -1514,7 +1514,7 @@ function App() {
     if (!activitySession || activitySession.paused) return;
     if (activityTimerRef.current) window.clearInterval(activityTimerRef.current);
     activityTimerRef.current = window.setInterval(() => {
-      setActivitySession(current => current ? { ...current, elapsed: Math.max(0, Math.floor((Date.now() - current.startedAt) / 1000)) } : current);
+      setActivitySession(current => current ? { ...current, elapsed: Math.max(0, (Date.now() - current.startedAt) / 1000) } : current);
     }, 250);
     return () => { if (activityTimerRef.current) window.clearInterval(activityTimerRef.current); };
   }, [activitySession?.id, activitySession?.startedAt, activitySession?.paused]);
@@ -2133,14 +2133,20 @@ function App() {
         saveFocusDraft();
       }
 
-      // Never trap the user on the startup/loading screen.
-      // Once tracker data exists, the normal tray preference applies.
-      if (!dataRef.current) return;
-
-      if (dataRef.current.settings.closeToTray === true) {
+      // A closed main window must never leave an invisible tray-only process
+      // when the user intended to close the application.
+      if (dataRef.current?.settings.closeToTray === true) {
         event.preventDefault();
         setClosePrompt(true);
+        return;
       }
+
+      event.preventDefault();
+      allowCloseRef.current = true;
+      void quitApp().catch((error) => {
+        allowCloseRef.current = false;
+        setNotice(error instanceof Error ? error.message : 'Could not close Liba Bilancia.');
+      });
     }).then((cleanup) => {
       off = cleanup;
     });
@@ -2600,8 +2606,11 @@ function App() {
   async function toggleActivityPause(){
     if(!activitySession)return;
     const paused=!activitySession.paused;
+    const elapsed=paused
+      ? Math.max(activitySession.elapsed, (Date.now() - activitySession.startedAt) / 1000)
+      : activitySession.elapsed;
     try{
-      const elapsed=await invoke<number>('set_wellbeing_paused',{paused});
+      await invoke<number>('set_wellbeing_paused',{paused});
       setActivitySession(current=>current?{...current,elapsed,paused,startedAt:paused?current.startedAt:Date.now()-elapsed*1000}:current);
     }catch(error){setNotice(wellbeingErrorMessage(error,'Could not pause this activity. Please try again.'));}
   }
