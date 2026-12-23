@@ -7,7 +7,7 @@ const clamp=(n:number,min=0,max=1)=>Math.max(min,Math.min(max,n));
 
 function Breath({phase,progress}:{phase:Phase;progress:number}) {
   const t=clamp(progress/100), inhale=phase.kind==='inhale', exhale=phase.kind==='exhale';
-  const scale=inhale?.78+.42*t:exhale?1.2-.42*t:phase.title==='Settle'?.82:.9;
+  const scale=inhale ? .78 + .42*t : exhale ? 1.2 - .42*t : phase.title==='Settle' ? .82 : .9;
   const style={'--orb-scale':scale,'--ring-scale':.9+(scale-.78)*.78} as CSSProperties;
   const label=inhale?'Breathe in':exhale?'Breathe out':phase.title==='Finish'?'Rest':'Settle';
   return <div className="wb-breath-scene" style={style} aria-label={label}>
@@ -74,7 +74,7 @@ function MiniPose({kind,active}:{kind:string;active:boolean}) {
   </svg>;
 }
 
-function MovementGuide({activityId,step,progress}:{activityId:string;step:number;progress:number}) {
+function MovementGuide({activityId,step}:{activityId:string;step:number}) {
   const configs:Record<string,{title:string;hint:string;poses:string[];labels:string[]}> = {
     'desk-stretch':{title:'Move with ease',hint:'Follow the highlighted guide. Keep every movement small and comfortable.',poses:['arms','bend','reach'],labels:['Shoulders','Neck','Upper back']},
     'morning-flow':{title:'A gentle flow',hint:'Move between these comfortable positions at your own pace.',poses:['reach','bend','fold'],labels:['Reach up','Side bend','Forward fold']},
@@ -114,7 +114,7 @@ function WalkScene({progress,step}:{progress:number;step:number}) {
 
 function ScreenReset({step,progress}:{step:number;progress:number}) {
   if(step===0)return <Sense step={0} progress={progress}/>;
-  if(step===1)return <MovementGuide activityId="desk-stretch" step={0} progress={progress}/>;
+  if(step===1)return <MovementGuide activityId="desk-stretch" step={0}/>;
   if(step===2)return <div className="wb-hydration-scene"><div className="wb-glass"><span style={{height:(74-58*clamp(progress/100))+'%'}}/><i/></div><b>TAKE A WATER BREAK</b><small>IF YOU HAVE WATER NEARBY</small></div>;
   return <div className="wb-reset-finish"><div className="wb-reset-sun">✦</div><h3>Choose your next step</h3><p>Return to your day with a little more space.</p><small>PAUSE · CHOOSE · CONTINUE</small></div>;
 }
@@ -142,5 +142,5 @@ export default function WellbeingVisual({activityId,phase,paused}:Props) {
   if(activityId==='grounding-5')return <div className={className}><Sense step={step} progress={progress}/></div>;
   if(activityId==='desk-reset')return <div className={className}><ScreenReset step={step} progress={progress}/></div>;
   if(activityId==='walk-reset')return <div className={className}><WalkScene progress={progress} step={step}/></div>;
-  return <div className={className}><MovementGuide activityId={activityId} step={step} progress={progress}/><small className="wb-visual-caption">{captions[activityId]?.[step]??'MOVE GENTLY · AT YOUR OWN PACE'}</small></div>;
+  return <div className={className}><MovementGuide activityId={activityId} step={step}/><small className="wb-visual-caption">{captions[activityId]?.[step]??'MOVE GENTLY · AT YOUR OWN PACE'}</small></div>;
 }
