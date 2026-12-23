@@ -7,6 +7,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getVersion } from '@tauri-apps/api/app';
 import { clearDiagnostics, getDiagnosticReport, recordDiagnosticEvent, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
+import WellbeingVisual from './components/WellbeingVisual';
 import { resolveResource } from '@tauri-apps/api/path';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { check, type Update } from '@tauri-apps/plugin-updater';
@@ -3877,7 +3878,7 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
         <div className="wellbeing-session-progress-head"><span>Session progress</span><strong>{Math.round(progress)}%</strong></div>
         <div className="wellbeing-progress wellbeing-progress-soft"><span style={{width:progress + '%'}}/></div>
         <div className={'wellbeing-guided-stage wellbeing-category-' + activity.category.toLowerCase()}>
-          <WellbeingVisualErrorBoundary activityId={activity.id}><WellbeingActivityVisual activity={activity} phase={phase} paused={session.paused}/></WellbeingVisualErrorBoundary>
+          <WellbeingVisualErrorBoundary activityId={activity.id}><WellbeingVisual activityId={activity.id} phase={phase} paused={session.paused}/></WellbeingVisualErrorBoundary>
           <div className="wellbeing-stage-copy">
             <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'BREATHING · INHALE':phase.kind==='exhale'?'BREATHING · EXHALE':'BREATHING · SETTLE') : 'STEP ' + stepProgress + ' OF ' + activity.steps.length}</span>
             <h3>{phase.title}</h3><p>{phase.detail}</p>
@@ -3945,55 +3946,7 @@ class WellbeingVisualErrorBoundary extends Component<{activityId:string;children
   }
 }
 
-function WellbeingActivityVisual({activity,phase,paused}:{activity:ActivityDefinition;phase:ActivityPhase & {index:number;progress:number};paused:boolean}){
-  const visualClass='wellbeing-activity-visual wellbeing-visual-' + activity.id + (paused?' is-paused':'');
-  const phaseIndex=phase.index;
-  if(activity.id==='box-breathing') return <div className={visualClass} data-breath={phase.kind} aria-hidden="true">
-    <div className="breath-halo breath-halo-a"/><div className="breath-halo breath-halo-b"/>
-    <div className="breath-orb"><span>{phase.kind==='inhale'?'Breathe in':phase.kind==='exhale'?'Breathe out':'Settle'}</span><i/></div>
-    <div className="breath-orbit-dot"/><small>FOLLOW YOUR OWN COMFORTABLE RHYTHM</small>
-  </div>;
-  if(activity.id==='grounding-5') return <div className={visualClass} aria-hidden="true">
-    <div className="sense-sky"><span className="sense-sun"/><span className="sense-cloud sense-cloud-a"/><span className="sense-cloud sense-cloud-b"/></div>
-    <div className="sense-cards">{[{icon:'◉',name:'See'},{icon:'♫',name:'Hear'},{icon:'✋',name:'Feel'},{icon:'✿',name:'Smell'},{icon:'✧',name:'Taste'}].map((item,index)=><div key={item.name} className={'sense-card '+(phaseIndex===index?'is-current':phaseIndex>index?'is-done':'')}><span>{item.icon}</span><b>{item.name}</b></div>)}</div>
-    <small>NOTICE · WITHOUT RUSHING</small>
-  </div>;
-  if(activity.id==='desk-stretch') return <div className={visualClass} data-phase={phaseIndex} aria-hidden="true">
-    <div className="stretch-glow"/><div className="stretch-person"><i className="stretch-head"/><i className="stretch-neck"/><i className="stretch-shoulder"/><i className="stretch-body"/><i className="stretch-arm stretch-arm-left"/><i className="stretch-arm stretch-arm-right"/></div>
-    <span className="stretch-guide stretch-guide-one"/><span className="stretch-guide stretch-guide-two"/><span className="stretch-guide stretch-guide-three"/>
-    <small>{['ROLL · RELEASE','TILT · SOFTEN','REACH · LENGTHEN','RESET · BREATHE'][phaseIndex]||'MOVE GENTLY'}</small>
-  </div>;
-  if(activity.id==='morning-flow') return <div className={visualClass} data-phase={phaseIndex} aria-hidden="true">
-    <div className="flow-sun"/><div className="flow-horizon"/>
-    <div className="flow-ribbon flow-ribbon-a"/><div className="flow-ribbon flow-ribbon-b"/><div className="flow-ribbon flow-ribbon-c"/>
-    <div className="flow-person"><i/><b/><em/></div>
-    <small>REACH · LENGTHEN · UNWIND</small>
-  </div>;
-  if(activity.id==='march-break') return <div className={visualClass} data-phase={phaseIndex} aria-hidden="true">
-    <div className="march-ground"/><div className="march-foot march-foot-a"/><div className="march-foot march-foot-b"/>
-    <div className="march-motion march-motion-a"/><div className="march-motion march-motion-b"/>
-    <div className="march-sun"/><small>ONE STEP AT A TIME</small>
-  </div>;
-  if(activity.id==='balance-break') return <div className={visualClass} data-phase={phaseIndex} aria-hidden="true">
-    <div className="balance-glow"/><div className="balance-beam"/>
-    <div className="balance-stack"><i/><i/><i/><b/></div>
-    <span className="balance-dot balance-dot-a"/><span className="balance-dot balance-dot-b"/>
-    <small>STEADY · EASY · CONTROLLED</small>
-  </div>;
-  if(activity.id==='walk-reset') return <div className={visualClass} data-phase={phaseIndex} aria-hidden="true">
-    <div className="walk-sun"/><div className="walk-hill walk-hill-back"/><div className="walk-hill walk-hill-front"/>
-    <div className="walk-tree walk-tree-a"/><div className="walk-tree walk-tree-b"/>
-    <div className="walk-path"/><div className="walk-marker"/>
-    <small>STEP OUT · LOOK AROUND · RESET</small>
-  </div>;
-  return <div className={visualClass} data-phase={phaseIndex} aria-hidden="true">
-    <div className="reset-panels">
-      <div className={'reset-panel '+(phaseIndex===0?'is-current':phaseIndex>0?'is-done':'')}><span className="reset-eye"><i/></span><b>Look away</b></div>
-      <div className={'reset-panel '+(phaseIndex===1?'is-current':phaseIndex>1?'is-done':'')}><span className="reset-move"><i/><i/><i/></span><b>Move</b></div>
-      <div className={'reset-panel '+(phaseIndex===2?'is-current':phaseIndex>2?'is-done':'')}><span className="reset-drop">⌁</span><b>Hydrate</b></div>
-      <div className={'reset-panel '+(phaseIndex===3?'is-current':phaseIndex>3?'is-done':'')}><span className="reset-spark">✦</span><b>Choose</b></div>
-    </div>
-    <small>A SMALL PAUSE, A FRESH START</small>
+<small>A SMALL PAUSE, A FRESH START</small>
   </div>;
 }
 
