@@ -2752,12 +2752,12 @@ fn append_diagnostics_line(path: &PathBuf, line: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
     use std::io::Write;
     let safe_line: String = line.chars()
-        .filter(|character| *character != '\\n' && *character != '\\r')
+        .filter(|character| *character != '\n' && *character != '\r')
         .take(20_000)
         .collect();
     let mut file = fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| e.to_string())?;
     file.write_all(safe_line.as_bytes()).map_err(|e| e.to_string())?;
-    file.write_all(b"\\n").map_err(|e| e.to_string())?;
+    file.write_all(b"\n").map_err(|e| e.to_string())?;
     file.sync_data().map_err(|e| e.to_string())?;
     Ok(())
 }
@@ -2829,29 +2829,7 @@ mod diagnostics_persistence_tests {
     }
 }
 
-fn show_or_restore_main_window(app: &AppHandle) -> Result<(), String> {
-    let window = if let Some(existing) = app.get_webview_window("main") {
-        existing
-    } else {
-        WebviewWindowBuilder::new(
-            app,
-            "main",
-            WebviewUrl::App("index.html".into()),
-        )
-        .title("Liba Bilancia")
-        .inner_size(1380.0, 860.0)
-        .min_inner_size(1180.0, 720.0)
-        .resizable(true)
-        .visible(true)
-        .build()
-        .map_err(|error| format!("Could not recreate the main window: {}", error))?
-    };
 
-    window.show().map_err(|error| format!("Could not show the main window: {}", error))?;
-    let _ = window.unminimize();
-    window.set_focus().map_err(|error| format!("Could not focus the main window: {}", error))?;
-    Ok(())
-}
 
 pub fn run() {
     let builder = tauri::Builder::default()
