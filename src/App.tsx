@@ -1290,6 +1290,10 @@ function App() {
   const modeChangeRef = useRef(0);
   const [activityRecords, setActivityRecords] = useState<ActivityRecord[]>([]);
   const [activitySession, setActivitySession] = useState<{id:string;startedAt:number;elapsed:number;step:number;paused:boolean} | null>(null);
+  useEffect(() => {
+    setDiagnosticContext({ activeWellbeingActivity: activitySession?.id ?? null });
+  }, [activitySession?.id]);
+
   const activityTimerRef = useRef<number | null>(null);
   const activityBackendStepRef = useRef(0);
   const activityBackendSyncRef = useRef(false);
@@ -3871,7 +3875,7 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
         <div className="wellbeing-session-progress-head"><span>Session progress</span><strong>{Math.round(progress)}%</strong></div>
         <div className="wellbeing-progress wellbeing-progress-soft"><span style={{width:progress + '%'}}/></div>
         <div className={'wellbeing-guided-stage wellbeing-category-' + activity.category.toLowerCase()}>
-          <WellbeingActivityVisual activity={activity} phase={phase} paused={session.paused}/>
+          <WellbeingVisualErrorBoundary activityId={activity.id}><WellbeingActivityVisual activity={activity} phase={phase} paused={session.paused}/></WellbeingVisualErrorBoundary>
           <div className="wellbeing-stage-copy">
             <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'BREATHING · INHALE':phase.kind==='exhale'?'BREATHING · EXHALE':'BREATHING · SETTLE') : 'STEP ' + stepProgress + ' OF ' + activity.steps.length}</span>
             <h3>{phase.title}</h3><p>{phase.detail}</p>
@@ -3918,6 +3922,26 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
   </div>;
 }
 
+
+
+class WellbeingVisualErrorBoundary extends Component<{activityId:string;children:ReactNode},{hasError:boolean}> {
+  state={hasError:false};
+  static getDerivedStateFromError() { return {hasError:true}; }
+  componentDidCatch(error:unknown, info:ErrorInfo) {
+    void reportDiagnostic('wellbeing.visual', error, {
+      activityId:this.props.activityId,
+      componentStack:info.componentStack || undefined,
+    });
+  }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return <div className="wellbeing-activity-visual wellbeing-visual-fallback" role="status">
+      <span aria-hidden="true">🌿</span>
+      <strong>Visual paused</strong>
+      <small>YOUR ACTIVITY GUIDANCE IS STILL RUNNING</small>
+    </div>;
+  }
+}
 
 function WellbeingActivityVisual({activity,phase,paused}:{activity:ActivityDefinition;phase:ActivityPhase & {index:number;progress:number};paused:boolean}){
   const visualClass='wellbeing-activity-visual wellbeing-visual-' + activity.id + (paused?' is-paused':'');
