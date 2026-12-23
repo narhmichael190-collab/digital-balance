@@ -2593,11 +2593,8 @@ function App() {
   async function toggleActivityPause(){
     if(!activitySession)return;
     const paused=!activitySession.paused;
-    const elapsed=paused
-      ? Math.max(activitySession.elapsed, (Date.now() - activitySession.startedAt) / 1000)
-      : activitySession.elapsed;
     try{
-      await invoke<number>('set_wellbeing_paused',{paused});
+      const elapsed=await invoke<number>('set_wellbeing_paused',{paused});
       setActivitySession(current=>current?{...current,elapsed,paused,startedAt:paused?current.startedAt:Date.now()-elapsed*1000}:current);
     }catch(error){setNotice(wellbeingErrorMessage(error,'Could not pause this activity. Please try again.'));}
   }
