@@ -170,6 +170,36 @@ function ScreenReset({step,progress}:{step:number;progress:number}) {
   return <div className="wb-person-scene"><Person pose={poseFor('desk-reset',step,progress/100)} label="Person pausing to choose their next step"/><small>PAUSE · CHOOSE YOUR NEXT STEP</small></div>;
 }
 
+function WalkLandscape({progress,paused}:{progress:number;paused:boolean}) {
+  const t=clamp(progress/100);
+  const drift=Math.sin(t*Math.PI*2)*9;
+  const sway=Math.sin(t*Math.PI*4)*5;
+  const movingStyle:CSSProperties={transition:paused?'none':'transform 260ms ease-out'};
+  return <svg className={'wb-walk-environment'+(paused?' is-paused':'')} viewBox="0 0 520 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="wb-walk-sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#b9dce9"/><stop offset="1" stopColor="#e5efd9"/></linearGradient>
+      <linearGradient id="wb-walk-path" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#d9c9a8"/><stop offset="1" stopColor="#b9a98e"/></linearGradient>
+    </defs>
+    <rect width="520" height="320" fill="url(#wb-walk-sky)"/>
+    <circle cx="408" cy="66" r="27" fill="#f6d58f" opacity=".95"/>
+    <circle cx="408" cy="66" r="43" fill="#f6d58f" opacity=".18"/>
+    <g fill="#fff" opacity=".72"><path d="M74 72c-2-14 18-22 30-12 8-20 39-15 40 7 18 0 22 25 2 28H91C75 95 65 84 74 72Z"/><path d="M300 48c-1-10 13-16 21-8 6-14 27-10 28 5 13 0 16 18 1 20h-40c-12 0-18-9-10-17Z" opacity=".7"/></g>
+    <path d="M0 192Q92 116 180 173T350 164T520 146V320H0Z" fill="#a8cba7"/>
+    <path d="M0 218Q92 159 191 202T380 190T520 179V320H0Z" fill="#78ad83"/>
+    <path d="M0 244Q110 196 205 230T410 216T520 207V320H0Z" fill="#5c986f"/>
+    <path d="M165 320Q203 268 224 230Q244 204 263 230Q286 270 334 320Z" fill="url(#wb-walk-path)" opacity=".96"/>
+    <path d="M238 320Q249 271 255 231" stroke="#f1e4c8" strokeWidth="3" strokeDasharray="9 11" opacity=".7" fill="none"/>
+    <g style={{...movingStyle,transform:'translateX('+drift+'px)'}}>
+      <g transform="translate(82 190)"><path d="M0 44V-10" stroke="#876c50" strokeWidth="9" strokeLinecap="round"/><circle cx="0" cy="-28" r="28" fill="#5c936c"/><circle cx="-18" cy="-12" r="18" fill="#75a980"/><circle cx="17" cy="-12" r="19" fill="#6b9f77"/><circle cx="-9" cy="-41" r="15" fill="#83b38a"/></g>
+      <g transform="translate(462 184) scale(.78)"><path d="M0 48V-12" stroke="#876c50" strokeWidth="10" strokeLinecap="round"/><circle cx="0" cy="-31" r="31" fill="#4f8864"/><circle cx="-19" cy="-14" r="20" fill="#73a77a"/><circle cx="20" cy="-12" r="19" fill="#60986e"/></g>
+    </g>
+    <g style={{...movingStyle,transform:'translateX('+(-drift*1.7)+'px)'}}>
+      <path d="M0 272Q54 248 107 269T214 265T320 271T430 260T520 270V320H0Z" fill="#4e8d67" opacity=".72"/>
+      <g transform={'translate('+(220+sway)+' 267)'} fill="#f3d18c"><path d="M0 0V-22M0 -12L-9 -19M0 -12L9 -19" stroke="#f3d18c" strokeWidth="2" fill="none"/><circle cy="-24" r="5"/><circle cx="-7" cy="-19" r="4"/><circle cx="7" cy="-19" r="4"/><circle cy="-14" r="4"/><circle cy="-19" r="3" fill="#9a744a"/></g>
+      <g transform={'translate('+(372-sway)+' 281)'} fill="#f4e2a2"><path d="M0 0V-19" stroke="#e7d39b" strokeWidth="2" fill="none"/><circle cy="-21" r="4"/><circle cx="-6" cy="-17" r="3"/><circle cx="6" cy="-17" r="3"/><circle cy="-12" r="3"/></g>
+    </g>
+  </svg>;
+}
 export default function WellbeingVisual({activityId,phase,paused}:Props) {
   const [reducedMotion,setReducedMotion]=useState(()=>typeof window!=='undefined'&&Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   useEffect(()=>{
@@ -196,7 +226,7 @@ export default function WellbeingVisual({activityId,phase,paused}:Props) {
   const walking=activityId==='walk-reset';
   const label=walking&&(step===0||step===3)?'Person walking with alternating arms and legs':activityId==='march-break'&&step===0?'Person marching in place':activityId==='balance-break'&&step===2?'Person balancing on one leg':'Person demonstrating a gentle wellbeing movement';
   return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine '+(walking?'wb-walk-scene':'wb-person-scene')+pausedClass}>
-    {walking&&<div className="wb-walk-landscape" aria-hidden="true"><span/><i/><b/></div>}
+    {walking&&<WalkLandscape progress={reducedMotion?25:phase.progress} paused={paused||reducedMotion}/>}
     {activityId==='balance-break'&&<div className="wb-balance-guide" aria-hidden="true"><i/><span/></div>}
     <Person pose={pose} label={label}/>
     <small>{captions[activityId]?.[step]??'MOVE GENTLY · AT YOUR OWN PACE'}</small>
