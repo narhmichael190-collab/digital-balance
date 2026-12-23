@@ -4866,7 +4866,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 .wb-guide-copy>span,.wb-walk-overlay>span{color:var(--accent);font-size:9px;font-weight:900;letter-spacing:.18em}
 .wb-guide-copy h3{margin:8px 0;font-size:clamp(23px,2.5vw,32px);line-height:1.15;color:var(--text)}
 .wb-guide-copy p{max-width:360px;color:var(--muted);font-size:12px;line-height:1.75}
-.wb-guide-sequence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.wb-guide-sequence{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:18px}
 .wb-guide-step{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;padding:9px 5px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--panel) 75%,transparent);opacity:.7}
 .wb-guide-step.is-active{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--panel));opacity:1;box-shadow:0 7px 20px color-mix(in srgb,var(--accent) 9%,transparent)}
 .wb-guide-step .wb-mini-pose{width:66px;height:54px}
