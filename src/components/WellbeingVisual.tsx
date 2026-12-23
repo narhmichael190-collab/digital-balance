@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 type Phase = { index:number; progress:number; kind:string; title:string };
@@ -142,11 +143,21 @@ function ScreenReset({step,progress}:{step:number;progress:number}) {
 }
 
 export default function WellbeingVisual({activityId,phase,paused}:Props) {
-  const step=phase.index, t=clamp(phase.progress/100), pose=poseFor(activityId,step,t);
+  const [reducedMotion,setReducedMotion]=useState(()=>typeof window!=='undefined'&&Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
+  useEffect(()=>{
+    const media=window.matchMedia?.('(prefers-reduced-motion: reduce)');
+    if(!media)return;
+    const update=()=>setReducedMotion(media.matches);
+    update();
+    media.addEventListener('change',update);
+    return ()=>media.removeEventListener('change',update);
+  },[]);
+  const step=phase.index, visualProgress=reducedMotion?25:phase.progress;
+  const t=clamp(visualProgress/100), pose=poseFor(activityId,step,t);
   const pausedClass=paused?' is-paused':'';
-  if(activityId==='box-breathing')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><Breath phase={phase} progress={phase.progress}/></div>;
-  if(activityId==='grounding-5')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><Sense step={step} progress={phase.progress}/></div>;
-  if(activityId==='desk-reset')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><ScreenReset step={step} progress={phase.progress}/></div>;
+  if(activityId==='box-breathing')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><Breath phase={phase} progress={reducedMotion?(phase.kind==='inhale'?100:phase.kind==='exhale'?0:0):phase.progress}/></div>;
+  if(activityId==='grounding-5')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><Sense step={step} progress={visualProgress}/></div>;
+  if(activityId==='desk-reset')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><ScreenReset step={step} progress={visualProgress}/></div>;
   const captions:Record<string,string[]> = {
     'desk-stretch':['SLOW SHOULDER ROLLS','GENTLE NECK TILTS','REACH FORWARD','RESET YOUR POSTURE'],
     'morning-flow':['REACH UP · LOWER SLOWLY','LEAN SIDE TO SIDE','HINGE FORWARD COMFORTABLY','RISE AND STAND TALL'],
