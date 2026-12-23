@@ -3514,7 +3514,7 @@ function ActivityVisualizer({activity,phase,countdown}:{activity:ActivityDefinit
   const grounding=activity.id==='grounding-5';
   const screenReset=activity.id==='desk-reset'&&phase.index===0;
   const walk=activity.id==='walk-reset';
-  const movement=['desk-stretch','morning-flow','march-break','balance-break','walk-reset'].includes(activity.id)||(activity.id==='desk-reset'&&phase.index===1);
+  const movement=['desk-stretch','morning-flow','march-break','balance-break'].includes(activity.id)||(activity.id==='desk-reset'&&phase.index===1);
   const breathScale=phase.kind==='inhale'?1.25:phase.kind==='exhale'?.83:1;
   const visualStep=grounding?activity.steps[phase.index]?.title.toLowerCase()??'see':phase.title.toLowerCase().replaceAll(' ','-');
   const shift=Math.sin((phase.elapsedInPhase/Math.max(1,phase.duration))*Math.PI*2)*18;
@@ -3539,7 +3539,7 @@ function ActivityVisualizer({activity,phase,countdown}:{activity:ActivityDefinit
       </g>
       <path className="figure-ground-line" d="M48 161 Q90 165 132 161"/>
     </svg><span className="movement-ground"/><span className="movement-cue">{activity.id==='balance-break'&&phase.index===1?balanceCue:activity.id==='balance-break'&&phase.index===2?'HOLD · USE SUPPORT IF NEEDED':activity.id==='desk-stretch'?'GENTLE RANGE':activity.id==='morning-flow'?'FOLLOW THE POSE':activity.id==='march-break'?'EASY, CONTROLLED MOVEMENT':'MOVE AT YOUR PACE'}</span></>:null}
-    {walk?<><span className="walk-sky"/><span className="walk-sun"/><span className="walk-hill hill-back"/><span className="walk-hill hill-front"/><span className="walk-path"/><span className="walk-caption">STEP AWAY · NOTICE THE WORLD</span></>:null}
+    {walk?<><span className="walk-sky"/><span className="walk-sun"/><span className="walk-hill hill-back"/><span className="walk-hill hill-front"/><span className="walk-path"/><span className="walk-tree tree-left"/><span className="walk-tree tree-right"/><span className="walk-character"/><span className="walk-caption">STEP AWAY · NOTICE THE WORLD</span></>:null}
     {!breathing&&!grounding&&!screenReset&&!walk&&!movement?<><span className="calm-orbit"/><span className="calm-point"/><span className="calm-sweep"/></>:null}
   </div>;
 }
