@@ -1,4 +1,5 @@
 name: Verify Liba Bilancia
+# Run the same production checks on the Phase 2 refinement branch.
 
 on:
   push:
