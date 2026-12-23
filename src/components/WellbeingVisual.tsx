@@ -29,7 +29,7 @@ function poseFor(id:string,step:number,t:number):Pose {
     if(step===2){const v=t*t*(3-2*t);p.rl=-34*v;p.rlift=13*v;p.la=-20*v;p.ra=25*v;p.torso=-4*v;}
     if(step===3){p.torso=1.5*s;p.la=-3;p.ra=3;}
   } else if(id==='walk-reset'){
-    if(step===0||step===3){const pace=step===3?.65:1;p.ll=22*s*pace;p.rl=-22*s*pace;p.la=-17*s*pace;p.ra=17*s*pace;p.y=Math.abs(f)*-2.5*pace;}
+    if(step===0||step===3){const pace=step===3 ? .65 : 1;p.ll=22*s*pace;p.rl=-22*s*pace;p.la=-17*s*pace;p.ra=17*s*pace;p.y=Math.abs(f)*-2.5*pace;}
     if(step===1)p.head=10*s;
     if(step===2)p.torso=1.2*s;
   } else if(id==='desk-reset'){
@@ -40,7 +40,7 @@ function poseFor(id:string,step:number,t:number):Pose {
 }
 
 function Person({pose,label}:{pose:Pose;label:string}) {
-  const smoothStyle:CSSProperties={transition:'transform 240ms linear',transformBox:'view-box'};
+  const smoothStyle:CSSProperties={transition:'transform 240ms linear'};
   return <svg className="wb-person-svg" viewBox="0 0 320 278" role="img" aria-label={label}>
     <defs>
       <linearGradient id="wb-shirt" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="var(--wb-shirt-light)"/><stop offset="1" stopColor="var(--wb-shirt)"/></linearGradient>
@@ -89,7 +89,7 @@ function Person({pose,label}:{pose:Pose;label:string}) {
 
 function Breath({phase,progress}:{phase:Phase;progress:number}) {
   const t=clamp(progress/100), inhale=phase.kind==='inhale', exhale=phase.kind==='exhale';
-  const scale=inhale?.78+.42*t:exhale?1.2-.42*t:phase.title==='Settle'?.82:.9;
+  const scale=inhale ? .78 + .42 * t : exhale ? 1.2 - .42 * t : phase.title === 'Settle' ? .82 : .9;
   const style={'--orb-scale':scale,'--ring-scale':.9+(scale-.78)*.78} as CSSProperties;
   const label=inhale?'Breathe in':exhale?'Breathe out':'Settle';
   return <div className="wb-breath-scene" style={style} aria-label={label}>
