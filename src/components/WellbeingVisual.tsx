@@ -12,22 +12,22 @@ function poseFor(id:string,step:number,t:number):Pose {
   if(id==='desk-stretch'){
     if(step===0){p.torso=f*2;p.la=s*16;p.ra=-s*16;p.le=10;p.re=-10;}
     if(step===1)p.head=s*13;
-    if(step===2){p.la=88;p.ra=-88;p.le=-5;p.re=5;p.torso=-3;}
+    if(step===2){p.la=-58;p.ra=58;p.le=-5;p.re=5;p.torso=-3;}
     if(step===3){p.torso=f*1.2;p.la=-3;p.ra=3;}
   } else if(id==='morning-flow'){
-    if(step===0){const v=t*t*(3-2*t);p.la=150*v;p.ra=-150*v;p.y=-3*Math.sin(t*Math.PI);}
+    if(step===0){const rise=t<.5?t*2:2-t*2;const v=rise*rise*(3-2*rise);p.la=150*v;p.ra=-150*v;p.y=-3*Math.sin(t*Math.PI);}
     if(step===1){p.torso=s*10;p.head=-s*5;p.la=28+s*5;p.ra=-28+s*5;}
     if(step===2){const v=t*t*(3-2*t);p.torso=22*v;p.head=-10*v;p.la=12;p.ra=-12;p.y=5*v;}
-    if(step===3){const v=1-t*t*(3-2*t);p.la=145*v;p.ra=-145*v;p.torso=-2*v;}
+    if(step===3){const v=1-t*t*(3-2*t);p.torso=22*v;p.head=-10*v;p.la=0;p.ra=0;}
   } else if(id==='march-break'){
     if(step===0){p.ll=23*s;p.rl=-23*s;p.lk=12+18*Math.max(0,s);p.rk=12+18*Math.max(0,-s);p.la=-19*s;p.ra=19*s;p.le=14;p.re=-14;p.y=Math.abs(f)*-3;}
-    if(step===1){p.ll=10*s;p.rl=-10*s;p.la=42*f;p.ra=-42*f;p.le=24;p.re=-24;p.y=Math.abs(f)*-2;}
+    if(step===1){p.ll=10*s;p.rl=-10*s;p.la=70+55*s;p.ra=-70-55*s;p.le=22;p.re=-22;p.y=Math.abs(f)*-2;}
     if(step===2){const v=Math.sin(t*Math.PI);p.y=12*v;p.ll=-17*v;p.rl=17*v;p.lk=30*v;p.rk=30*v;p.torso=3*v;}
-    if(step===3){p.la=-16;p.ra=16;p.rl=-27*(t*t*(3-2*t));p.rlift=12*(t*t*(3-2*t));p.torso=3;}
+    if(step===3){const first=t<.5;const v=first?t*2:(t-.5)*2;const eased=v*v*(3-2*v);p.rl=-28*(first?eased:1-eased);p.rlift=12*(first?eased:1-eased);p.ll=25*(first?0:eased);p.llift=12*(first?0:eased);p.la=first?-20:-25;p.ra=first?25:20;p.torso=3;}
   } else if(id==='balance-break'){
     if(step===1){p.x=8*s;p.torso=-5*s;p.la=-10*s;p.ra=10*s;p.ll=5*s;p.rl=-5*s;}
-    if(step===2){const v=t*t*(3-2*t);p.rl=-34*v;p.rlift=13*v;p.rk=28*v;p.la=-20*v;p.ra=25*v;p.le=12;p.re=-12;p.torso=-4*v;}
-    if(step===3){p.torso=1.5*s;p.la=-3;p.ra=3;}
+    if(step===2){const first=t<.5;const raw=first?t*2:(t-.5)*2;const v=raw*raw*(3-2*raw);const right=first?v:1-v;const left=first?0:v;p.rl=-34*right;p.rlift=13*right;p.rk=28*right;p.ll=30*left;p.llift=13*left;p.lk=28*left;p.la=first?-20:-25;p.ra=first?25:20;p.le=12;p.re=-12;p.torso=-4*(right-left);}
+    if(step===3){const v=1-t*t*(3-2*t);p.ll=30*v;p.llift=13*v;p.lk=28*v;p.la=-25*v;p.ra=20*v;p.torso=1.5*s;}
   } else if(id==='walk-reset'){
     if(step===0||step===3){const pace=step===3 ? .65 : 1;p.ll=22*s*pace;p.rl=-22*s*pace;p.lk=10+15*Math.max(0,s)*pace;p.rk=10+15*Math.max(0,-s)*pace;p.la=-17*s*pace;p.ra=17*s*pace;p.le=12;p.re=-12;p.y=Math.abs(f)*-2.5*pace;}
     if(step===1)p.head=10*s;
