@@ -4850,3 +4850,45 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 .wb-backdrop-morning-flow{opacity:.9}
 .wb-backdrop-march-break{opacity:.88}
 .wb-backdrop-balance-break{opacity:.82}
+
+
+/* Activity-specific Wellbeing visuals: illustrated guidance replaces the generic animated figure. */
+.wb-movement-guide{position:relative;display:grid;grid-template-columns:minmax(180px,.82fr) minmax(0,1.18fr);align-items:center;gap:clamp(16px,2.2vw,30px);width:100%;min-height:310px;padding:22px;overflow:hidden;background:radial-gradient(ellipse at 28% 48%,color-mix(in srgb,var(--accent) 13%,transparent),transparent 60%),linear-gradient(145deg,var(--panel2),color-mix(in srgb,var(--panel2) 78%,var(--panel)));}
+.wb-guide-art{position:relative;display:grid;place-items:center;min-height:240px;border:1px solid color-mix(in srgb,var(--accent) 20%,var(--line));border-radius:22px;background:color-mix(in srgb,var(--panel) 55%,transparent);overflow:hidden}
+.wb-guide-orbit{position:absolute;width:190px;height:190px;border:1px solid color-mix(in srgb,var(--accent) 23%,transparent);border-radius:50%;box-shadow:0 0 0 24px color-mix(in srgb,var(--accent) 4%,transparent),0 0 0 48px color-mix(in srgb,var(--accent) 3%,transparent)}
+.wb-guide-main{position:relative;z-index:1;display:grid;place-items:center;width:142px;height:142px;border-radius:30px;background:color-mix(in srgb,var(--accent) 11%,var(--panel));box-shadow:0 14px 34px color-mix(in srgb,var(--accent) 10%,transparent)}
+.wb-mini-pose{display:block;width:100px;height:88px;overflow:visible}
+.wb-guide-main .wb-mini-pose{width:128px;height:110px}
+.wb-guide-arrows{position:absolute;top:25px;right:22px;color:var(--accent);font-size:22px;font-weight:800;opacity:.65}
+.wb-guide-arrows span{padding:0 5px;opacity:.45}
+.wb-guide-caption{position:absolute;bottom:16px;color:var(--accent);font-size:10px;font-weight:900;letter-spacing:.16em;text-transform:uppercase}
+.wb-guide-copy{min-width:0}
+.wb-guide-copy>span,.wb-walk-overlay>span{color:var(--accent);font-size:9px;font-weight:900;letter-spacing:.18em}
+.wb-guide-copy h3{margin:8px 0;font-size:clamp(23px,2.5vw,32px);line-height:1.15;color:var(--text)}
+.wb-guide-copy p{max-width:360px;color:var(--muted);font-size:12px;line-height:1.75}
+.wb-guide-sequence{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:18px}
+.wb-guide-step{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-width:0;padding:9px 5px;border:1px solid var(--line);border-radius:13px;background:color-mix(in srgb,var(--panel) 75%,transparent);opacity:.7}
+.wb-guide-step.is-active{border-color:color-mix(in srgb,var(--accent) 60%,var(--line));background:color-mix(in srgb,var(--accent) 10%,var(--panel));opacity:1;box-shadow:0 7px 20px color-mix(in srgb,var(--accent) 9%,transparent)}
+.wb-guide-step .wb-mini-pose{width:66px;height:54px}
+.wb-guide-step small{font-size:9px;font-weight:800;color:var(--text);text-align:center}
+.wb-visual-caption{position:absolute;bottom:10px;left:0;right:0;text-align:center;color:var(--muted);font-size:8px;font-weight:900;letter-spacing:.13em}
+.wb-walk-scene-new{position:relative;display:block;width:100%;height:100%;min-height:310px;overflow:hidden;background:#c6e0df}
+.wb-walk-scene-new>svg{display:block;width:100%;height:100%;min-height:310px}
+.wb-walk-overlay{position:absolute;left:18px;right:18px;bottom:17px;display:flex;flex-direction:column;gap:5px;padding:12px 15px;border:1px solid rgba(255,255,255,.55);border-radius:14px;background:rgba(16,49,38,.72);backdrop-filter:blur(8px);color:white}
+.wb-walk-overlay>span{color:#bdebd0}
+.wb-walk-overlay strong{font-size:20px;line-height:1.2}
+.wb-walk-progress{height:5px;margin-top:4px;border-radius:9px;background:rgba(255,255,255,.25);overflow:hidden}
+.wb-walk-progress i{display:block;height:100%;border-radius:9px;background:#a8e2bd;transition:width .3s linear}
+.wb-walk-overlay small{font-size:8px;letter-spacing:.13em;color:rgba(255,255,255,.78)}
+.wb-reset-finish{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;width:100%;min-height:310px;padding:24px;text-align:center;background:radial-gradient(circle at 50% 35%,color-mix(in srgb,#e5c47f 18%,var(--panel2)),var(--panel2) 70%)}
+.wb-reset-sun{display:grid;place-items:center;width:88px;height:88px;border-radius:50%;font-size:38px;color:#a77b35;background:radial-gradient(circle at 35% 30%,#fff0bd,#e8bd72);box-shadow:0 0 0 14px rgba(232,189,114,.12)}
+.wb-reset-finish h3{margin:8px 0 0;color:var(--text);font-size:23px}
+.wb-reset-finish p{margin:0;color:var(--muted);font-size:12px}
+.wb-reset-finish small{margin-top:8px;color:var(--accent);font-size:8px;font-weight:900;letter-spacing:.16em}
+.wb-sense-scene{background:radial-gradient(ellipse at 50% 44%,color-mix(in srgb,#8fc9b1 16%,var(--panel2)),var(--panel2) 74%)}
+.wb-sense-scene svg{width:min(100%,350px);height:210px;overflow:visible}
+.wb-sense-label{font-size:10px;letter-spacing:.2em}
+.wb-sense-scene>small{font-size:8px;letter-spacing:.1em}
+.wb-visual-engine.is-paused .wb-walk-progress i{transition:none}
+@media(max-width:760px){.wb-movement-guide{grid-template-columns:1fr;gap:12px;padding:14px}.wb-guide-art{min-height:190px}.wb-guide-orbit{width:145px;height:145px}.wb-guide-main{width:118px;height:118px}.wb-guide-main .wb-mini-pose{width:108px;height:96px}.wb-guide-copy h3{font-size:23px}.wb-guide-sequence{margin-top:12px}.wb-walk-scene-new,.wb-walk-scene-new>svg{min-height:260px}.wb-reset-finish{min-height:260px}}
+@media(prefers-reduced-motion:reduce){.wb-walk-progress i{transition:none!important}}
