@@ -200,6 +200,16 @@ function WalkLandscape({progress,paused}:{progress:number;paused:boolean}) {
     </g>
   </svg>;
 }
+function MovementBackdrop({activityId,progress,paused}:{activityId:string;progress:number;paused:boolean}) {
+  const drift=Math.sin(clamp(progress/100)*Math.PI*2)*5;
+  const style:CSSProperties={transition:paused?'none':'transform 260ms ease-out',transform:'translateX('+drift+'px)'};
+  return <svg className={'wb-movement-backdrop wb-backdrop-'+activityId} viewBox="0 0 520 320" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+    {activityId==='desk-stretch'&&<><rect x="42" y="36" width="112" height="102" rx="12" fill="#c8e0e7" opacity=".52"/><path d="M98 36V138M42 87H154" stroke="#fff" strokeWidth="7" opacity=".78"/><circle cx="126" cy="62" r="13" fill="#f3d18d"/><path d="M0 260Q120 242 250 261T520 252V320H0Z" fill="#a8c5b0" opacity=".24"/><g transform="translate(405 230)"><path d="M0 45V-15" stroke="#8d765b" strokeWidth="8" strokeLinecap="round"/><path d="M0 3Q-44 -20 -35 -45Q-5 -40 0 3M0 -7Q32 -48 48 -27Q37 2 0 -7M0 20Q-34 0 -48 15Q-30 39 0 20" fill="#78a984"/></g></>}
+    {activityId==='morning-flow'&&<><circle cx="420" cy="72" r="36" fill="#f4d28e" opacity=".9"/><circle cx="420" cy="72" r="56" fill="#f4d28e" opacity=".15"/><path d="M0 222Q110 152 220 210T520 195V320H0Z" fill="#a7c9a7" opacity=".55"/><path d="M0 252Q150 195 280 246T520 225V320H0Z" fill="#7eaf87" opacity=".48"/><path d="M0 286Q150 247 300 280T520 265" fill="none" stroke="#f5f0df" strokeWidth="3" opacity=".6"/></>}
+    {activityId==='march-break'&&<><g style={style} fill="none" stroke="var(--accent)" strokeWidth="4" strokeLinecap="round" opacity=".32"><path d="M75 94Q122 28 176 72" strokeDasharray="7 11"/><path d="M344 100Q405 28 460 88" strokeDasharray="7 11"/><path d="M55 210Q92 177 126 202" strokeDasharray="4 9"/></g><g fill="#f1c979" opacity=".8"><path d="M96 150l5 12 12 5-12 5-5 12-5-12-12-5 12-5Z"/><path d="M434 177l4 9 9 4-9 4-4 9-4-9-9-4 9-4Z"/></g></>}
+    {activityId==='balance-break'&&<><ellipse cx="260" cy="254" rx="172" ry="29" fill="none" stroke="var(--accent)" strokeWidth="2" opacity=".18"/><ellipse cx="260" cy="254" rx="126" ry="18" fill="none" stroke="var(--accent)" strokeWidth="2" opacity=".16"/><path d="M0 282Q130 263 260 282T520 278" stroke="#8eb59a" strokeWidth="3" fill="none" opacity=".35"/><circle cx="260" cy="76" r="45" fill="var(--accent)" opacity=".06"/></>}
+  </svg>;
+}
 export default function WellbeingVisual({activityId,phase,paused}:Props) {
   const [reducedMotion,setReducedMotion]=useState(()=>typeof window!=='undefined'&&Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
   useEffect(()=>{
@@ -227,6 +237,7 @@ export default function WellbeingVisual({activityId,phase,paused}:Props) {
   const label=walking&&(step===0||step===3)?'Person walking with alternating arms and legs':activityId==='march-break'&&step===0?'Person marching in place':activityId==='balance-break'&&step===2?'Person balancing on one leg':'Person demonstrating a gentle wellbeing movement';
   return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine '+(walking?'wb-walk-scene':'wb-person-scene')+pausedClass}>
     {walking&&<WalkLandscape progress={reducedMotion?25:phase.progress} paused={paused||reducedMotion}/>}
+    {!walking&&<MovementBackdrop activityId={activityId} progress={reducedMotion?25:phase.progress} paused={paused||reducedMotion}/>}
     {activityId==='balance-break'&&<div className="wb-balance-guide" aria-hidden="true"><i/><span/></div>}
     <Person pose={pose} label={label}/>
     <small>{captions[activityId]?.[step]??'MOVE GENTLY · AT YOUR OWN PACE'}</small>
