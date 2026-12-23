@@ -2073,24 +2073,11 @@ function App() {
       markFocusResumePending(user?.id, offlineProfile?.id);
     };
 
+    // beforeunload only fires when the WebView is genuinely leaving. A
+    // close-request listener also fires when the user chooses "keep in tray",
+    // which must not mark a still-running Focus session as interrupted.
     window.addEventListener('beforeunload', markInterruptedSession);
-
-    let disposed = false;
-    let unlistenPromise: Promise<() => void> | null = null;
-    try {
-      unlistenPromise = getCurrentWindow().onCloseRequested(() => {
-        markInterruptedSession();
-      });
-      void unlistenPromise.then(unlisten => {
-        if (disposed) void unlisten();
-      }).catch(() => {});
-    } catch {}
-
-    return () => {
-      disposed = true;
-      window.removeEventListener('beforeunload', markInterruptedSession);
-      if (unlistenPromise) void unlistenPromise.then(unlisten => unlisten()).catch(() => {});
-    };
+    return () => window.removeEventListener('beforeunload', markInterruptedSession);
   }, [user?.id, offlineProfile?.id]);
 
   useEffect(() => {
