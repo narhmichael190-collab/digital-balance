@@ -4728,11 +4728,10 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 .wb-person-scene:before{content:"";position:absolute;width:180px;height:180px;border-radius:50%;background:color-mix(in srgb,var(--accent) 9%,transparent);filter:blur(18px)}
 .wb-walk-scene{background:linear-gradient(180deg,color-mix(in srgb,#9bc8df 30%,var(--panel2)),color-mix(in srgb,#d7e8c4 26%,var(--panel2)) 72%,var(--panel2))}
 .wb-walk-scene .wb-person-svg{z-index:3}
-.wb-walk-landscape{position:absolute;inset:0;overflow:hidden}
-.wb-walk-landscape:before{content:"";position:absolute;right:18%;top:22px;width:42px;height:42px;border-radius:50%;background:#f2cb80;box-shadow:0 0 0 11px rgba(242,203,128,.16),0 0 36px rgba(242,203,128,.28)}
-.wb-walk-landscape span{position:absolute;left:-10%;right:35%;bottom:26px;height:95px;border-radius:60% 60% 0 0;background:color-mix(in srgb,#75a989 36%,var(--panel2))}
-.wb-walk-landscape i{position:absolute;right:-12%;bottom:22px;width:78%;height:80px;border-radius:60% 60% 0 0;background:color-mix(in srgb,#4e936e 44%,var(--panel2))}
-.wb-walk-landscape b{position:absolute;left:16%;bottom:45px;width:11px;height:45px;border-radius:7px;background:#98785e;box-shadow:0 -22px 0 13px #78a985,0 -22px 0 19px rgba(120,169,133,.12)}
+.wb-walk-environment{position:absolute;inset:0;width:100%;height:100%;z-index:0;display:block;opacity:.98}
+.wb-walk-environment g{transform-box:fill-box;transform-origin:center}
+.wb-walk-environment.is-paused g{transition:none!important}
+.wb-walk-scene .wb-person-svg{filter:drop-shadow(0 8px 5px rgba(41,72,54,.13))}
 .wb-balance-guide{position:absolute;z-index:1;bottom:35px;left:18%;right:18%;height:2px;background:color-mix(in srgb,var(--accent) 32%,transparent)}
 .wb-balance-guide i{position:absolute;left:50%;bottom:0;width:1px;height:22px;background:color-mix(in srgb,var(--accent) 28%,transparent)}
 .wb-balance-guide span{position:absolute;left:calc(50% - 5px);bottom:20px;width:10px;height:10px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 7px color-mix(in srgb,var(--accent) 13%,transparent)}
