@@ -11,8 +11,38 @@ type DiagnosticEntry = {
 
 const STORAGE_KEY = 'liba-bilancia-diagnostics-v1';
 const MAX_ENTRIES = 80;
+const SENSITIVE_KEY = /(password|passwd|token|secret|authorization|cookie|api[_-]?key|credential|session[_-]?key)/i;
 
 let currentContext: Record<string, unknown> = {};
+
+function redactText(value: string, maxLength = 12000) {
+  return value
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, 'Bearer [redacted]')
+    .replace(/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, '[redacted-jwt]')
+    .replace(/([?&](?:access_token|refresh_token|token|password|apikey|api_key|secret)=)[^&#\s]*/gi, '$1[redacted]')
+    .replace(/\b(password|passwd|token|secret|authorization|cookie|refresh_token|access_token|api[_-]?key)\s*([=:]\s*)(?:"[^"]*"|'[^']*'|[^\s,;&]+)/gi, '$1$2[redacted]')
+    .slice(0, maxLength);
+}
+
+function sanitizeValue(value: unknown, key = '', depth = 0): unknown {
+  if (SENSITIVE_KEY.test(key)) return '[redacted]';
+  if (depth > 5) return '[truncated]';
+  if (typeof value === 'string') return redactText(value, 2000);
+  if (typeof value === 'number' || typeof value === 'boolean' || value == null) return value;
+  if (Array.isArray(value)) return value.slice(0, 30).map(item => sanitizeValue(item, '', depth + 1));
+  if (typeof value === 'object') {
+    const output: Record<string, unknown> = {};
+    for (const [childKey, childValue] of Object.entries(value as Record<string, unknown>).slice(0, 40)) {
+      output[childKey] = sanitizeValue(childValue, childKey, depth + 1);
+    }
+    return output;
+  }
+  return String(value);
+}
+
+function safeContext(context: Record<string, unknown>) {
+  return sanitizeValue(context) as Record<string, unknown>;
+}
 
 function stringifyError(error: unknown) {
   if (error instanceof Error) return { message: error.message || error.name || 'Error', stack: error.stack };
@@ -38,21 +68,20 @@ function writeLocal(entries: DiagnosticEntry[]) {
 }
 
 export function setDiagnosticContext(context: Record<string, unknown>) {
-  currentContext = { ...currentContext, ...context };
+  currentContext = safeContext({ ...currentContext, ...context });
 }
 
 export function recordDiagnosticEvent(source: string, context?: Record<string, unknown>) {
   const entry: DiagnosticEntry = {
     timestamp: new Date().toISOString(),
-    source,
+    source: redactText(source, 120),
     message: 'Diagnostic breadcrumb',
-    context: { ...currentContext, ...(context ?? {}) },
+    context: safeContext({ ...currentContext, ...(context ?? {}) }),
   };
   const entries = readLocal();
   entries.push(entry);
   writeLocal(entries);
-  // Also persist in the native log when the bridge is available. The local
-  // write above is synchronous, so it survives an abrupt process termination.
+  // Local storage is written synchronously first; native persistence is best effort.
   void invoke('write_diagnostic_log', { payload: JSON.stringify(entry) }).catch(() => {});
 }
 
@@ -60,10 +89,10 @@ export async function reportDiagnostic(source: string, error: unknown, context?:
   const details = stringifyError(error);
   const entry: DiagnosticEntry = {
     timestamp: new Date().toISOString(),
-    source,
-    message: details.message.slice(0, 4000),
-    stack: details.stack?.slice(0, 12000),
-    context: { ...currentContext, ...(context ?? {}) },
+    source: redactText(source, 120),
+    message: redactText(details.message, 4000),
+    stack: details.stack ? redactText(details.stack, 12000) : undefined,
+    context: safeContext({ ...currentContext, ...(context ?? {}) }),
   };
 
   const entries = readLocal();
@@ -81,27 +110,38 @@ async function readNativeLog() {
   try { return await invoke<string>('read_diagnostic_log'); } catch { return ''; }
 }
 
+function latestLifecycleStatus(nativeLog: string) {
+  const statusLines = nativeLog.split(/\r?\n/).filter(line =>
+    /\|\s*(app\.previous_session_unclean|app\.session_exit_clean|rust\.panic)\s*\|/.test(line)
+  );
+  return statusLines[statusLines.length - 1] ?? '';
+}
+
 export async function getDiagnosticReport() {
   const entries = readLocal();
   let version = 'unknown';
   try { version = await getVersion(); } catch {}
-  const nativeLog = await readNativeLog();
-  const previousCrashDetected = nativeLog.includes('rust.panic')
-    || nativeLog.includes('app.previous_session_unclean')
-    || entries.some(item =>
-      item.source === 'react.error-boundary' || item.source === 'window.error' || item.source === 'unhandledrejection'
-    );
+  const nativeLog = redactText(await readNativeLog(), 50000);
+  const latestStatus = latestLifecycleStatus(nativeLog);
+  const sessionStartLine = nativeLog.split(/\r?\n/).filter(line => /\|\s*app\.session_started\s*\|/.test(line)).slice(-1)[0] ?? '';
+  const sessionStartTimestamp = sessionStartLine.match(/^(\S+)/)?.[1];
+  const sessionStartMs = sessionStartTimestamp ? Date.parse(sessionStartTimestamp) : 0;
+  const frontendError = entries.some(item =>
+    item.timestamp && Date.parse(item.timestamp) >= sessionStartMs
+    && ['react.error-boundary', 'window.error', 'unhandledrejection', 'wellbeing.visual', 'wellbeing.start'].includes(item.source)
+  );
+  const previousCrashDetected = /app\.previous_session_unclean|rust\.panic/.test(latestStatus) || frontendError;
 
   const report = {
     previousCrashDetected,
     product: 'Liba Bilancia',
     appVersion: version,
     generatedAt: new Date().toISOString(),
-    userAgent: navigator.userAgent,
+    userAgent: redactText(navigator.userAgent, 500),
     online: navigator.onLine,
-    context: currentContext,
+    context: safeContext(currentContext),
     recentFrontendEvents: entries.slice(-30),
-    nativeLog: nativeLog.slice(-50000),
+    nativeLog,
   };
 
   return { previousCrashDetected, text: JSON.stringify(report, null, 2) };
