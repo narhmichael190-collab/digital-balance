@@ -1,11 +1,12 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import type { CSSProperties } from 'react';
+import type { CSSProperties, ErrorInfo, ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getVersion } from '@tauri-apps/api/app';
+import { clearDiagnostics, getDiagnosticReport, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
 import { resolveResource } from '@tauri-apps/api/path';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { check, type Update } from '@tauri-apps/plugin-updater';
@@ -1191,13 +1192,33 @@ function clearFocusDraft(userId?: string | null, offlineId?: string | null) {
   } catch {}
 }
 
-export default function App() {
+function App() {
   const [session, setSession] = useState<Session | null>(null);
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(!supabaseConfigured);
   const [view, setView] = useState<View>('Home');
   const [data, setData] = useState<TrackerData | null>(null);
   const dataRef = useRef<TrackerData | null>(null);
+
+  useEffect(() => { setDiagnosticContext({ view }); }, [view]);
+  useEffect(() => {
+    const onError = (event: ErrorEvent) => {
+      void reportDiagnostic('window.error', event.error ?? event.message, {
+        file: event.filename || undefined, line: event.lineno || undefined,
+        column: event.colno || undefined, view,
+      });
+    };
+    const onUnhandledRejection = (event: PromiseRejectionEvent) => {
+      void reportDiagnostic('unhandledrejection', event.reason, { view });
+    };
+    window.addEventListener('error', onError);
+    window.addEventListener('unhandledrejection', onUnhandledRejection);
+    return () => {
+      window.removeEventListener('error', onError);
+      window.removeEventListener('unhandledrejection', onUnhandledRejection);
+    };
+  }, [view]);
+
   const [appearance, setAppearance] = useState<AppearancePreference>(readAppearancePreference);
   const [systemPrefersDark, setSystemPrefersDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? true);
   const resolvedAppearance = appearance === 'system' ? (systemPrefersDark ? 'dark' : 'light') : appearance;
@@ -2557,6 +2578,7 @@ export default function App() {
       setView('Wellbeing');
       setActivitySession({id, startedAt, elapsed:0, step:started.completedSteps, paused:false});
     } catch (error) {
+      void reportDiagnostic('wellbeing.start', error, { activityId: id });
       setNotice(wellbeingErrorMessage(error));
     }
   }
@@ -2941,6 +2963,30 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
 
   </div>;
 }
+
+
+class DiagnosticErrorBoundary extends Component<{children:ReactNode},{hasError:boolean}> {
+  state={hasError:false};
+  static getDerivedStateFromError() { return {hasError:true}; }
+  componentDidCatch(error:unknown, info:ErrorInfo) {
+    void reportDiagnostic('react.error-boundary', error, { componentStack: info.componentStack || undefined });
+  }
+  render() {
+    if (!this.state.hasError) return this.props.children;
+    return <div className="app-shell" style={{minHeight:'100vh',display:'grid',placeItems:'center',padding:24}}>
+      <section className="panel" style={{maxWidth:620,width:'100%',textAlign:'center',padding:32}}>
+        <span className="section-label">RECOVERY MODE</span>
+        <h2>Liba Bilancia hit an interface error.</h2>
+        <p className="muted-copy">Your local tracking data is still stored. Restart the interface, then copy the diagnostic report from Settings if the problem happens again.</p>
+        <div style={{display:'flex',justifyContent:'center',gap:10,flexWrap:'wrap'}}>
+          <button type="button" className="primary-btn" onClick={()=>window.location.reload()}>Restart interface</button>
+          <button type="button" className="ghost-btn" onClick={async()=>{try{const report=await getDiagnosticReport();await navigator.clipboard.writeText(report.text);}catch{}}}>Copy diagnostics</button>
+        </div>
+      </section>
+    </div>;
+  }
+}
+export default function AppRoot() { return <DiagnosticErrorBoundary><App/></DiagnosticErrorBoundary>; }
 
 function todayForExe(data:TrackerData,exe:string){const key=new Date().toDateString();let total=data.sessions.filter(s=>s.exe===exe&&new Date(s.started_at).toDateString()===key).reduce((a,s)=>a+s.duration_secs,0);if(data.current_exe===exe)total+=data.current_session_secs;return total;}
 function Splash(){return <div className="splash"><div className="loader-orbit"/><strong>Starting Liba Bilancia</strong><span>Bringing the tracker online…</span></div>;}
@@ -5076,6 +5122,7 @@ function SettingsPage({
 }){
   const [busy,setBusy]=useState(false);
   const [appVersion,setAppVersion]=useState('—');
+  const [diagnosticNotice,setDiagnosticNotice]=useState('');
   useEffect(()=>{let alive=true;void getVersion().then(version=>{if(alive)setAppVersion(version)}).catch(()=>{});return()=>{alive=false}},[]);
   async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
   return <div className="settings-grid">
@@ -5085,6 +5132,15 @@ function SettingsPage({
     <section className="panel"><div className="panel-head"><div><span className="section-label">NOTIFICATIONS</span><h3>How Liba keeps in touch</h3></div></div><div className="setting-toggle"><div><strong>Notifications</strong><small>Allow Liba Bilancia nudges and important alerts.</small></div><button className={'toggle '+(data.settings.notificationsEnabled?'on':'')} onClick={()=>void update({notificationsEnabled:!data.settings.notificationsEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Motivational nudges</strong><small>Occasional firm reminders when distraction runs long.</small></div><button className={'toggle '+(data.settings.motivationalNudges?'on':'')} onClick={()=>void update({motivationalNudges:!data.settings.motivationalNudges})}><span/></button></div></section>
     <section className="panel"><div className="panel-head"><div><span className="section-label">PRIVACY & PRESENCE</span><h3>Control your visibility</h3></div></div><div className="setting-toggle"><div><strong>Show online status</strong><small>Let other Liba Bilancia members see when you are active.</small></div><button className={'toggle '+(profileShowOnlineStatus?'on':'')} onClick={()=>void onProfileOnlineStatusChange(!profileShowOnlineStatus)}><span/></button></div><div className="privacy-setting-note"><span>Private journal</span><small>Your journal entries remain encrypted locally and are not part of your public profile.</small></div></section>
     <section className="panel"><div className="panel-head"><div><span className="section-label">WINDOWS & APPLICATION</span><h3>How Liba runs on this PC</h3></div></div><div className="setting-toggle"><div><strong>Start with Windows</strong><small>Launch the tracker when you sign in.</small></div><button className={'toggle '+(data.settings.autostartEnabled?'on':'')} onClick={()=>void update({autostartEnabled:!data.settings.autostartEnabled})}><span/></button></div><div className="setting-toggle"><div><strong>Ask before closing</strong><small>Offer to keep Liba Bilancia running quietly in the tray.</small></div><button className={'toggle '+(data.settings.closeToTray?'on':'')} onClick={()=>void update({closeToTray:!data.settings.closeToTray})}><span/></button></div><div className="setting-toggle version-row"><div><strong>Current version</strong><small>Liba Bilancia installed on this device.</small></div><span className="version-badge">v{appVersion}</span></div><div className="setting-toggle updates-row"><div><strong>Updates</strong><small>Check GitHub for a newer Liba Bilancia release.</small></div><button className="ghost-btn" onClick={()=>void onCheckForUpdates()} disabled={updateCheckBusy}>{updateCheckBusy?'Checking…':'Check for updates'}</button></div><button className="danger-btn" onClick={async()=>{if(window.confirm('Delete all local Liba Bilancia activity?'))setData(await deleteLocalData())}}>Delete local activity</button><button className="ghost-btn full" onClick={async()=>{await navigator.clipboard.writeText(await exportLocalData())}}>Copy privacy export JSON</button></section>
+    <section className="panel">
+      <div className="panel-head"><div><span className="section-label">DIAGNOSTICS</span><h3>Stability & crash reports</h3></div><span className="mini-pill">Local only</span></div>
+      <p className="muted-copy">Technical errors are recorded locally so repeated crashes can be investigated. Reports do not include your journal entries, activity history, passwords, or private messages.</p>
+      <div style={{display:'flex',gap:10,flexWrap:'wrap'}}>
+        <button type="button" className="primary-btn small" onClick={async()=>{try{const report=await getDiagnosticReport();await navigator.clipboard.writeText(report.text);setDiagnosticNotice(report.previousCrashDetected?'Diagnostic report copied. A previous crash was detected.':'Diagnostic report copied.');}catch(error){console.error(error);setDiagnosticNotice('Could not copy the diagnostic report.');}}}>Copy diagnostic report</button>
+        <button type="button" className="ghost-btn small" onClick={()=>{void clearDiagnostics();setDiagnosticNotice('Local diagnostics cleared.');}}>Clear reports</button>
+      </div>
+      {diagnosticNotice&&<small style={{display:'block',marginTop:10,opacity:.8}}>{diagnosticNotice}</small>}
+    </section>
     <FeedbackHub user={user}/>
   </div>;
 }
