@@ -137,7 +137,7 @@ function Sense({step,progress}:{step:number;progress:number}) {
 function ScreenReset({step,progress}:{step:number;progress:number}) {
   if(step===0)return <Sense step={0} progress={progress}/>;
   if(step===1)return <div className="wb-person-scene"><Person pose={poseFor('desk-reset',step,progress/100)} label="Person loosening shoulders and hands"/><small>STAND · ROLL · LOOSEN</small></div>;
-  if(step===2)return <div className="wb-hydration-scene"><div className="wb-glass"><span style={{height:(16+58*clamp(progress/100))+'%'}}/><i/></div><b>TAKE A WATER BREAK</b><small>IF YOU HAVE WATER NEARBY</small></div>;
+  if(step===2)return <div className="wb-hydration-scene"><div className="wb-glass"><span style={{height:(74-58*clamp(progress/100))+'%'}}/><i/></div><b>TAKE A WATER BREAK</b><small>IF YOU HAVE WATER NEARBY</small></div>;
   return <div className="wb-person-scene"><Person pose={poseFor('desk-reset',step,progress/100)} label="Person pausing to choose their next step"/><small>PAUSE · CHOOSE YOUR NEXT STEP</small></div>;
 }
 
