@@ -2561,7 +2561,7 @@ fn advance_wellbeing_step(
 }
 
 #[tauri::command]
-fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<u64, String> {
+fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<f64, String> {
     let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
     let Some(active) = tracker.wellbeing_active.as_mut() else {
         return Err("No wellbeing activity is running.".into());
@@ -2573,7 +2573,7 @@ fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<u64, Str
     } else if let Some(paused_at) = active.paused_at.take() {
         active.paused_total += paused_at.elapsed();
     }
-    Ok(active.elapsed().as_secs())
+    Ok(active.elapsed().as_secs_f64())
 }
 
 #[tauri::command]
