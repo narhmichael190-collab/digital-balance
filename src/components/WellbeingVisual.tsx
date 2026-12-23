@@ -76,10 +76,10 @@ function MiniPose({kind,active}:{kind:string;active:boolean}) {
 
 function MovementGuide({activityId,step}:{activityId:string;step:number}) {
   const configs:Record<string,{title:string;hint:string;poses:string[];labels:string[]}> = {
-    'desk-stretch':{title:'Move with ease',hint:'Follow the highlighted guide. Keep every movement small and comfortable.',poses:['arms','bend','reach'],labels:['Shoulders','Neck','Upper back']},
-    'morning-flow':{title:'A gentle flow',hint:'Move between these comfortable positions at your own pace.',poses:['reach','bend','fold'],labels:['Reach up','Side bend','Forward fold']},
-    'march-break':{title:'Find your rhythm',hint:'Alternate sides slowly. There is no need to rush.',poses:['step','arms','squat'],labels:['March','Arm circles','Half squat']},
-    'balance-break':{title:'Find your balance',hint:'Stay near a stable support if you need one. Keep your gaze steady.',poses:['feet','balance','feet'],labels:['Set your feet','Shift gently','Return']},
+    'desk-stretch':{title:'Move with ease',hint:'Follow the highlighted guide. Keep every movement small and comfortable.',poses:['arms','bend','reach','arms'],labels:['Shoulders','Neck','Upper back','Reset']},
+    'morning-flow':{title:'A gentle flow',hint:'Move between these comfortable positions at your own pace.',poses:['reach','bend','fold','reach'],labels:['Reach up','Side bend','Forward fold','Rise']},
+    'march-break':{title:'Find your rhythm',hint:'Alternate sides slowly. There is no need to rush.',poses:['step','arms','squat','balance'],labels:['March','Arm circles','Half squat','Balance']},
+    'balance-break':{title:'Find your balance',hint:'Stay near a stable support if you need one. Keep your gaze steady.',poses:['feet','balance','balance','feet'],labels:['Set your feet','Shift gently','Balance','Return']},
   };
   const c=configs[activityId]??configs['desk-stretch'];
   return <div className={'wb-movement-guide wb-guide-'+activityId}>
