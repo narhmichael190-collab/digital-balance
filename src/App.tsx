@@ -6,7 +6,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getVersion } from '@tauri-apps/api/app';
-import { clearDiagnostics, getDiagnosticReport, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
+import { clearDiagnostics, getDiagnosticReport, recordDiagnosticEvent, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
 import { resolveResource } from '@tauri-apps/api/path';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { check, type Update } from '@tauri-apps/plugin-updater';
@@ -2574,7 +2574,9 @@ function App() {
     if (activityTodayRecords.length >= 3) { setNotice('Daily wellbeing limit reached. Come back tomorrow for more activity rewards.'); return; }
     if (todayCount >= 2) { setNotice('You can complete the same activity twice per day. Try a different reset next.'); return; }
     try {
+      recordDiagnosticEvent('wellbeing.start.requested', { activityId: id, view: 'Wellbeing' });
       const started = await invoke<{ id:string; durationSecs:number; completedSteps:number; progress:number }>('start_wellbeing_activity', { id });
+      recordDiagnosticEvent('wellbeing.start.returned', { activityId: id, completedSteps: started.completedSteps });
       activityBackendStepRef.current = started.completedSteps;
       activityBackendSyncRef.current = false;
       const startedAt = Date.now();
