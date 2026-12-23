@@ -1,0 +1,39 @@
+name: Verify Liba Bilancia
+
+on:
+  push:
+    branches:
+      - feature/wellbeing-phase1-redesign
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: TypeScript and production frontend build
+        shell: pwsh
+        run: npm.cmd run build
+
+      - name: Rust native tests
+        shell: pwsh
+        run: cargo test --manifest-path src-tauri/Cargo.toml --no-default-features
