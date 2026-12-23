@@ -113,7 +113,7 @@ function Breath({phase,progress}:{phase:Phase;progress:number}) {
   const t=clamp(progress/100), inhale=phase.kind==='inhale', exhale=phase.kind==='exhale';
   const scale=inhale ? .78 + .42 * t : exhale ? 1.2 - .42 * t : phase.title === 'Settle' ? .82 : .9;
   const style={'--orb-scale':scale,'--ring-scale':.9+(scale-.78)*.78} as CSSProperties;
-  const label=inhale?'Breathe in':exhale?'Breathe out':'Settle';
+  const label=inhale?'Breathe in':exhale?'Breathe out':phase.title==='Finish'?'Rest':'Settle';
   return <div className="wb-breath-scene" style={style} aria-label={label}>
     <div className="wb-breath-aura"/><div className="wb-breath-ring wb-ring-outer"/><div className="wb-breath-ring wb-ring-middle"/>
     <div className="wb-breath-orb"><span>{label}</span><i/></div><div className="wb-breath-orbit"/><small>FOLLOW THE GENTLE RHYTHM</small>
