@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { CSSProperties } from 'react';
 
 type Phase = { index:number; progress:number; kind:string; title:string };
 type Props = { activityId:string; phase:Phase; paused:boolean };
@@ -7,7 +8,7 @@ const clamp=(n:number,min=0,max=1)=>Math.max(min,Math.min(max,n));
 function Breath({phase,progress}:{phase:Phase;progress:number}) {
   const t=clamp(progress/100), inhale=phase.kind==='inhale', exhale=phase.kind==='exhale';
   const scale=inhale?.78+.42*t:exhale?1.2-.42*t:phase.title==='Settle'?.82:.9;
-  const style={'--orb-scale':scale,'--ring-scale':.9+(scale-.78)*.78} as React.CSSProperties;
+  const style={'--orb-scale':scale,'--ring-scale':.9+(scale-.78)*.78} as CSSProperties;
   const label=inhale?'Breathe in':exhale?'Breathe out':phase.title==='Finish'?'Rest':'Settle';
   return <div className="wb-breath-scene" style={style} aria-label={label}>
     <div className="wb-breath-aura"/><div className="wb-breath-ring wb-ring-outer"/><div className="wb-breath-ring wb-ring-middle"/>
