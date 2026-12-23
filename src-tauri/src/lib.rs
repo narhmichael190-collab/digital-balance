@@ -2941,18 +2941,28 @@ pub fn run() {
                 }
                 let started_at = Utc::now().to_rfc3339();
                 let _ = fs::write(&session_marker, format!("started_at={}", started_at));
-                if let Ok(marker_file) = fs::OpenOptions::new().read(true).open(&session_marker) {
+                if let Ok(marker_file) = fs::OpenOptions::new().write(true).open(&session_marker) {
                     let _ = marker_file.sync_all();
                 }
                 let _ = append_diagnostics_line(&diagnostics_path, &format!("{} | app.session_started | started_at={}", started_at, started_at));
 
                 let previous_hook = std::panic::take_hook();
                 std::panic::set_hook(Box::new(move |panic_info| {
-                    let payload = if let Some(message) = panic_info.payload().downcast_ref::<&str>() {
+                    let raw_payload = if let Some(message) = panic_info.payload().downcast_ref::<&str>() {
                         (*message).to_string()
                     } else if let Some(message) = panic_info.payload().downcast_ref::<String>() {
                         message.clone()
                     } else { "Rust panic with non-string payload".to_string() };
+                    let lower_payload = raw_payload.to_ascii_lowercase();
+                    let payload = if ["password", "token", "secret", "authorization", "cookie", "api_key", "api-key"]
+                        .iter()
+                        .any(|sensitive| lower_payload.contains(sensitive))
+                        || raw_payload.contains("eyJ")
+                    {
+                        "[redacted panic payload]".to_string()
+                    } else {
+                        raw_payload.chars().filter(|character| *character != '\\n' && *character != '\\r').take(1000).collect()
+                    };
                     let location = panic_info.location()
                         .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
                         .unwrap_or_else(|| "unknown-location".to_string());
