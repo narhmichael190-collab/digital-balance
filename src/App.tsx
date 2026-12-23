@@ -3874,9 +3874,9 @@ function WellbeingPage({records,todayRecords,todayPoints,session,onStart,onCompl
         <div className="wellbeing-session-progress-head"><span>Session progress</span><strong>{Math.round(progress)}%</strong></div>
         <div className="wellbeing-progress wellbeing-progress-soft"><span style={{width:progress + '%'}}/></div>
         <div className={'wellbeing-guided-stage wellbeing-category-' + activity.category.toLowerCase()}>
-          <WellbeingVisualErrorBoundary activityId={activity.id}><WellbeingVisual activityId={activity.id} phase={phase} paused={session.paused}/></WellbeingVisualErrorBoundary>
+          <WellbeingVisualErrorBoundary key={activity.id} activityId={activity.id}><WellbeingVisual activityId={activity.id} phase={phase} paused={session.paused}/></WellbeingVisualErrorBoundary>
           <div className="wellbeing-stage-copy">
-            <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'BREATHING · INHALE':phase.kind==='exhale'?'BREATHING · EXHALE':'BREATHING · SETTLE') : 'STEP ' + stepProgress + ' OF ' + activity.steps.length}</span>
+            <span className="guided-overline">{isBreathing ? (phase.kind==='inhale'?'BREATHING · INHALE':phase.kind==='exhale'?'BREATHING · EXHALE':phase.title==='Finish'?'BREATHING · REST':'BREATHING · SETTLE') : 'STEP ' + stepProgress + ' OF ' + activity.steps.length}</span>
             <h3>{phase.title}</h3><p>{phase.detail}</p>
             <small>{session.paused?'Paused · resume whenever you are ready.':phase.cue ?? 'Move gently and stay within a comfortable range. There is no need to rush.'}</small>
             {isBreathing&&phase.cycle&&<span className="wellbeing-cycle-note">Cycle {phase.cycle} of 15 · keep the rhythm comfortable</span>}
