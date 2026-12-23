@@ -4,15 +4,15 @@ type Phase = { index:number; progress:number; kind:string; title:string };
 type Props = { activityId:string; phase:Phase; paused:boolean };
 const clamp=(n:number,min=0,max=1)=>Math.max(min,Math.min(max,n));
 const wave=(t:number,cycles=1)=>Math.sin(clamp(t)*Math.PI*2*cycles);
-type Pose={x:number;y:number;torso:number;head:number;la:number;ra:number;ll:number;rl:number;llift:number;rlift:number};
+type Pose={x:number;y:number;torso:number;head:number;la:number;ra:number;le:number;re:number;ll:number;rl:number;lk:number;rk:number;llift:number;rlift:number};
 
 function poseFor(id:string,step:number,t:number):Pose {
   const s=wave(t), f=wave(t,2);
-  const p:Pose={x:0,y:0,torso:0,head:0,la:0,ra:0,ll:0,rl:0,llift:0,rlift:0};
+  const p:Pose={x:0,y:0,torso:0,head:0,la:0,ra:0,le:0,re:0,ll:0,rl:0,lk:0,rk:0,llift:0,rlift:0};
   if(id==='desk-stretch'){
-    if(step===0){p.torso=f*2;p.la=s*16;p.ra=-s*16;}
+    if(step===0){p.torso=f*2;p.la=s*16;p.ra=-s*16;p.le=10;p.re=-10;}
     if(step===1)p.head=s*13;
-    if(step===2){p.la=88;p.ra=-88;p.torso=-3;}
+    if(step===2){p.la=88;p.ra=-88;p.le=-5;p.re=5;p.torso=-3;}
     if(step===3){p.torso=f*1.2;p.la=-3;p.ra=3;}
   } else if(id==='morning-flow'){
     if(step===0){const v=t*t*(3-2*t);p.la=150*v;p.ra=-150*v;p.y=-3*Math.sin(t*Math.PI);}
@@ -20,20 +20,20 @@ function poseFor(id:string,step:number,t:number):Pose {
     if(step===2){const v=t*t*(3-2*t);p.torso=22*v;p.head=-10*v;p.la=12;p.ra=-12;p.y=5*v;}
     if(step===3){const v=1-t*t*(3-2*t);p.la=145*v;p.ra=-145*v;p.torso=-2*v;}
   } else if(id==='march-break'){
-    if(step===0){p.ll=23*s;p.rl=-23*s;p.la=-19*s;p.ra=19*s;p.y=Math.abs(f)*-3;}
-    if(step===1){p.ll=10*s;p.rl=-10*s;p.la=42*f;p.ra=-42*f;p.y=Math.abs(f)*-2;}
-    if(step===2){const v=Math.sin(t*Math.PI);p.y=12*v;p.ll=-17*v;p.rl=17*v;p.torso=3*v;}
+    if(step===0){p.ll=23*s;p.rl=-23*s;p.lk=12+18*Math.max(0,s);p.rk=12+18*Math.max(0,-s);p.la=-19*s;p.ra=19*s;p.le=14;p.re=-14;p.y=Math.abs(f)*-3;}
+    if(step===1){p.ll=10*s;p.rl=-10*s;p.la=42*f;p.ra=-42*f;p.le=24;p.re=-24;p.y=Math.abs(f)*-2;}
+    if(step===2){const v=Math.sin(t*Math.PI);p.y=12*v;p.ll=-17*v;p.rl=17*v;p.lk=30*v;p.rk=30*v;p.torso=3*v;}
     if(step===3){p.la=-16;p.ra=16;p.rl=-27*(t*t*(3-2*t));p.rlift=12*(t*t*(3-2*t));p.torso=3;}
   } else if(id==='balance-break'){
     if(step===1){p.x=8*s;p.torso=-5*s;p.la=-10*s;p.ra=10*s;p.ll=5*s;p.rl=-5*s;}
-    if(step===2){const v=t*t*(3-2*t);p.rl=-34*v;p.rlift=13*v;p.la=-20*v;p.ra=25*v;p.torso=-4*v;}
+    if(step===2){const v=t*t*(3-2*t);p.rl=-34*v;p.rlift=13*v;p.rk=28*v;p.la=-20*v;p.ra=25*v;p.le=12;p.re=-12;p.torso=-4*v;}
     if(step===3){p.torso=1.5*s;p.la=-3;p.ra=3;}
   } else if(id==='walk-reset'){
-    if(step===0||step===3){const pace=step===3 ? .65 : 1;p.ll=22*s*pace;p.rl=-22*s*pace;p.la=-17*s*pace;p.ra=17*s*pace;p.y=Math.abs(f)*-2.5*pace;}
+    if(step===0||step===3){const pace=step===3 ? .65 : 1;p.ll=22*s*pace;p.rl=-22*s*pace;p.lk=10+15*Math.max(0,s)*pace;p.rk=10+15*Math.max(0,-s)*pace;p.la=-17*s*pace;p.ra=17*s*pace;p.le=12;p.re=-12;p.y=Math.abs(f)*-2.5*pace;}
     if(step===1)p.head=10*s;
     if(step===2)p.torso=1.2*s;
   } else if(id==='desk-reset'){
-    if(step===1){p.la=18+8*s;p.ra=-18-8*s;p.torso=2*s;}
+    if(step===1){p.la=18+8*s;p.ra=-18-8*s;p.le=20;p.re=-20;p.torso=2*s;}
     if(step===3){p.head=3*s;p.la=-4;p.ra=4;}
   }
   return p;
@@ -54,26 +54,49 @@ function Person({pose,label}:{pose:Pose;label:string}) {
       <g className="wb-joint" style={{...smoothStyle,transform:\`translate(160px,120px) rotate(\${pose.torso}deg) translate(-160px,-120px)\`,transformOrigin:'0 0'}}>
         <path d="M137 112Q160 103 183 112L190 174Q160 190 130 174Z" fill="url(#wb-shirt)" stroke="var(--wb-outline)" strokeWidth="2.5"/>
         <path d="M145 119Q160 126 175 119M151 143Q160 148 169 143" fill="none" stroke="rgba(255,255,255,.28)" strokeWidth="2.5" strokeLinecap="round"/>
+        <path d="M137 119Q129 116 126 125M183 119Q191 116 194 125" fill="none" stroke="var(--wb-shirt-light)" strokeWidth="8" strokeLinecap="round"/>
       </g>
       <g className="wb-joint" style={{...smoothStyle,transform:\`translate(132px,116px) rotate(\${pose.la}deg)\`,transformOrigin:'0 0'}}>
-        <path d="M0 0Q-12 17-11 37L-8 54" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
-        <path d="M0 0Q-12 17-11 37L-8 54" fill="none" stroke="url(#wb-skin)" strokeWidth="15" strokeLinecap="round"/>
-        <path d="M-8 52Q-17 59-12 66Q-4 70 1 61" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
+        <path d="M0 0Q-9 12 -10 28" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
+        <path d="M0 0Q-9 12 -10 28" fill="none" stroke="url(#wb-skin)" strokeWidth="15" strokeLinecap="round"/>
+        <circle cx="-10" cy="28" r="7.5" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
+        <g className="wb-joint" style={{...smoothStyle,transform:\`translate(-10px,28px) rotate(\${pose.le}deg)\`,transformOrigin:'0 0'}}>
+          <path d="M0 0Q-2 14 -7 32" fill="none" stroke="var(--wb-outline)" strokeWidth="15" strokeLinecap="round"/>
+          <path d="M0 0Q-2 14 -7 32" fill="none" stroke="url(#wb-skin)" strokeWidth="11" strokeLinecap="round"/>
+          <path d="M-7 30Q-17 36 -12 43Q-4 47 1 37" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.4"/>
+        </g>
       </g>
       <g className="wb-joint" style={{...smoothStyle,transform:\`translate(188px,116px) rotate(\${pose.ra}deg)\`,transformOrigin:'0 0'}}>
-        <path d="M0 0Q12 17 11 37L8 54" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
-        <path d="M0 0Q12 17 11 37L8 54" fill="none" stroke="url(#wb-skin)" strokeWidth="15" strokeLinecap="round"/>
-        <path d="M8 52Q17 59 12 66Q4 70-1 61" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
+        <path d="M0 0Q9 12 10 28" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
+        <path d="M0 0Q9 12 10 28" fill="none" stroke="url(#wb-skin)" strokeWidth="15" strokeLinecap="round"/>
+        <circle cx="10" cy="28" r="7.5" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
+        <g className="wb-joint" style={{...smoothStyle,transform:\`translate(10px,28px) rotate(\${pose.re}deg)\`,transformOrigin:'0 0'}}>
+          <path d="M0 0Q2 14 7 32" fill="none" stroke="var(--wb-outline)" strokeWidth="15" strokeLinecap="round"/>
+          <path d="M0 0Q2 14 7 32" fill="none" stroke="url(#wb-skin)" strokeWidth="11" strokeLinecap="round"/>
+          <path d="M7 30Q17 36 12 43Q4 47 -1 37" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.4"/>
+        </g>
       </g>
       <g className="wb-joint" style={{...smoothStyle,transform:\`translate(145px,174px) translateY(-\${pose.llift}px) rotate(\${pose.ll}deg)\`,transformOrigin:'0 0'}}>
-        <path d="M0 0Q-2 24-4 47L-4 65" fill="none" stroke="var(--wb-outline)" strokeWidth="23" strokeLinecap="round"/>
-        <path d="M0 0Q-2 24-4 47L-4 65" fill="none" stroke="url(#wb-pants)" strokeWidth="19" strokeLinecap="round"/>
-        <path d="M-4 65Q-7 75-19 76L-30 76Q-34 70-25 66L-7 61" fill="#f0eee9" stroke="var(--wb-outline)" strokeWidth="2" strokeLinejoin="round"/>
+        <path d="M0 0Q-2 17 -4 34" fill="none" stroke="var(--wb-outline)" strokeWidth="23" strokeLinecap="round"/>
+        <path d="M0 0Q-2 17 -4 34" fill="none" stroke="url(#wb-pants)" strokeWidth="19" strokeLinecap="round"/>
+        <circle cx="-4" cy="34" r="9" fill="url(#wb-pants)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
+        <g className="wb-joint" style={{...smoothStyle,transform:\`translate(-4px,34px) rotate(\${pose.lk}deg)\`,transformOrigin:'0 0'}}>
+          <path d="M0 0L-4 30" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
+          <path d="M0 0L-4 30" fill="none" stroke="url(#wb-pants)" strokeWidth="15" strokeLinecap="round"/>
+          <path d="M-4 29Q-7 39 -19 40L-30 40Q-34 34 -25 30L-7 25" fill="#f0eee9" stroke="var(--wb-outline)" strokeWidth="2" strokeLinejoin="round"/>
+          <path d="M-26 34L-10 33" stroke="#d7dce2" strokeWidth="2" strokeLinecap="round"/>
+        </g>
       </g>
       <g className="wb-joint" style={{...smoothStyle,transform:\`translate(175px,174px) translateY(-\${pose.rlift}px) rotate(\${pose.rl}deg)\`,transformOrigin:'0 0'}}>
-        <path d="M0 0Q2 24 4 47L4 65" fill="none" stroke="var(--wb-outline)" strokeWidth="23" strokeLinecap="round"/>
-        <path d="M0 0Q2 24 4 47L4 65" fill="none" stroke="url(#wb-pants)" strokeWidth="19" strokeLinecap="round"/>
-        <path d="M4 65Q7 75 19 76L30 76Q34 70 25 66L7 61" fill="#f0eee9" stroke="var(--wb-outline)" strokeWidth="2" strokeLinejoin="round"/>
+        <path d="M0 0Q2 17 4 34" fill="none" stroke="var(--wb-outline)" strokeWidth="23" strokeLinecap="round"/>
+        <path d="M0 0Q2 17 4 34" fill="none" stroke="url(#wb-pants)" strokeWidth="19" strokeLinecap="round"/>
+        <circle cx="4" cy="34" r="9" fill="url(#wb-pants)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
+        <g className="wb-joint" style={{...smoothStyle,transform:\`translate(4px,34px) rotate(\${pose.rk}deg)\`,transformOrigin:'0 0'}}>
+          <path d="M0 0L4 30" fill="none" stroke="var(--wb-outline)" strokeWidth="19" strokeLinecap="round"/>
+          <path d="M0 0L4 30" fill="none" stroke="url(#wb-pants)" strokeWidth="15" strokeLinecap="round"/>
+          <path d="M4 29Q7 39 19 40L30 40Q34 34 25 30L7 25" fill="#f0eee9" stroke="var(--wb-outline)" strokeWidth="2" strokeLinejoin="round"/>
+          <path d="M26 34L10 33" stroke="#d7dce2" strokeWidth="2" strokeLinecap="round"/>
+        </g>
       </g>
       <path d="M153 103V115H167V103" fill="url(#wb-skin)" stroke="var(--wb-outline)" strokeWidth="1.5"/>
       <g className="wb-joint" style={{...smoothStyle,transform:\`translate(160px,62px) rotate(\${pose.head}deg) translate(-160px,-62px)\`,transformOrigin:'0 0'}}>
@@ -86,7 +109,6 @@ function Person({pose,label}:{pose:Pose;label:string}) {
     </g>
   </svg>;
 }
-
 function Breath({phase,progress}:{phase:Phase;progress:number}) {
   const t=clamp(progress/100), inhale=phase.kind==='inhale', exhale=phase.kind==='exhale';
   const scale=inhale ? .78 + .42 * t : exhale ? 1.2 - .42 * t : phase.title === 'Settle' ? .82 : .9;
@@ -122,9 +144,9 @@ function ScreenReset({step,progress}:{step:number;progress:number}) {
 export default function WellbeingVisual({activityId,phase,paused}:Props) {
   const step=phase.index, t=clamp(phase.progress/100), pose=poseFor(activityId,step,t);
   const pausedClass=paused?' is-paused':'';
-  if(activityId==='box-breathing')return <div className={'wellbeing-activity-visual wb-visual-engine'+pausedClass}><Breath phase={phase} progress={phase.progress}/></div>;
-  if(activityId==='grounding-5')return <div className={'wellbeing-activity-visual wb-visual-engine'+pausedClass}><Sense step={step} progress={phase.progress}/></div>;
-  if(activityId==='desk-reset')return <div className={'wellbeing-activity-visual wb-visual-engine'+pausedClass}><ScreenReset step={step} progress={phase.progress}/></div>;
+  if(activityId==='box-breathing')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><Breath phase={phase} progress={phase.progress}/></div>;
+  if(activityId==='grounding-5')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><Sense step={step} progress={phase.progress}/></div>;
+  if(activityId==='desk-reset')return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass}><ScreenReset step={step} progress={phase.progress}/></div>;
   const captions:Record<string,string[]> = {
     'desk-stretch':['SLOW SHOULDER ROLLS','GENTLE NECK TILTS','REACH FORWARD','RESET YOUR POSTURE'],
     'morning-flow':['REACH UP · LOWER SLOWLY','LEAN SIDE TO SIDE','HINGE FORWARD COMFORTABLY','RISE AND STAND TALL'],
@@ -134,7 +156,7 @@ export default function WellbeingVisual({activityId,phase,paused}:Props) {
   };
   const walking=activityId==='walk-reset';
   const label=walking&&(step===0||step===3)?'Person walking with alternating arms and legs':activityId==='march-break'&&step===0?'Person marching in place':activityId==='balance-break'&&step===2?'Person balancing on one leg':'Person demonstrating a gentle wellbeing movement';
-  return <div className={'wellbeing-activity-visual wb-visual-engine '+(walking?'wb-walk-scene':'wb-person-scene')+pausedClass}>
+  return <div className={'wellbeing-activity-visual wellbeing-visual wb-visual-engine '+(walking?'wb-walk-scene':'wb-person-scene')+pausedClass}>
     {walking&&<div className="wb-walk-landscape" aria-hidden="true"><span/><i/><b/></div>}
     {activityId==='balance-break'&&<div className="wb-balance-guide" aria-hidden="true"><i/><span/></div>}
     <Person pose={pose} label={label}/>
