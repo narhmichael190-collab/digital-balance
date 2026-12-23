@@ -2751,9 +2751,14 @@ fn diagnostics_file_path(app: &AppHandle) -> Result<PathBuf, String> {
 fn append_diagnostics_line(path: &PathBuf, line: &str) -> Result<(), String> {
     if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
     use std::io::Write;
+    let safe_line: String = line.chars()
+        .filter(|character| *character != '\\n' && *character != '\\r')
+        .take(20_000)
+        .collect();
     let mut file = fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| e.to_string())?;
-    file.write_all(line.as_bytes()).map_err(|e| e.to_string())?;
-    file.write_all(b"\n").map_err(|e| e.to_string())?;
+    file.write_all(safe_line.as_bytes()).map_err(|e| e.to_string())?;
+    file.write_all(b"\\n").map_err(|e| e.to_string())?;
+    file.sync_data().map_err(|e| e.to_string())?;
     Ok(())
 }
 #[tauri::command]
@@ -2776,13 +2781,85 @@ fn clear_diagnostic_log(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+fn show_or_restore_main_window(app: &AppHandle) -> Result<(), String> {
+    let window = if let Some(existing) = app.get_webview_window("main") {
+        existing
+    } else {
+        WebviewWindowBuilder::new(
+            app,
+            "main",
+            WebviewUrl::App("index.html".into()),
+        )
+        .title("Liba Bilancia")
+        .inner_size(1380.0, 860.0)
+        .min_inner_size(1180.0, 720.0)
+        .resizable(true)
+        .visible(true)
+        .build()
+        .map_err(|error| format!("Could not recreate the main window: {}", error))?
+    };
+
+    window.show().map_err(|error| format!("Could not show the main window: {}", error))?;
+    let _ = window.unminimize();
+    window.set_focus().map_err(|error| format!("Could not focus the main window: {}", error))?;
+    Ok(())
+}
+
+
+#[cfg(test)]
+mod diagnostics_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_entry_is_readable_after_reopening_the_file() {
+        let path = std::env::temp_dir().join(format!(
+            "liba-bilancia-diagnostics-test-{}-{}.log",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+
+        append_diagnostics_line(&path, "diagnostic.test | persistent-write-check")
+            .expect("diagnostic append should succeed");
+
+        let reopened = fs::read_to_string(&path)
+            .expect("diagnostic log should be readable after reopening");
+        assert!(reopened.contains("diagnostic.test | persistent-write-check"));
+
+        let _ = fs::remove_file(path);
+    }
+}
+
+fn show_or_restore_main_window(app: &AppHandle) -> Result<(), String> {
+    let window = if let Some(existing) = app.get_webview_window("main") {
+        existing
+    } else {
+        WebviewWindowBuilder::new(
+            app,
+            "main",
+            WebviewUrl::App("index.html".into()),
+        )
+        .title("Liba Bilancia")
+        .inner_size(1380.0, 860.0)
+        .min_inner_size(1180.0, 720.0)
+        .resizable(true)
+        .visible(true)
+        .build()
+        .map_err(|error| format!("Could not recreate the main window: {}", error))?
+    };
+
+    window.show().map_err(|error| format!("Could not show the main window: {}", error))?;
+    let _ = window.unminimize();
+    window.set_focus().map_err(|error| format!("Could not focus the main window: {}", error))?;
+    Ok(())
+}
+
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+            if let Err(error) = show_or_restore_main_window(app) {
+                if let Ok(path) = diagnostics_file_path(app) {
+                    let _ = append_diagnostics_line(&path, &format!("{} | window.restore.error | {}", Utc::now().to_rfc3339(), error));
+                }
             }
         }))
         .plugin(tauri_plugin_opener::init())
@@ -2838,11 +2915,10 @@ pub fn run() {
             .show_menu_on_left_click(false)
             .on_menu_event(|app, event| match event.id().as_ref() {
                 "open" => {
-                    if let Some(window) =
-                        app.get_webview_window("main")
-                    {
-                        let _ = window.show();
-                        let _ = window.set_focus();
+                    if let Err(error) = show_or_restore_main_window(app) {
+                        if let Ok(path) = diagnostics_file_path(app) {
+                            let _ = append_diagnostics_line(&path, &format!("{} | window.restore.error | {}", Utc::now().to_rfc3339(), error));
+                        }
                     }
                 }
                 "quit" => app.exit(0),
@@ -2856,12 +2932,10 @@ pub fn run() {
                 } = event
                 {
                     let app = tray.app_handle();
-
-                    if let Some(window) =
-                        app.get_webview_window("main")
-                    {
-                        let _ = window.show();
-                        let _ = window.set_focus();
+                    if let Err(error) = show_or_restore_main_window(&app) {
+                        if let Ok(path) = diagnostics_file_path(&app) {
+                            let _ = append_diagnostics_line(&path, &format!("{} | window.restore.error | {}", Utc::now().to_rfc3339(), error));
+                        }
                     }
                 }
             })
@@ -2887,7 +2961,12 @@ pub fn run() {
                     let previous = fs::read_to_string(&session_marker).unwrap_or_else(|_| "previous session marker unreadable".to_string());
                     let _ = append_diagnostics_line(&diagnostics_path, &format!("{} | app.previous_session_unclean | {}", Utc::now().to_rfc3339(), previous));
                 }
-                let _ = fs::write(&session_marker, format!("started_at={}", Utc::now().to_rfc3339()));
+                let started_at = Utc::now().to_rfc3339();
+                let _ = fs::write(&session_marker, format!("started_at={}", started_at));
+                if let Ok(marker_file) = fs::OpenOptions::new().read(true).open(&session_marker) {
+                    let _ = marker_file.sync_all();
+                }
+                let _ = append_diagnostics_line(&diagnostics_path, &format!("{} | app.session_started | started_at={}", started_at, started_at));
 
                 let previous_hook = std::panic::take_hook();
                 std::panic::set_hook(Box::new(move |panic_info| {
@@ -2973,6 +3052,11 @@ pub fn run() {
         .run(|app_handle, event| {
             if let tauri::RunEvent::Exit = event {
                 if let Ok(data_dir) = app_handle.path().app_data_dir() {
+                    let diagnostics_path = data_dir.join("diagnostics.log");
+                    let _ = append_diagnostics_line(
+                        &diagnostics_path,
+                        &format!("{} | app.session_exit_clean | process_exit", Utc::now().to_rfc3339()),
+                    );
                     let _ = fs::remove_file(data_dir.join("session.active"));
                 }
             }
