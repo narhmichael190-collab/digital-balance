@@ -2453,9 +2453,13 @@ fn get_wellbeing_records(
 
 #[tauri::command]
 fn start_wellbeing_activity(
+    app: AppHandle,
     state: State<AppState>,
     id: String,
 ) -> Result<serde_json::Value, String> {
+    if let Ok(path) = diagnostics_file_path(&app) {
+        let _ = append_diagnostics_line(&path, &format!("{} | wellbeing.start.native_enter | activity={}", Utc::now().to_rfc3339(), id));
+    }
     let duration = wellbeing_duration_secs(&id)
         .ok_or_else(|| "Unknown wellbeing activity.".to_string())?;
 
@@ -2493,7 +2497,10 @@ fn start_wellbeing_activity(
         completed_steps: 0,
         paused_at: None,
         paused_total: Duration::ZERO,
-    });
+    }));
+    if let Ok(path) = diagnostics_file_path(&app) {
+        let _ = append_diagnostics_line(&path, &format!("{} | wellbeing.start.native_ready | activity={}", Utc::now().to_rfc3339(), id));
+    }
 
     Ok(serde_json::json!({
         "id": id,
@@ -2872,6 +2879,16 @@ pub fn run() {
             {
                 let diagnostics_path = app.path().app_data_dir()?.join("diagnostics.log");
                 if let Some(parent) = diagnostics_path.parent() { let _ = fs::create_dir_all(parent); }
+
+                // A marker remains on disk if Windows or the process terminates
+                // before Tauri emits a normal Exit event.
+                let session_marker = app.path().app_data_dir()?.join("session.active");
+                if session_marker.exists() {
+                    let previous = fs::read_to_string(&session_marker).unwrap_or_else(|_| "previous session marker unreadable".to_string());
+                    let _ = append_diagnostics_line(&diagnostics_path, &format!("{} | app.previous_session_unclean | {}", Utc::now().to_rfc3339(), previous));
+                }
+                let _ = fs::write(&session_marker, format!("started_at={}", Utc::now().to_rfc3339()));
+
                 let previous_hook = std::panic::take_hook();
                 std::panic::set_hook(Box::new(move |panic_info| {
                     let payload = if let Some(message) = panic_info.payload().downcast_ref::<&str>() {
@@ -2951,6 +2968,13 @@ pub fn run() {
             read_diagnostic_log,
             clear_diagnostic_log,
 ])
-        .run(tauri::generate_context!())
-        .expect("error while running Liba Bilancia");
+        .build(tauri::generate_context!())
+        .expect("error while building Liba Bilancia")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Ok(data_dir) = app_handle.path().app_data_dir() {
+                    let _ = fs::remove_file(data_dir.join("session.active"));
+                }
+            }
+        });
 }
