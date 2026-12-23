@@ -56,8 +56,21 @@ function stringifyError(error: unknown) {
 
 function readLocal(): DiagnosticEntry[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-    return Array.isArray(parsed) ? parsed.slice(-MAX_ENTRIES) : [];
+    const parsed: unknown = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    if (!Array.isArray(parsed)) return [];
+    return parsed.slice(-MAX_ENTRIES).map((value): DiagnosticEntry => {
+      const entry = value && typeof value === 'object' ? value as Partial<DiagnosticEntry> : {};
+      const context = entry.context && typeof entry.context === 'object'
+        ? safeContext(entry.context)
+        : undefined;
+      return {
+        timestamp: redactText(String(entry.timestamp ?? ''), 80),
+        source: redactText(String(entry.source ?? 'unknown'), 120),
+        message: redactText(String(entry.message ?? ''), 4000),
+        ...(typeof entry.stack === 'string' ? { stack: redactText(entry.stack, 12000) } : {}),
+        ...(context ? { context } : {}),
+      };
+    });
   } catch {
     return [];
   }
