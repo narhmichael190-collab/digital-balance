@@ -2815,7 +2815,7 @@ mod diagnostics_persistence_tests {
         let path = std::env::temp_dir().join(format!(
             "liba-bilancia-diagnostics-test-{}-{}.log",
             std::process::id(),
-            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+            Utc::now().timestamp_millis()
         ));
 
         append_diagnostics_line(&path, "diagnostic.test | persistent-write-check")
@@ -2961,7 +2961,7 @@ pub fn run() {
                     {
                         "[redacted panic payload]".to_string()
                     } else {
-                        raw_payload.chars().filter(|character| *character != '\\n' && *character != '\\r').take(1000).collect()
+                        raw_payload.replace('\n', " ").replace('\r', " ").chars().take(1000).collect()
                     };
                     let location = panic_info.location()
                         .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
