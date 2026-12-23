@@ -2451,44 +2451,54 @@ fn get_wellbeing_records(
     state.0.lock().unwrap().wellbeing_records.clone()
 }
 
+fn record_wellbeing_start_stage(app: &AppHandle, id: &str, stage: &str) {
+    if let Ok(path) = diagnostics_file_path(app) {
+        let _ = append_diagnostics_line(
+            &path,
+            &format!(
+                "{} | wellbeing.start.{} | activity={}",
+                Utc::now().to_rfc3339(),
+                stage,
+                id
+            ),
+        );
+    }
+}
+
 #[tauri::command]
 fn start_wellbeing_activity(
     app: AppHandle,
     state: State<AppState>,
     id: String,
 ) -> Result<serde_json::Value, String> {
-    if let Ok(path) = diagnostics_file_path(&app) {
-        let _ = append_diagnostics_line(&path, &format!("{} | wellbeing.start.native_enter | activity={}", Utc::now().to_rfc3339(), id));
-    }
+    record_wellbeing_start_stage(&app, &id, "native_enter");
+
     let duration = wellbeing_duration_secs(&id)
         .ok_or_else(|| "Unknown wellbeing activity.".to_string())?;
+    record_wellbeing_start_stage(&app, &id, "duration_ready");
 
+    record_wellbeing_start_stage(&app, &id, "lock_wait");
     let mut tracker = state
         .0
         .lock()
         .map_err(|_| "tracker lock failed")?;
+    record_wellbeing_start_stage(&app, &id, "lock_acquired");
 
-    let today = wellbeing_day_records(
-        &tracker.wellbeing_records,
-    );
+    let today = wellbeing_day_records(&tracker.wellbeing_records);
+    record_wellbeing_start_stage(&app, &id, "records_checked");
 
     if today.len() >= 3 {
-        return Err(
-            "Daily wellbeing reward limit reached.".into()
-        );
+        return Err("Daily wellbeing reward limit reached.".into());
     }
 
     if today.iter().filter(|r| r.id == id).count() >= 2 {
         return Err(
-            "You have already completed this activity twice today."
-                .into(),
+            "You have already completed this activity twice today.".into(),
         );
     }
 
     if tracker.wellbeing_active.is_some() {
-        return Err(
-            "A wellbeing activity is already running.".into()
-        );
+        return Err("A wellbeing activity is already running.".into());
     }
 
     tracker.wellbeing_active = Some(ActiveWellbeing {
@@ -2498,9 +2508,11 @@ fn start_wellbeing_activity(
         paused_at: None,
         paused_total: Duration::ZERO,
     });
-    if let Ok(path) = diagnostics_file_path(&app) {
-        let _ = append_diagnostics_line(&path, &format!("{} | wellbeing.start.native_ready | activity={}", Utc::now().to_rfc3339(), id));
-    }
+    record_wellbeing_start_stage(&app, &id, "session_created");
+
+    // Do not hold the shared tracker mutex while writing the final diagnostic.
+    drop(tracker);
+    record_wellbeing_start_stage(&app, &id, "native_ready");
 
     Ok(serde_json::json!({
         "id": id,
