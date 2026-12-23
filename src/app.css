@@ -4767,3 +4767,79 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 }
 
 .wellbeing-activity-visual.wellbeing-visual{aspect-ratio:auto;width:100%;height:100%;margin:0;border-radius:20px}
+
+
+/* Wellbeing Phase 2 refinement: give the guided artwork enough room to lead. */
+.wellbeing-library .wellbeing-category-section{margin-top:22px}
+.wellbeing-library .wellbeing-category-heading{margin-bottom:13px}
+.wellbeing-library .wellbeing-activity-grid{gap:15px}
+.wellbeing-library .wellbeing-activity-card{min-height:218px;padding:19px}
+.wellbeing-library .wellbeing-activity-card h4{font-size:16px;line-height:1.3}
+.wellbeing-library .wellbeing-activity-card>p{font-size:11px;line-height:1.65}
+.wellbeing-library .wellbeing-activity-purpose{margin-top:15px}
+.wellbeing-library .wellbeing-activity-card-bottom{margin-top:17px}
+.wellbeing-session-page{max-width:1180px;gap:18px}
+.wellbeing-session-card{padding:clamp(22px,2.5vw,32px)}
+.wellbeing-guided-stage{
+  grid-template-columns:minmax(280px,.95fr) minmax(0,1.1fr) 76px;
+  min-height:370px;
+  gap:clamp(22px,3vw,38px);
+  padding:clamp(22px,3vw,34px);
+  background:
+    radial-gradient(ellipse at 18% 50%,color-mix(in srgb,var(--wellbeing-accent) 19%,transparent),transparent 48%),
+    radial-gradient(ellipse at 82% 18%,color-mix(in srgb,var(--wellbeing-accent) 8%,transparent),transparent 46%),
+    linear-gradient(125deg,color-mix(in srgb,var(--wellbeing-accent) 7%,var(--panel2)),var(--panel2) 74%);
+}
+.wellbeing-activity-visual.wb-visual-engine{
+  min-height:310px;
+  border:1px solid color-mix(in srgb,var(--wellbeing-accent) 24%,var(--line));
+  border-radius:22px;
+  box-shadow:0 16px 38px color-mix(in srgb,var(--wellbeing-accent) 10%,transparent);
+}
+.wb-person-scene,.wb-walk-scene,.wb-breath-scene,.wb-sense-scene,.wb-hydration-scene{min-height:310px}
+.wb-person-svg{width:min(100%,360px);height:300px}
+.wb-sense-scene{gap:10px;padding:14px 18px 32px}
+.wb-sense-scene svg{width:min(100%,330px);height:205px}
+.wb-breath-aura{width:250px;height:250px}
+.wb-ring-outer{width:248px;height:248px}
+.wb-ring-middle{width:196px;height:196px}
+.wb-breath-orb{width:146px;height:146px}
+.wb-breath-orb span{font-size:14px}
+.wb-breath-orb i{top:30px;right:37px}
+.wb-breath-orbit{top:calc(50% - 123px)}
+.wb-glass{width:76px;height:132px}
+.wellbeing-stage-copy{max-width:600px}
+.wellbeing-stage-copy h3{font-size:clamp(27px,3.2vw,39px)}
+.wellbeing-stage-copy p{font-size:13px;line-height:1.8}
+.wellbeing-stage-copy>small{font-size:10px;line-height:1.7}
+.wellbeing-phase-clock{min-width:72px}
+.wellbeing-phase-clock strong{font-size:34px}
+.wellbeing-session-card .activity-step-dot{padding:11px}
+.wellbeing-session-card .activity-step-dot strong{font-size:9px}
+@media(max-width:900px){
+  .wellbeing-guided-stage{grid-template-columns:minmax(230px,.85fr) minmax(0,1.15fr) 64px;gap:18px;padding:20px}
+  .wellbeing-activity-visual.wb-visual-engine,.wb-person-scene,.wb-walk-scene,.wb-breath-scene,.wb-sense-scene,.wb-hydration-scene{min-height:270px}
+  .wb-person-svg{height:260px}
+}
+@media(max-width:760px){
+  .wellbeing-session-page{gap:13px}
+  .wellbeing-session-card{padding:16px}
+  .wellbeing-guided-stage{grid-template-columns:minmax(0,1fr) 58px;min-height:0;padding:15px;gap:14px}
+  .wellbeing-activity-visual.wb-visual-engine{grid-column:1/-1;grid-row:1;min-height:260px;width:min(100%,480px);justify-self:center}
+  .wb-person-scene,.wb-walk-scene,.wb-breath-scene,.wb-sense-scene,.wb-hydration-scene{min-height:260px}
+  .wb-person-svg{height:250px;width:min(100%,320px)}
+  .wb-sense-scene svg{height:175px}
+  .wellbeing-stage-copy{grid-column:1;grid-row:2}
+  .wellbeing-phase-clock{grid-column:2;grid-row:2;align-self:stretch}
+  .wellbeing-library .wellbeing-activity-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .wellbeing-library .wellbeing-activity-card{min-height:220px}
+}
+@media(max-width:520px){
+  .wellbeing-library .wellbeing-activity-grid{grid-template-columns:1fr}
+  .wellbeing-library .wellbeing-activity-card{min-height:0}
+  .wellbeing-guided-stage{grid-template-columns:minmax(0,1fr) 52px}
+  .wellbeing-activity-visual.wb-visual-engine{min-height:230px}
+  .wb-person-scene,.wb-walk-scene,.wb-breath-scene,.wb-sense-scene,.wb-hydration-scene{min-height:230px}
+  .wb-person-svg{height:220px}
+  .wb-sense-scene svg{height:150px}
+}
