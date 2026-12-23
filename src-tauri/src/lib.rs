@@ -2497,7 +2497,7 @@ fn start_wellbeing_activity(
         completed_steps: 0,
         paused_at: None,
         paused_total: Duration::ZERO,
-    }));
+    });
     if let Ok(path) = diagnostics_file_path(&app) {
         let _ = append_diagnostics_line(&path, &format!("{} | wellbeing.start.native_ready | activity={}", Utc::now().to_rfc3339(), id));
     }
