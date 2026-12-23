@@ -3942,10 +3942,6 @@ class WellbeingVisualErrorBoundary extends Component<{activityId:string;children
   }
 }
 
-<small>A SMALL PAUSE, A FRESH START</small>
-  </div>;
-}
-
 function RewardsPage({
   onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect'|'alarm';setFilter:(v:'theme'|'frame'|'effect'|'alarm')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
   const [exchangePoints,setExchangePoints]=useState(10);
