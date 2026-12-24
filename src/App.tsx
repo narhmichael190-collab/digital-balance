@@ -3444,41 +3444,35 @@ function FocusPage({
   onToggleFullscreen: () => void;
   fullscreen: boolean;
 }) {
+  const [appSearch, setAppSearch] = useState('');
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
   const ss = String(remaining % 60).padStart(2, '0');
-
   const totalSeconds = Math.max(1, focusMinutes * 60);
   const pct = Math.min(100, Math.max(0, 100 - (remaining / totalSeconds) * 100));
-
-  const phase =
-    pct < 18 ? 'dawn' :
-    pct < 40 ? 'flow' :
-    pct < 65 ? 'deep' :
-    pct < 88 ? 'late' :
-    'finish';
-
+  const phase = pct < 18 ? 'dawn' : pct < 40 ? 'flow' : pct < 65 ? 'deep' : pct < 88 ? 'late' : 'finish';
   const mode = data.settings.mode;
   const modeMeta = MODE_META[mode];
   const paused = !running && !completed && remaining > 0 && remaining < focusMinutes * 60;
-  const phaseText = running
-    ? modeMeta.phases[phase]
-    : completed
-      ? 'SESSION COMPLETE'
-      : paused
-        ? 'SESSION PAUSED'
-        : modeMeta.idlePhase;
-
+  const phaseText = running ? modeMeta.phases[phase] : completed ? 'SESSION COMPLETE' : paused ? 'SESSION PAUSED' : modeMeta.idlePhase;
   const effect = (data.settings.equippedEffect || 'effect:clean').replace('effect:', '');
+  const modeCards: { id: AppMode; title: string; description: string; detail: string; glyph: string }[] = [
+    { id: 'Casual', title: 'Gentle guard', description: 'A little nudge, not a hard stop.', detail: 'Warn only', glyph: '○' },
+    { id: 'Smart', title: 'Active guard', description: 'Selected apps close when they distract you.', detail: 'Close protected apps', glyph: '◈' },
+    { id: 'Deep Focus', title: 'Strongest guard', description: 'Block selected apps while you work.', detail: 'Block protected apps', glyph: '◆' }
+  ];
+  const visibleApps = knownApps.filter(app => {
+    const query = appSearch.trim().toLowerCase();
+    return !query || friendlyAppName(app.name, app.exe).toLowerCase().includes(query) || app.exe.toLowerCase().includes(query);
+  });
 
   const updateDuration = (value: number) => {
     if (!Number.isFinite(value)) return;
-    const next = Math.min(480, Math.max(5, Math.floor(value)));
-    onDuration(next);
+    onDuration(Math.min(480, Math.max(5, Math.floor(value))));
   };
 
   return (
     <div
-      className={`focus-session-page focus-clean-page mode-${mode === 'Deep Focus' ? 'deep' : mode.toLowerCase()} ${running ? 'is-running' : ''} effect-${effect}`}
+      className={'focus-session-page focus-clean-page focus-cockpit-page mode-' + (mode === 'Deep Focus' ? 'deep' : mode.toLowerCase()) + (running ? ' is-running' : '') + ' effect-' + effect}
       data-phase={phase}
       data-focus-mode={mode}
     >
@@ -3490,220 +3484,121 @@ function FocusPage({
         <span className="ambient-vignette" />
       </div>
 
-      <div className="focus-clean">
-        <header className="focus-clean-header">
-          <div>
-            <div className="focus-clean-kicker">
-              <span className="section-label">Liba Bilancia · Focus</span>
-              <span className="focus-clean-mode">{data.settings.mode}</span>
+      <div className="focus-cockpit">
+        <header className="focus-cockpit-header">
+          <div className="focus-cockpit-heading">
+            <div className="focus-cockpit-eyebrow">
+              <span className="section-label">LIBA BILANCIA · FOCUS</span>
+              <span className={'focus-cockpit-live ' + (running ? 'active' : completed ? 'complete' : '')}>
+                <i />{running ? 'IN SESSION' : completed ? 'COMPLETED' : paused ? 'PAUSED' : 'YOUR FOCUS SPACE'}
+              </span>
             </div>
-
-            <h2>
-              {running
-                ? mode === 'Deep Focus' ? 'Nothing else matters right now.' : 'Stay in the zone.'
-                : mode === 'Deep Focus' ? 'Set everything else aside.' : 'Make space for focused work.'}
-            </h2>
-
-            <p>
-              {running
-                ? 'Your session is active. Let Liba Bilancia handle the distractions.'
-                : 'Choose a Focus mode, set your time, and get started.'}
-            </p>
+            <h2>{running ? 'Stay in your zone.' : completed ? 'That’s a wrap.' : 'Make room for your best work.'}</h2>
+            <p>{running ? 'Your focus session is underway. Let Liba handle the distractions.' : completed ? 'You showed up for your focus time. Take a moment to enjoy that.' : 'Choose how much support you want, set your time, and get into it.'}</p>
           </div>
-
-          <div className="focus-clean-actions">
-            <span className="focus-clean-count">
-              {focusApps.length} protected app{focusApps.length === 1 ? '' : 's'}
-            </span>
-
-            <button className="ghost-btn small" onClick={onToggleFullscreen}>
-              {fullscreen ? 'Windowed' : 'Fullscreen'}
-            </button>
+          <div className="focus-cockpit-header-actions">
+            <div className="focus-protected-total"><span className="focus-shield-glyph">✦</span><strong>{focusApps.length}</strong><small>protected apps</small></div>
+            <button type="button" className="ghost-btn small" onClick={onToggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
           </div>
         </header>
 
-        <section className="focus-mode-switch" data-onboarding-target="focus-modes" aria-label="Focus mode">
-          <div className="focus-mode-switch-copy">
-            <span className="section-label">MODE</span>
-            <strong>{mode}</strong>
-            <small>{modeMeta.short}</small>
+        <section className="focus-mode-deck" data-onboarding-target="focus-modes" aria-label="Choose your Focus mode">
+          <div className="focus-mode-deck-heading">
+            <div><span className="section-label">PICK YOUR GUARDRAILS</span><h3>How much backup do you want?</h3></div>
+            <span className="focus-mode-order">GENTLE <i>→</i> STRONG</span>
           </div>
-          <div className="focus-mode-options" role="group" aria-label="Choose a Focus mode">
-            {modes.map((option) => (
+          <div className="focus-mode-card-grid">
+            {modeCards.map((card, index) => (
               <button
-                key={option}
+                key={card.id}
                 type="button"
-                className={mode === option ? 'selected' : ''}
-                aria-pressed={mode === option}
-                onClick={() => void onChangeMode(option)}
-                disabled={running && mode === option}
+                className={'focus-mode-card focus-mode-card-' + index + (mode === card.id ? ' selected' : '')}
+                aria-pressed={mode === card.id}
+                disabled={running}
+                onClick={() => void onChangeMode(card.id)}
               >
-                <span className="focus-mode-option-mark" aria-hidden="true">{option === 'Casual' ? '○' : option === 'Smart' ? '◈' : '◆'}</span>
-                <span>{option}</span>
+                <span className="focus-mode-card-top"><span className="focus-mode-symbol">{card.glyph}</span><span className="focus-mode-selected">{mode === card.id ? 'SELECTED' : 'CHOOSE'}</span></span>
+                <strong>{card.id}</strong>
+                <span className="focus-mode-card-title">{card.title}</span>
+                <p>{card.description}</p>
+                <span className="focus-mode-card-rule"><i />{card.detail}</span>
               </button>
             ))}
           </div>
         </section>
 
-        <section className="focus-clean-session">
-          <div className="focus-clean-timer-side">
-            <span className="focus-clean-phase">{phaseText}</span>
-
-            <div className="focus-clean-timer-ring">
-              <div
-                className="timer focus-clean-timer"
-                style={{ '--progress': `${pct}%` } as CSSProperties}
-              >
-                <div>{mm}:{ss}</div>
-                <small>
-                  {running ? 'Session in progress' : completed ? 'Completed' : 'Ready'}
-                </small>
+        <section className={'focus-session-hub ' + (running ? 'is-running' : '')}>
+          <div className="focus-session-visual">
+            <div className="focus-session-visual-top"><span className="section-label">{running ? 'YOU’RE IN THE ZONE' : completed ? 'SESSION FINISHED' : 'YOUR FOCUS TIMER'}</span><span className="focus-phase-chip">{phaseText}</span></div>
+            <div className="focus-cockpit-orbit orbit-one" />
+            <div className="focus-cockpit-orbit orbit-two" />
+            <div className="focus-cockpit-ring" style={{ '--progress': pct + '%' } as CSSProperties}>
+              <div className="focus-cockpit-ring-inner">
+                <span className="focus-timer-caption">{running ? 'TIME LEFT' : completed ? 'WELL DONE' : paused ? 'PAUSED AT' : 'READY WHEN YOU ARE'}</span>
+                <strong>{mm}:{ss}</strong>
+                <small>{running ? 'KEEP YOUR MOMENTUM' : completed ? 'YOU DID IT' : focusMinutes + ' MIN SESSION'}</small>
               </div>
             </div>
+            <div className="focus-session-progress-copy"><span>{running ? 'Session progress' : 'A little focused time adds up'}</span><strong>{Math.round(pct)}%</strong></div>
+            <div className="focus-session-progress-track"><i style={{ width: pct + '%' }} /></div>
           </div>
 
-          <div className="focus-clean-controls">
-            <div>
-              <span className="section-label">Focus session</span>
-              <h3>Choose your session</h3>
-              <p className="focus-clean-description">
-                Pick a preset or enter any duration from 5 to 480 minutes.
-              </p>
+          <div className="focus-session-setup">
+            <div className="focus-session-setup-heading">
+              <span className="section-label">{running ? 'KEEP YOUR MOMENTUM' : completed ? 'READY FOR ANOTHER?' : 'SET YOUR SESSION'}</span>
+              <h3>{running ? 'One thing at a time.' : completed ? 'Take the win.' : 'How long do you want to focus?'}</h3>
+              <p>{running ? 'You can pause whenever you need to. Your remaining time will be saved.' : 'Choose a quick sprint or make a little more room for deep work.'}</p>
             </div>
 
-            <div className="focus-clean-duration">
-              <span className="focus-clean-label">Duration</span>
-
-              <div className="focus-clean-presets">
-                {[15, 25, 50, 90, 120].map((value) => (
-                  <button
-                    type="button"
-                    key={value}
-                    disabled={running}
-                    className={focusMinutes === value ? 'selected' : ''}
-                    onClick={() => updateDuration(value)}
-                  >
-                    {value} min
-                  </button>
+            <div className="focus-duration-picker">
+              <div className="focus-duration-label"><span>DURATION</span><strong>{focusMinutes}<small> min</small></strong></div>
+              <div className="focus-duration-presets">
+                {[15, 25, 50, 90, 120].map(value => (
+                  <button type="button" key={value} disabled={running} className={focusMinutes === value ? 'selected' : ''} onClick={() => updateDuration(value)}>{value}<small>m</small></button>
                 ))}
               </div>
-
-              <div className="focus-clean-custom">
-                <label htmlFor="focus-custom-minutes">Custom</label>
-                <div className="focus-clean-input-wrap">
-                  <input
-                    id="focus-custom-minutes"
-                    type="number"
-                    min="5"
-                    max="480"
-                    step="1"
-                    value={focusMinutes}
-                    disabled={running}
-                    onChange={(event) => {
-                      const value = Number(event.target.value);
-                      if (event.target.value === '') return;
-                      updateDuration(value);
-                    }}
-                    onBlur={() => updateDuration(focusMinutes)}
-                  />
-                  <span>minutes</span>
-                </div>
-              </div>
+              <label className="focus-duration-custom"><span>Custom session</span><div><input id="focus-custom-minutes" type="number" min="5" max="480" step="1" value={focusMinutes} disabled={running} onChange={event => { if (event.target.value !== '') updateDuration(Number(event.target.value)); }} onBlur={() => updateDuration(focusMinutes)} /><small>minutes · 5–480</small></div></label>
             </div>
 
-            <div className="focus-clean-divider" />
-
-            <div className="focus-clean-session-actions">
-              <button
-                className="primary-btn"
-                onClick={running ? onPause : onStart}
-              >
-                {running ? 'Pause' : paused ? 'Resume' : remaining === 0 ? 'Restart' : modeMeta.action}
+            <div className="focus-session-action-row">
+              <button type="button" className="primary-btn focus-session-primary" onClick={running ? onPause : onStart}>
+                <span>{running ? 'Ⅱ' : paused ? '▶' : completed ? '↻' : '✦'}</span>{running ? 'Pause session' : paused ? 'Resume focus' : completed ? 'Start another' : modeMeta.action}
               </button>
-
-              <button className="ghost-btn" onClick={onReset}>
-                Reset
-              </button>
+              <button type="button" className="ghost-btn focus-session-reset" onClick={onReset}>Reset</button>
             </div>
-
-            <div className="focus-clean-status">
-              <span>{running ? 'Session active' : paused ? 'Session paused · resume anytime' : 'Ready when you are'}</span>
-              <span>{focusMinutes} min · {data.settings.mode}</span>
-            </div>
+            <div className="focus-session-footnote"><span><i />{running ? 'Protection is active' : paused ? 'Your session is safely paused' : 'Your settings are ready'}</span><span>{mode} · {focusMinutes} min</span></div>
           </div>
         </section>
 
-        {completed && (
-          <div className="completion-banner focus-clean-completion">
-            <Icon name="spark" />
-            Session secured. Rewards delivered.
+        {completed && <div className="focus-completion-celebration"><span>✦</span><div><strong>Focus session complete!</strong><small>Session secured. Your rewards have been delivered.</small></div></div>}
+
+        {!running && <section className="focus-protection-hub panel">
+          <div className="focus-protection-heading">
+            <div><span className="section-label">DISTRACTION SHIELD</span><h3>Choose what stays out of your way.</h3><p>Pick the open apps you want Liba to watch during your Focus session.</p></div>
+            <div className="focus-protection-heading-actions"><span className="focus-app-count"><strong>{focusApps.length}</strong> selected</span><button type="button" className="ghost-btn small" onClick={() => void onRefreshApps()} disabled={runningAppsLoading}>{runningAppsLoading ? 'Refreshing…' : '↻ Refresh apps'}</button></div>
           </div>
-        )}
-
-        <section className="focus-clean-protection panel">
-          <div className="focus-clean-protection-head">
-            <div>
-              <span className="section-label">Focus protection</span>
-              <h3>Choose the apps Focus should protect you from</h3>
-              <p>
-                Only open, visible apps appear here. Select the apps you want Focus
-                to protect against.
-              </p>
-            </div>
-
-            <div className="focus-clean-protection-tools">
-              <span className="mini-pill">{focusApps.length} selected</span>
-              <button
-                className="ghost-btn small"
-                onClick={() => void onRefreshApps()}
-                disabled={runningAppsLoading}
-              >
-                {runningAppsLoading ? 'Refreshing…' : 'Refresh apps'}
-              </button>
-            </div>
+          <div className="focus-app-toolbar">
+            <label className="focus-app-search"><span>⌕</span><input type="search" value={appSearch} onChange={event => setAppSearch(event.target.value)} placeholder="Find an open app…" aria-label="Search open apps" /><kbd>SEARCH</kbd></label>
+            <span className="focus-app-available">{knownApps.length} open app{knownApps.length === 1 ? '' : 's'} detected</span>
           </div>
-
-          <div className="focus-clean-app-meta">
-            {knownApps.length} open app{knownApps.length === 1 ? '' : 's'} found
-          </div>
-
           {runningAppsError ? (
-            <div className="empty focus-clean-empty">
-              Could not load running apps. {runningAppsError}
-            </div>
-          ) : knownApps.length ? (
-            <div className="focus-clean-app-grid">
-              {knownApps.map((app) => {
+            <div className="empty focus-app-empty">Could not load running apps. {runningAppsError}</div>
+          ) : visibleApps.length ? (
+            <div className="focus-protected-app-grid">
+              {visibleApps.map(app => {
                 const selected = focusApps.includes(app.exe);
-
-                return (
-                  <button
-                    type="button"
-                    key={app.exe}
-                    title={app.exe}
-                    aria-pressed={selected}
-                    className={`focus-clean-app ${selected ? 'selected' : ''}`}
-                    onClick={() =>
-                      setFocusApps(
-                        selected
-                          ? focusApps.filter((x) => x !== app.exe)
-                          : [...focusApps, app.exe]
-                      )
-                    }
-                  >
-                    <AppIcon exe={app.exe} name={app.name} className="focus-clean-app-icon"/>
-                    <span className="focus-clean-app-name">{friendlyAppName(app.name, app.exe)}</span>
-                    {selected && <span className="focus-clean-check">✓</span>}
-                  </button>
-                );
+                return <button type="button" key={app.exe} title={app.exe} aria-pressed={selected} className={'focus-protected-app ' + (selected ? 'selected' : '')} onClick={() => setFocusApps(selected ? focusApps.filter(value => value !== app.exe) : [...focusApps, app.exe])}>
+                  <AppIcon exe={app.exe} name={app.name} className="focus-protected-app-icon" />
+                  <span className="focus-protected-app-name">{friendlyAppName(app.name, app.exe)}</span>
+                  <span className="focus-protected-app-check">{selected ? '✓' : '+'}</span>
+                </button>;
               })}
             </div>
           ) : (
-            <div className="empty focus-clean-empty">
-              No open apps found. Open the apps you want to protect, then refresh this list.
-            </div>
+            <div className="focus-app-empty">{appSearch.trim() ? 'No open apps match that search.' : 'No open apps found. Open the apps you want to protect, then refresh this list.'}</div>
           )}
-        </section>
+          <div className="focus-protection-note"><span>✦</span><p><strong>{mode} mode:</strong> {mode === 'Casual' ? 'Liba will gently warn you when you open a protected app.' : mode === 'Smart' ? 'Liba will close the selected apps while your Focus session is active.' : 'Liba will block the selected apps while your Deep Focus session is active.'}</p></div>
+        </section>}
       </div>
     </div>
   );
