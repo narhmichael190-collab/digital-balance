@@ -5744,3 +5744,19 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 .journal-cosmetic-art.background-meadow{background:radial-gradient(ellipse at 72% 18%,#b8e6a4,transparent 42%),linear-gradient(145deg,#537c55,#233e36)}
 .journal-cosmetic-art.background-parchment{background:radial-gradient(circle at 22% 25%,rgba(255,245,215,.4),transparent 48%),linear-gradient(145deg,#c7a978,#72583d)}
 .journal-cosmetic-art.background-lavender{background:radial-gradient(ellipse at 72% 18%,#e0c7ff,transparent 42%),linear-gradient(145deg,#8976b9,#393052)}
+
+
+/* Keep every editor control legible against the selected page material. */
+.journal-page .journal-editor[data-journal-cover] .field input,
+.journal-page .journal-editor[data-journal-cover] .field select,
+.journal-page .journal-editor[data-journal-cover] .smart-select-trigger{
+  background:var(--journal-page-input)!important;
+  color:var(--journal-page-ink)!important;
+  border-color:var(--journal-page-border)!important;
+}
+.journal-page .journal-editor[data-journal-cover] .field input::placeholder{color:var(--journal-page-placeholder)!important;opacity:1}
+.journal-page .journal-editor[data-journal-cover] .field input:focus,
+.journal-page .journal-editor[data-journal-cover] .field textarea:focus{
+  outline:0;border-color:var(--accent)!important;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent)!important;
+}
