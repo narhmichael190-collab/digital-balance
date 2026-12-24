@@ -5477,3 +5477,18 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 :root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-aurora"] .journal-body-field textarea{background:radial-gradient(ellipse at 88% 0%,rgba(103,190,173,.2),transparent 34%),linear-gradient(145deg,#f3fffb,#e1f5ef)!important;color:#1b3d38!important}
 :root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-starlight"] .journal-body-field textarea{background:radial-gradient(circle at 18% 20%,rgba(198,191,255,.34) 0 1px,transparent 2px),radial-gradient(circle at 79% 74%,rgba(198,191,255,.26) 0 1px,transparent 2px),linear-gradient(145deg,#1b2038,#11162c)!important;background-size:94px 82px,121px 105px,auto!important;color:#f2efff!important;border-color:#625b91!important}
 :root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-rose"] .journal-body-field textarea{background:radial-gradient(ellipse at 90% 0%,rgba(255,188,207,.18),transparent 40%),linear-gradient(145deg,#fff8fb,#f8e8ee)!important;color:#4a2938!important}
+
+
+/* The unlocked writing canvas uses the same selected page palette in light mode. */
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background]{
+  background:var(--journal-page-bg)!important;
+  color:var(--journal-page-ink)!important;
+}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-clean"]{--journal-page-bg:#f4f8f6;--journal-page-ink:#1e3029;--journal-page-border:#a8bdb4}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-paper"]{--journal-page-bg:#f5ecd9;--journal-page-ink:#382d1e;--journal-page-border:#c4ad83}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-ruled"]{--journal-page-bg:#eaf2f8;--journal-page-ink:#1e3448;--journal-page-border:#a4bdcf}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-grid"]{--journal-page-bg:#eeedfb;--journal-page-ink:#2d2a4c;--journal-page-border:#b9b4dd}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-night"]{--journal-page-bg:#151a2d;--journal-page-ink:#f1f2ff;--journal-page-border:#555e91}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-aurora"]{--journal-page-bg:#e1f5ef;--journal-page-ink:#1b3d38;--journal-page-border:#9bc9bc}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-starlight"]{--journal-page-bg:#1b2038;--journal-page-ink:#f2efff;--journal-page-border:#625b91}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-rose"]{--journal-page-bg:#f8e8ee;--journal-page-ink:#4a2938;--journal-page-border:#d4a7ba}
