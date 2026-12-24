@@ -5762,6 +5762,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 }
 
 
+ .journal-page .journal-lock-card[data-journal-cover="cover-classic"]{--journal-cover-a:#405b70;--journal-cover-b:#1c2d3d;--journal-cover-glow:rgba(168,211,230,.28)}
 /* Journal correction pass: one continuous cover, not a stack of unrelated panels. */
 .journal-page .journal-lock-card[data-journal-cover]{
   --journal-cover-ink:#f8f7f1;
@@ -5875,41 +5876,6 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   width:min(590px,100%);color:#fff!important;
 }
 
-/* Compact, aligned library controls: one tidy toolbar, no oversized dropdowns. */
-.journal-page .journal-library{min-width:0;overflow:hidden}
-.journal-page .journal-library-head{display:flex;align-items:center;justify-content:space-between;gap:9px;margin-bottom:10px}
-.journal-page .journal-library-head>div{display:grid;gap:4px;min-width:0}
-.journal-page .journal-library-head .section-label{font-size:8px;letter-spacing:.12em}
-.journal-page .journal-library-head strong{font-size:12px;line-height:1.25}
-.journal-page .journal-library-count{flex:0 0 34px}
-.journal-page .journal-search{width:100%;min-width:0;height:37px;margin:0 0 9px;padding:0 11px;border-radius:10px;font-size:10px}
-.journal-page .journal-filter-row{
-  display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);
-  align-items:end;gap:7px;padding:9px;
-  border:1px solid color-mix(in srgb,var(--line) 88%,transparent);
-  border-radius:12px;background:color-mix(in srgb,var(--panel2) 72%,transparent);
-  min-width:0;
-}
-.journal-page .journal-filter-control{display:grid;gap:5px;min-width:0;max-width:100%;overflow:hidden}
-.journal-page .journal-filter-control>span{font-size:7px;line-height:1;font-weight:900;letter-spacing:.12em;color:var(--muted)}
-.journal-page .journal-filter-control .smart-select-trigger{
-  display:flex;width:100%;min-width:0;max-width:100%;height:34px;min-height:34px;
-  align-items:center;justify-content:space-between;gap:5px;
-  padding:0 8px;border-radius:9px;font-size:9px;line-height:1.1;
-  overflow:hidden;white-space:nowrap;
-}
-.journal-page .journal-filter-control .smart-select-trigger>*{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.journal-page .journal-entry-list{margin-top:9px;min-width:0}
-.journal-page .journal-entry-item{width:100%;min-width:0;overflow:hidden;border-radius:13px}
-.journal-page .journal-entry-topline{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
-.journal-page .journal-entry-topline strong{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.journal-page .journal-entry-topline small{flex:0 0 auto;white-space:nowrap}
-.journal-page .journal-entry-mood{display:inline-flex;align-items:center;max-width:100%;width:max-content;margin:7px 0 5px;padding:5px 8px;border-radius:999px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.journal-page .journal-entry-excerpt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-:root[data-appearance="light"] .journal-page .journal-filter-row{background:#f4f7fa;border-color:#dce4ed}
-:root[data-appearance="light"] .journal-page .journal-filter-control>span{color:#65748a}
-:root[data-appearance="light"] .journal-page .journal-filter-control .smart-select-trigger{background:#fff;border-color:#d5dee8;color:#27364b}
-
 /* Preview samples are rendered using the same font stacks as the writing canvas. */
 .journal-page .journal-cosmetic-art[class*="font-"] span{
   display:grid;place-items:center;width:auto;height:auto;padding:0;
@@ -5929,8 +5895,4 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .journal-page .journal-lock-card[data-journal-cover]{min-height:0;padding:42px 24px}
   .journal-page .journal-lock-card[data-journal-cover]::after{left:12px}
 }
-@media(max-width:520px){
-  .journal-page .journal-filter-row{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;padding:7px}
-  .journal-page .journal-filter-control .smart-select-trigger{padding-inline:6px;font-size:8px}
-  .journal-page .journal-lock-card[data-journal-cover]{padding:38px 18px}
-}
+@media(max-width:520px){.journal-page .journal-lock-card[data-journal-cover]{padding:38px 18px}}
