@@ -3628,7 +3628,24 @@ function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;p
     return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};
   });
   const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);
-  return <div className="insights-grid" data-onboarding-target="insights">
+  const weekTotal=weekly.reduce((sum,day)=>sum+day.total,0);
+  const activeDays=consistency.filter(day=>day.minutes>0).length;
+  const focusCoins=data.focus_sessions.reduce((sum,session)=>sum+session.coins,0);
+  return <div className="insights-studio" data-onboarding-target="insights">
+    <section className="insights-hero">
+      <div className="insights-hero-copy">
+        <span className="section-label">YOUR PROGRESS, MADE CLEAR</span>
+        <h2>Your week in focus <span aria-hidden="true">✦</span></h2>
+        <p>A clearer look at your screen habits, focus sessions and the little wins adding up over time.</p>
+      </div>
+      <div className="insights-hero-stats">
+        <div><span>Tracked this week</span><strong>{time(weekTotal*60)}</strong></div>
+        <div><span>Focus sessions</span><strong>{data.focus_sessions.length}</strong></div>
+        <div><span>Active days</span><strong>{activeDays}<small>/ 14</small></strong></div>
+      </div>
+      <div className="insights-hero-orbit" aria-hidden="true"><span>✦</span><i/><b/></div>
+    </section>
+    <div className="insights-grid">
     <section className="panel">
       <div className="panel-head">
         <div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div>
@@ -3694,6 +3711,7 @@ function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;p
         <b>{time(app.secs)}</b>
       </div>)}</div>
     </section>
+    </div>
   </div>;
 }
 
