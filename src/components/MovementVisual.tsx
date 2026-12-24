@@ -94,7 +94,6 @@ function Arm({s,e,h}:{s:P;e:P;h:P}){
       <path d="M-2-5Q10-8 16-3Q19 1 14 4Q7 8-2 5Z"/>{line('M3-5Q7-11 11-8',SKIN,4)}{line('M9 0L15 0',SHADE,1)}
     </g>
     <Taper a={s} b={cuff} from={11.5} to={9} color="var(--accent)"/>
-    <Taper a={mix(s,cuff,.82)} b={cuff} from={9.4} to={9} color={SOLE}/>
   </g>;
 }
 
