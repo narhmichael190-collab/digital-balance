@@ -3879,7 +3879,8 @@ class WellbeingVisualErrorBoundary extends Component<{activityId:string;children
 function RewardsPage({
   onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect'|'alarm';setFilter:(v:'theme'|'frame'|'effect'|'alarm')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
   const [exchangePoints,setExchangePoints]=useState(10);
-  const [inventoryView,setInventoryView]=useState<'all'|'owned'|'available'>('all');\n  const [sortMode,setSortMode]=useState<'featured'|'price-low'|'price-high'|'rarity'>('featured');
+  const [inventoryView,setInventoryView]=useState<'all'|'owned'|'available'>('all');
+  const [sortMode,setSortMode]=useState<'featured'|'price-low'|'price-high'|'rarity'>('featured');
   const [exchangeBusy,setExchangeBusy]=useState(false);
   const exchangeCoinsNeeded=Math.max(0,Math.min(3000,Math.floor(Number(exchangePoints)||0)*10));
   const exchangeValidation=exchangePoints<1?'Enter at least 1 leaderboard point.':exchangePoints>300?'The daily exchange limit is 300 leaderboard points.':exchangeCoinsNeeded>data.settings.coins?`Insufficient Balance Coins - you have ${formatPoints(data.settings.coins)}, but need ${formatPoints(exchangeCoinsNeeded)}.`:'';
