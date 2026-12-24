@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 
-type Phase = { index:number; progress:number; kind:string; title:string };
+import NeckShoulderVisual from './NeckShoulderVisual';
+
+type Phase = { duration?:number; index:number; progress:number; kind:string; title:string };
 type Props = { activityId:string; phase:Phase; paused:boolean };
 const clamp=(n:number,min=0,max=1)=>Math.max(min,Math.min(max,n));
 
@@ -114,7 +116,7 @@ function WalkScene({progress,step}:{progress:number;step:number}) {
 
 function ScreenReset({step,progress}:{step:number;progress:number}) {
   if(step===0)return <Sense step={0} progress={progress}/>;
-  if(step===1)return <MovementGuide activityId="desk-stretch" step={0}/>;
+  if(step===1)return <NeckShoulderVisual step={0} seconds={progress/10}/>;
   if(step===2)return <div className="wb-hydration-scene"><div className="wb-glass"><span style={{height:(74-58*clamp(progress/100))+'%'}}/><i/></div><b>TAKE A WATER BREAK</b><small>IF YOU HAVE WATER NEARBY</small></div>;
   return <div className="wb-reset-finish"><div className="wb-reset-sun">✦</div><h3>Choose your next step</h3><p>Return to your day with a little more space.</p><small>PAUSE · CHOOSE · CONTINUE</small></div>;
 }
@@ -142,5 +144,6 @@ export default function WellbeingVisual({activityId,phase,paused}:Props) {
   if(activityId==='grounding-5')return <div className={className}><Sense step={step} progress={progress}/></div>;
   if(activityId==='desk-reset')return <div className={className}><ScreenReset step={step} progress={progress}/></div>;
   if(activityId==='walk-reset')return <div className={className}><WalkScene progress={progress} step={step}/></div>;
+  if(activityId==='desk-stretch')return <div className={className}><NeckShoulderVisual step={step} seconds={reducedMotion?1:(phase.duration??60)*phase.progress/100}/></div>;
   return <div className={className}><MovementGuide activityId={activityId} step={step}/><small className="wb-visual-caption">{captions[activityId]?.[step]??'MOVE GENTLY · AT YOUR OWN PACE'}</small></div>;
 }
