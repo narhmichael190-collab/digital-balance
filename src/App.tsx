@@ -2406,30 +2406,27 @@ function App() {
   function focusAlarmOwnerId() { return user?.id ?? offlineProfile?.id ?? 'local'; }
 
   async function previewFocusAlarm(alarm: FocusAlarmDefinition) {
-      try {
-        const resolved = await resolveResource(alarm.soundFile);
-
-        await invoke('play_focus_alarm', {
-          path: resolved
-        });
-
-        return;
-      } catch (error) {
-        console.warn('Native Focus alarm preview failed:', error);
-      }
-
-      try {
-        const audio =
-          focusAlarmAudioRef.current ??
-          new Audio(alarm.previewPath);
-
-        audio.volume = 0.9;
-        audio.currentTime = 0;
-        await audio.play();
-      } catch (error) {
-        console.warn('Browser Focus alarm preview failed:', error);
-      }
+    // Browser playback is used for previews so a new selection can interrupt
+    // the current sound immediately. The native PowerShell preview is
+    // intentionally reserved for completion alerts because PlaySync cannot
+    // be cancelled once its child process has started.
+    const previousAudio = focusAlarmAudioRef.current;
+    if (previousAudio) {
+      previousAudio.pause();
+      previousAudio.currentTime = 0;
     }
+
+    const audio = new Audio(alarm.previewPath);
+    audio.preload = 'auto';
+    audio.volume = 0.9;
+    focusAlarmAudioRef.current = audio;
+
+    try {
+      await audio.play();
+    } catch (error) {
+      console.warn('Focus alarm preview failed:', error);
+    }
+  }
   function equipFocusAlarm(id: string) {
     const alarm = focusAlarmById(id);
     const isOwned = id === 'focus-alarm:default' || Boolean(data?.settings.ownedRewards.includes(id));
@@ -3941,7 +3938,8 @@ function RewardsPage({
 </section>
 </div>
     <section className="reward-collection panel" style={{marginTop:18, ...(filter==='alarm'?{}:{display:'none'})}}>
-      <div className="reward-toolbar-v2">
+      <div className="reward-toolbar-v2 vault-toolbar">
+        <div className="reward-tabs">{tabs.map(([id,label])=><button type="button" key={id} className={filter===id?'active':''} onClick={()=>{setFilter(id);setInventoryView('all');}}>{label}<small>{id==='alarm'?focusAlarms.length:catalog.filter(r=>r.kind===id).length}</small></button>)}</div>
         <div>
           <span className="section-label">SOUND LIBRARY · 21 SOUNDS</span>
           <h3 style={{margin:'4px 0 2px'}}>Choose your Focus finish</h3>
