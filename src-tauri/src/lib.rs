@@ -266,10 +266,12 @@ fn local_day() -> String {
 
 fn safe_exe(exe: &str) -> bool {
     let lower = exe.to_ascii_lowercase();
-    if exe.is_empty() || exe.len() > 160 {
+    if exe.is_empty() || exe.len() > 160 || !lower.ends_with(".exe") {
         return false;
     }
-    if !lower.ends_with(".exe") {
+    if lower.starts_with("unins")
+        || (lower.starts_with("inno") && (lower.contains("update") || lower.contains("setup")))
+    {
         return false;
     }
     if !exe
@@ -279,6 +281,8 @@ fn safe_exe(exe: &str) -> bool {
         return false;
     }
 
+    // These are Windows shell, settings, diagnostics, service and updater
+    // helpers, not user-facing apps that should appear in protection lists.
     !matches!(
         lower.as_str(),
         "system.exe"
@@ -320,6 +324,19 @@ fn safe_exe(exe: &str) -> bool {
             | "securityhealthservice.exe"
             | "securityhealthsystray.exe"
             | "audiodg.exe"
+            | "credentialuibroker.exe"
+            | "gamingservicesui.exe"
+            | "mmc.exe"
+            | "msdt.exe"
+            | "openwith.exe"
+            | "pcaui.exe"
+            | "pickerhost.exe"
+            | "systemsettingsadminflows.exe"
+            | "werfault.exe"
+            | "innoupdater.exe"
+            | "inno-updater.exe"
+            | "inno_updater.exe"
+            | "innoupdate.exe"
     )
 }
 
@@ -1349,6 +1366,11 @@ fn friendly_process_name(exe: &str) -> String {
         "discord.exe" => "Discord".into(),
         "spotify.exe" => "Spotify".into(),
         "steam.exe" => "Steam".into(),
+        "battle.net.exe" | "battlenet.exe" => "Battle.net".into(),
+        "galaxyclient.exe" => "GOG Galaxy".into(),
+        "obsidian.exe" => "Obsidian".into(),
+        "python.exe" | "pythonw.exe" => "Python".into(),
+        "fsquirt.exe" => "Bluetooth File Transfer".into(),
         _ => std::path::Path::new(exe)
             .file_stem()
             .unwrap_or_default()
@@ -1444,6 +1466,19 @@ fn running_apps_for_windows() -> Vec<RunningApp> {
             let path =
                 String::from_utf16_lossy(&buffer[..size as usize]);
 
+            // Keep built-in Windows tools out of the user app catalogue.
+            // Bluetooth File Transfer is deliberately retained as a named utility.
+            let windows_root = std::env::var("WINDIR")
+                .unwrap_or_else(|_| "C:\\Windows".to_string())
+                .to_ascii_lowercase();
+            let normalized_path = path.to_ascii_lowercase();
+            let windows_prefix = format!("{}\\", windows_root.trim_end_matches('\\'));
+            if normalized_path.starts_with(&windows_prefix)
+                && !path.to_ascii_lowercase().ends_with("\\fsquirt.exe")
+            {
+                continue;
+            }
+
             let exe = std::path::Path::new(&path)
                 .file_name()
                 .unwrap_or_default()
@@ -1520,6 +1555,45 @@ $items = foreach ($root in $roots) {
   }
 }
 
+# Add apps that register their executable in Windows uninstall metadata
+# even when they do not create a Start Menu shortcut.
+$uninstallRoots = @(
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+)
+$registryItems = foreach ($root in $uninstallRoots) {
+  if (Test-Path $root) {
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $displayName = [string]$entry.DisplayName
+        $displayIcon = [string]$entry.DisplayIcon
+        if ($displayName -and $displayIcon) {
+          $iconPath = $displayIcon.Trim()
+          if ($iconPath.StartsWith('"')) {
+            $iconPath = ($iconPath -split '"')[1]
+          } else {
+            $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+          }
+          if (
+            $iconPath -and
+            [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+            (Test-Path -LiteralPath $iconPath) -and
+            ($iconPath -notlike "$env:WINDIR\*")
+          ) {
+            $exe = [IO.Path]::GetFileName($iconPath)
+            if ($exe -notmatch '^(?i:uninstall|unins.*|setup|update|updater|bootstrapper).*\.exe$') {
+              [PSCustomObject]@{ Name = $displayName; Exe = $exe }
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+}
+$items = @($items) + @($registryItems)
+
 @($items | Where-Object { $_.Exe }) |
   Sort-Object Exe -Unique |
   ConvertTo-Json -Compress
@@ -1572,12 +1646,29 @@ $items = foreach ($root in $roots) {
             .unwrap_or(exe);
 
         if safe_exe(exe) {
+            let friendly = friendly_process_name(exe);
+            let executable_label = std::path::Path::new(exe)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let canonical_label = match exe.to_ascii_lowercase().as_str() {
+                "python.exe" | "pythonw.exe" => Some("Python"),
+                "battle.net.exe" | "battlenet.exe" => Some("Battle.net"),
+                "galaxyclient.exe" => Some("GOG Galaxy"),
+                "obsidian.exe" => Some("Obsidian"),
+                "fsquirt.exe" => Some("Bluetooth File Transfer"),
+                _ => None,
+            };
+            let display_name = if let Some(label) = canonical_label {
+                label.to_string()
+            } else if !friendly.eq_ignore_ascii_case(&executable_label) || name.trim().is_empty() {
+                friendly
+            } else {
+                name.to_string()
+            };
+
             apps.push(RunningApp {
-                name: if name.trim().is_empty() {
-                    friendly_process_name(exe)
-                } else {
-                    name.to_string()
-                },
+                name: display_name,
                 exe: exe.to_string(),
                 installed: true,
             });
@@ -1595,9 +1686,10 @@ fn installed_apps_for_windows() -> Vec<RunningApp> {
 fn protection_apps_for_windows() -> Vec<RunningApp> {
     let mut merged: HashMap<String, RunningApp> = HashMap::new();
 
-    for app in running_apps_for_windows()
+    // Prefer installed shortcut metadata when an app is both installed and running.
+    for app in installed_apps_for_windows()
         .into_iter()
-        .chain(installed_apps_for_windows())
+        .chain(running_apps_for_windows())
     {
         if !safe_exe(&app.exe) {
             continue;
@@ -1648,6 +1740,26 @@ fn protection_apps_for_windows() -> Vec<RunningApp> {
             exe: "vlc.exe".into(),
             installed: false,
         },
+        RunningApp {
+            name: "Battle.net".into(),
+            exe: "Battle.net.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "GOG Galaxy".into(),
+            exe: "GalaxyClient.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Obsidian".into(),
+            exe: "Obsidian.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Python".into(),
+            exe: "python.exe".into(),
+            installed: false,
+        },
     ] {
         merged.entry(app.exe.to_ascii_lowercase()).or_insert(app);
     }
@@ -1673,6 +1785,173 @@ async fn get_protection_apps() -> Vec<RunningApp> {
 #[tauri::command]
 fn get_running_apps() -> Vec<RunningApp> {
     running_apps_for_windows()
+}
+
+#[cfg(windows)]
+fn extract_app_icon_base64(exe: String) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    // safe_exe() restricts this value to simple executable filenames, so it is
+    // safe to insert into this PowerShell single-quoted assignment.
+    let script = r#"
+Add-Type -AssemblyName System.Drawing
+$path = $null
+
+# First choice: the exact executable path of a currently running app.
+try {
+  $processName = [IO.Path]::GetFileNameWithoutExtension($Exe)
+  $process = Get-Process -Name $processName -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and (Split-Path $_.Path -Leaf) -ieq $Exe } |
+    Select-Object -First 1
+  if ($process) { $path = $process.Path }
+
+  # Elevated and packaged processes may hide Get-Process.Path.
+  if (-not $path) {
+    $process = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -ieq $Exe -and $_.ExecutablePath } |
+      Select-Object -First 1
+    if ($process) { $path = $process.ExecutablePath }
+  }
+} catch {}
+
+# Resolve installed apps through the Windows App Paths registry.
+if (-not $path) {
+  $registryRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths'
+  )
+  foreach ($root in $registryRoots) {
+    try {
+      $candidate = (Get-ItemProperty -LiteralPath (Join-Path $root $Exe) -ErrorAction Stop).'(default)'
+      if (-not $candidate) {
+        $candidate = (Get-Item -LiteralPath (Join-Path $root $Exe) -ErrorAction Stop).GetValue('')
+      }
+      if ($candidate -and (Test-Path -LiteralPath $candidate)) { $path = $candidate; break }
+    } catch {}
+  }
+}
+
+# Resolve registered app icons when the executable has no App Paths entry.
+if (-not $path) {
+  $uninstallRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+  )
+  foreach ($root in $uninstallRoots) {
+    if (-not (Test-Path $root)) { continue }
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $iconText = [string]$entry.DisplayIcon
+        if ($iconText) {
+          $iconPath = $iconText.Trim()
+          if ($iconPath.StartsWith('"')) {
+            $iconPath = ($iconPath -split '"')[1]
+          } else {
+            $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+          }
+          if (
+            $iconPath -and
+            [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+            [IO.Path]::GetFileName($iconPath) -ieq $Exe -and
+            (Test-Path -LiteralPath $iconPath)
+          ) {
+            $path = $iconPath
+            break
+          }
+        }
+      } catch {}
+    }
+    if ($path) { break }
+  }
+}
+
+# Last choice: resolve a Start Menu or Desktop shortcut to its target.
+if (-not $path) {
+  $roots = @(
+    "$env:APPDATA\Microsoft\Windows\Start Menu\Programs",
+    "$env:USERPROFILE\Desktop",
+    "$env:ProgramData\Microsoft\Windows\Start Menu\Programs",
+    "$env:PUBLIC\Desktop"
+  ) | Where-Object { Test-Path -LiteralPath $_ }
+  try { $shell = New-Object -ComObject WScript.Shell } catch { $shell = $null }
+  if ($shell) {
+    foreach ($root in $roots) {
+      foreach ($file in (Get-ChildItem -LiteralPath $root -Filter '*.lnk' -File -Recurse -ErrorAction SilentlyContinue)) {
+        try {
+          $shortcut = $shell.CreateShortcut($file.FullName)
+          if ($shortcut.TargetPath -and ([IO.Path]::GetFileName($shortcut.TargetPath) -ieq $Exe)) {
+            $iconLocation = [string]$shortcut.IconLocation
+            if ($iconLocation) {
+              $iconCandidate = ($iconLocation -split ',')[0].Trim().Trim('"')
+              if ($iconCandidate -and (Test-Path -LiteralPath $iconCandidate)) {
+                $path = $iconCandidate
+              }
+            }
+            if (-not $path -and (Test-Path -LiteralPath $shortcut.TargetPath)) {
+              $path = $shortcut.TargetPath
+            }
+            if ($path) { break }
+          }
+        } catch {}
+      }
+      if ($path) { break }
+    }
+  }
+}
+
+if (-not $path -or -not (Test-Path -LiteralPath $path)) { exit 0 }
+try {
+  $icon = [Drawing.Icon]::ExtractAssociatedIcon($path)
+  if (-not $icon) { exit 0 }
+  $bitmap = $icon.ToBitmap()
+  $stream = New-Object IO.MemoryStream
+  $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+  [Console]::Out.Write([Convert]::ToBase64String($stream.ToArray()))
+  $stream.Dispose()
+  $bitmap.Dispose()
+  $icon.Dispose()
+} catch { exit 0 }
+"#;
+
+    let command = format!("$Exe = '{}';\n{}", exe, script);
+    let output = std::process::Command::new("powershell.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &command,
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if value.is_empty() || value.len() > 2_000_000 {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+#[cfg(not(windows))]
+fn extract_app_icon_base64(_exe:String)->Option<String>{None}
+
+#[tauri::command]
+async fn get_app_icon(exe:String)->Option<String>{
+    if !safe_exe(&exe){return None;}
+    tauri::async_runtime::spawn_blocking(move||extract_app_icon_base64(exe)).await.unwrap_or(None)
 }
 
 #[tauri::command]
@@ -2591,6 +2870,7 @@ pub fn run() {
             get_tracker_data,
             get_running_apps,
             get_protection_apps,
+            get_app_icon,
             save_settings,
             spend_balance_coins,
             refund_balance_coins,

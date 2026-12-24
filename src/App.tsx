@@ -63,6 +63,157 @@ import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone
 
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
+const appIconCache = new Map<string, string>();
+const appIconMisses = new Set<string>();
+const appIconRequests = new Map<string, Promise<string | null>>();
+
+// Vite bundles these SVGs into the app. They are available immediately and
+// continue working with no internet connection.
+const bundledAppIcons = import.meta.glob('./assets/app-icons/*.svg', {
+  eager: true,
+  query: '?raw',
+  import: 'default',
+}) as Record<string, string>;
+
+const APP_BRAND_SLUGS: Record<string, string> = {
+  msedge: 'microsoftedge', edge: 'microsoftedge', 'microsoft edge': 'microsoftedge', brave: 'brave', 'brave browser': 'brave', opera: 'opera', dropbox: 'dropbox',
+  chrome: 'googlechrome', 'google chrome': 'googlechrome',
+  firefox: 'firefoxbrowser', 'mozilla firefox': 'firefoxbrowser',
+  discord: 'discord', spotify: 'spotify', steam: 'steam', steamwebhelper: 'steam',
+  telegram: 'telegram', whatsapp: 'whatsapp', vlc: 'vlcmediaplayer', 'vlc media player': 'vlcmediaplayer',
+  code: 'visualstudiocode', vscode: 'visualstudiocode', 'visual studio code': 'visualstudiocode',
+  notion: 'notion', obsidian: 'obsidian', zoom: 'zoom', zoomworkplace: 'zoom', 'zoom workplace': 'zoom',
+  robloxplayerbeta: 'roblox', roblox: 'roblox',
+  minecraftlauncher: 'minecraft', minecraft: 'minecraft',
+  epicgameslauncher: 'epicgames', 'epic games launcher': 'epicgames',
+  'battle.net': 'battledotnet', 'battle net': 'battledotnet', battlenet: 'battledotnet', 'battle.net launcher': 'battledotnet',
+  galaxyclient: 'gogdotcom', 'gog galaxy': 'gogdotcom',
+  teams: 'microsoftteams', msteams: 'microsoftteams', 'ms teams': 'microsoftteams', 'microsoft teams': 'microsoftteams',
+  outlook: 'microsoftoutlook', outlooknew: 'microsoftoutlook', olk: 'microsoftoutlook',
+  winword: 'microsoftword', word: 'microsoftword', excel: 'microsoftexcel',
+  powerpnt: 'microsoftpowerpoint', powerpoint: 'microsoftpowerpoint',
+  onenote: 'microsoftonenote', onedrive: 'onedrive', 'one drive': 'onedrive', 'microsoft onedrive': 'onedrive', googledrivefs: 'googledrive',
+  youtube: 'youtube', twitch: 'twitch', reddit: 'reddit', instagram: 'instagram',
+  tiktok: 'tiktok', netflix: 'netflix', slack: 'slack', github: 'github', gitlab: 'gitlab',
+  figma: 'figma', postman: 'postman', blender: 'blender', obs64: 'obsstudio', obs: 'obsstudio',
+  canva: 'canva', photoshop: 'adobephotoshop', illustrator: 'adobeillustrator',
+  premiere: 'adobepremierepro', premierepro: 'adobepremierepro',
+  python: 'python', pythonw: 'python', fsquirt: 'bluetooth',
+  'bluetooth file transfer': 'bluetooth',
+  chatgpt: 'chatgpt', 'chat gpt': 'chatgpt', openai: 'chatgpt', 'openai chatgpt': 'chatgpt',
+  gmail: 'gmail', 'google mail': 'gmail', 'gmail desktop': 'gmail', googlemeet: 'googlemeet', 'google meet': 'googlemeet', googlecalendar: 'googlecalendar', 'google calendar': 'googlecalendar', googledrive: 'googledrive', 'google drive': 'googledrive', googledocs: 'googledocs', 'google docs': 'googledocs', googlesheets: 'googlesheets', 'google sheets': 'googlesheets', googleslides: 'googleslides', 'google slides': 'googleslides',
+  
+};
+
+function normalizeAppIdentity(value: string) {
+  return value.toLowerCase()
+    .replace(/\.exe$/i, '')
+    .replace(/[®™]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+function getAppBrandSlug(exe: string, name: string) {
+  const candidates = [exe, name].map(normalizeAppIdentity);
+  for (const candidate of candidates) {
+    const compact = candidate.replace(/\s/g, '');
+    const match = APP_BRAND_SLUGS[candidate] || APP_BRAND_SLUGS[compact];
+    if (match) return match;
+    const prefixAlias = Object.keys(APP_BRAND_SLUGS)
+      .map(alias => [normalizeAppIdentity(alias), APP_BRAND_SLUGS[alias]] as const)
+      .sort((a, b) => b[0].length - a[0].length)
+      .find(([alias]) => alias && candidate.startsWith(alias + ' '));
+    if (prefixAlias) return prefixAlias[1];
+  }
+  return null;
+}
+
+function AppIcon({exe,name,className='app-icon'}:{exe:string;name:string;className?:string}) {
+  const key = exe.toLowerCase();
+  const brandSlug = getAppBrandSlug(exe, name);
+  const bundledBrandSvg = brandSlug
+    ? bundledAppIcons[`./assets/app-icons/${brandSlug}.svg`] ?? null
+    : null;
+  const bundledBrandIcon = bundledBrandSvg
+    ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(bundledBrandSvg)}`
+    : null;
+  const [icon, setIcon] = useState<string | null>(() =>
+    bundledBrandIcon ?? appIconCache.get(key) ?? null
+  );
+  const [source, setSource] = useState<'loading'|'native'|'brand'|'fallback'>(() =>
+    bundledBrandIcon ? 'brand' : appIconCache.has(key) ? 'native' : 'loading'
+  );
+
+  useEffect(() => {
+    let alive = true;
+
+    // Brand assets are local package files: render them before asking Windows
+    // to inspect a process or executable. No network request is ever needed.
+    if (bundledBrandIcon) {
+      setIcon(bundledBrandIcon);
+      setSource('brand');
+      return () => { alive = false; };
+    }
+
+    const cached = appIconCache.get(key);
+    if (cached) {
+      setIcon(cached);
+      setSource('native');
+      return () => { alive = false; };
+    }
+    if (appIconMisses.has(key)) {
+      setIcon(null);
+      setSource('fallback');
+      return () => { alive = false; };
+    }
+
+    setIcon(null);
+    setSource('loading');
+
+    let request = appIconRequests.get(key);
+    if (!request) {
+      request = invoke<string | null>('get_app_icon', { exe })
+        .then(value => {
+          const src = value ? `data:image/png;base64,${value}` : null;
+          if (src) appIconCache.set(key, src);
+          else appIconMisses.add(key);
+          return src;
+        })
+        .catch(() => {
+          appIconMisses.add(key);
+          return null;
+        })
+        .finally(() => { appIconRequests.delete(key); });
+      appIconRequests.set(key, request);
+    }
+
+    void request.then(value => {
+      if (!alive) return;
+      setIcon(value);
+      setSource(value ? 'native' : 'fallback');
+    });
+
+    return () => { alive = false; };
+  }, [key, exe, bundledBrandIcon]);
+
+  const handleNativeError = () => {
+    appIconCache.delete(key);
+    appIconMisses.add(key);
+    setIcon(null);
+    setSource('fallback');
+  };
+
+  return (
+    <span className={className} data-icon-source={source}>
+      {icon && source !== 'fallback'
+        ? <img src={icon} alt="" draggable={false} onError={handleNativeError} />
+        : <span className="app-icon-fallback">{(name || exe).trim().slice(0, 1).toUpperCase()}</span>}
+    </span>
+  );
+}
+
 type FocusAlarmDefinition = {
   id: string;
   name: string;
@@ -449,7 +600,10 @@ const PROTECTED_EXES = new Set([
   'dllhost.exe','conhost.exe','fontdrvhost.exe','sihost.exe','ctfmon.exe','taskhostw.exe',
   'wmiprvse.exe','searchindexer.exe','spoolsv.exe','smartscreen.exe','msedgewebview2.exe',
   'backgroundtaskhost.exe','widgetservice.exe','widgets.exe','securityhealthservice.exe',
-  'securityhealthsystray.exe','audiodg.exe','registry','memory compression'
+  'securityhealthsystray.exe','audiodg.exe','registry','memory compression',
+  'credentialuibroker.exe','gamingservicesui.exe','mmc.exe','msdt.exe','openwith.exe',
+  'pcaui.exe','pickerhost.exe','systemsettingsadminflows.exe','werfault.exe',
+  'innoupdater.exe','inno-updater.exe','inno_updater.exe'
 ].map(value => value.toLowerCase()));
 const AESTHETIC_NAMES = [
   'Midnight Atlas','Velvet Raven','Quiet Nova','Neon Sage','Lunar Fox','Cobalt Drift','Ivory Orbit','Solar Echo','Ghost Signal','Arctic Bloom',
@@ -641,6 +795,7 @@ const COMMON_TARGETS = [
   { name: 'WhatsApp', exe: 'WhatsApp.exe', category: 'Communication' as Category },
   { name: 'VLC media player', exe: 'vlc.exe', category: 'Media' as Category },
   { name: 'Visual Studio Code', exe: 'Code.exe', category: 'Productive' as Category },
+  { name: 'Python', exe: 'python.exe', category: 'Productive' as Category },
   { name: 'Notion', exe: 'Notion.exe', category: 'Productive' as Category },
   { name: 'Obsidian', exe: 'Obsidian.exe', category: 'Productive' as Category },
   { name: 'Zoom', exe: 'Zoom.exe', category: 'Communication' as Category },
@@ -650,19 +805,72 @@ const COMMON_TARGETS = [
   { name: 'Battle.net', exe: 'Battle.net.exe', category: 'Media' as Category },
   { name: 'GOG Galaxy', exe: 'GalaxyClient.exe', category: 'Media' as Category },
 ];
-function isProtectedCandidate(exe: string) { return Boolean(exe) && !PROTECTED_EXES.has(exe.toLowerCase()); }
+function isProtectedCandidate(exe: string) {
+  const key = exe.toLowerCase();
+  if (!key || PROTECTED_EXES.has(key)) return false;
+  if (key.startsWith('unins')) return false;
+  if (key.startsWith('inno') && (key.includes('update') || key.includes('setup'))) return false;
+  return true;
+}
 function friendlyAppName(name: string, exe = '') {
-  const key = (exe || name).toLowerCase().replace(/\.exe$/, '');
-  const known: Record<string, string> = {
-    chrome: 'Google Chrome', msedge: 'Microsoft Edge', firefox: 'Mozilla Firefox',
-    code: 'Visual Studio Code', powerpnt: 'PowerPoint', winword: 'Word', excel: 'Excel',
-    vlc: 'VLC media player', fsquirt: 'Bluetooth File Transfer', snippingtool: 'Snipping Tool',
-    mmc: 'Microsoft Management Console', windowsterminal: 'Windows Terminal', telegram: 'Telegram',
-    discord: 'Discord', spotify: 'Spotify', steam: 'Steam'
+  const exeKey = normalizeAppIdentity(exe);
+  const nameKey = normalizeAppIdentity(name);
+  const canonical: Record<string, string> = {
+    'chat gpt': 'ChatGPT', chatgpt: 'ChatGPT', openai: 'ChatGPT',
+    gmail: 'Gmail', 'google mail': 'Gmail',
+    'google chrome': 'Google Chrome', chrome: 'Google Chrome',
+    'microsoft edge': 'Microsoft Edge', edge: 'Microsoft Edge', msedge: 'Microsoft Edge',
+    'mozilla firefox': 'Mozilla Firefox', firefox: 'Mozilla Firefox',
+    'visual studio code': 'Visual Studio Code', vscode: 'Visual Studio Code', code: 'Visual Studio Code',
+    'battle net': 'Battle.net', battlenet: 'Battle.net',
+    'gog galaxy': 'GOG Galaxy', galaxyclient: 'GOG Galaxy',
+    'bluetooth file transfer': 'Bluetooth File Transfer', fsquirt: 'Bluetooth File Transfer',
+    'vlc media player': 'VLC media player', vlc: 'VLC media player',
+    'microsoft teams': 'Microsoft Teams', teams: 'Microsoft Teams', 'ms teams': 'Microsoft Teams', msteams: 'Microsoft Teams',
+    'microsoft outlook': 'Microsoft Outlook', outlook: 'Microsoft Outlook', outlooknew: 'Microsoft Outlook', olk: 'Microsoft Outlook',
+    'microsoft word': 'Microsoft Word', winword: 'Microsoft Word', word: 'Microsoft Word',
+    'microsoft excel': 'Microsoft Excel', excel: 'Microsoft Excel',
+    'microsoft powerpoint': 'Microsoft PowerPoint', powerpnt: 'Microsoft PowerPoint', powerpoint: 'Microsoft PowerPoint',
+    'microsoft onenote': 'Microsoft OneNote', onenote: 'Microsoft OneNote',
+    'windows terminal': 'Windows Terminal', windowsterminal: 'Windows Terminal',
+    python: 'Python', pythonw: 'Python',
+    obsidian: 'Obsidian', discord: 'Discord', spotify: 'Spotify', steam: 'Steam',
+    telegram: 'Telegram', whatsapp: 'WhatsApp', notion: 'Notion', zoom: 'Zoom',
+    'zoom workplace': 'Zoom Workplace', roblox: 'Roblox',
+    'minecraft launcher': 'Minecraft Launcher', minecraft: 'Minecraft',
+    'epic games launcher': 'Epic Games Launcher', epicgameslauncher: 'Epic Games Launcher',
+    'obs studio': 'OBS Studio', obs64: 'OBS Studio', obs: 'OBS Studio',
+    adobephotoshop: 'Adobe Photoshop', photoshop: 'Adobe Photoshop',
+    adobeillustrator: 'Adobe Illustrator', illustrator: 'Adobe Illustrator',
+    premierepro: 'Adobe Premiere Pro', 'adobe premiere pro': 'Adobe Premiere Pro',
+    onedrive: 'OneDrive', 'one drive': 'OneDrive',
+    'google drive': 'Google Drive', googledrive: 'Google Drive',
+    'google docs': 'Google Docs', googledocs: 'Google Docs',
+    'google sheets': 'Google Sheets', googlesheets: 'Google Sheets',
+    'google slides': 'Google Slides', googleslides: 'Google Slides', brave: 'Brave', 'brave browser': 'Brave', opera: 'Opera', dropbox: 'Dropbox', googledrivefs: 'Google Drive', 'google meet': 'Google Meet', googlemeet: 'Google Meet', 'google calendar': 'Google Calendar', googlecalendar: 'Google Calendar',
   };
-  if (known[key]) return known[key];
-  const clean = (name || key).replace(/\.exe$/i, '').replace(/[_-]+/g, ' ').trim();
-  return clean ? clean.charAt(0).toUpperCase() + clean.slice(1) : 'Unknown app';
+  // Prefer the shortcut/product label for browser-hosted apps such as Gmail
+  // and ChatGPT; their executable is only Chrome/Edge's shared PWA host.
+  const browserHost = ['chrome', 'msedge', 'chrome proxy', 'msedge proxy', 'firefox'].includes(exeKey);
+  const nameAlias = Object.keys(canonical)
+    .sort((a, b) => b.length - a.length)
+    .find(alias => nameKey === alias || nameKey.startsWith(alias + ' '));
+  if (browserHost && nameAlias) return canonical[nameAlias];
+  if (canonical[exeKey]) return canonical[exeKey];
+  if (nameAlias) return canonical[nameAlias];
+
+  const raw = (name || exe || 'Unknown app')
+    .replace(/\.exe$/i, '')
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/[._-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!raw) return 'Unknown app';
+  return raw.split(' ').map(word => {
+    const lower = word.toLowerCase();
+    if (['vpn','pdf','obs','ai','usb','gpu','cpu','ui','ide'].includes(lower)) return lower.toUpperCase();
+    return lower.charAt(0).toUpperCase() + lower.slice(1);
+  }).join(' ');
 }
 
 
@@ -3437,7 +3645,8 @@ function FocusPage({
                       )
                     }
                   >
-                    <span>{app.name}</span>
+                    <AppIcon exe={app.exe} name={app.name} className="focus-clean-app-icon"/>
+                    <span className="focus-clean-app-name">{friendlyAppName(app.name, app.exe)}</span>
                     {selected && <span className="focus-clean-check">✓</span>}
                   </button>
                 );
@@ -3454,13 +3663,91 @@ function FocusPage({
   );
 }
 
-function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;productive:number;distracting:number;total:number}[];topApps:{name:string;exe:string;category:Category;secs:number}[]}){const max=Math.max(1,...weekly.map(x=>x.total));const consistency=Array.from({length:14},(_,index)=>{const date=new Date();date.setHours(12,0,0,0);date.setDate(date.getDate()-(13-index));const key=date.toDateString();const minutes=data.focus_sessions.filter(s=>new Date(s.completed_at).toDateString()===key).reduce((a,s)=>a+s.minutes,0);return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};});const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);return <div className="insights-grid" data-onboarding-target="insights"><section className="panel"><div className="panel-head"><div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div><span className="mini-pill">Live</span></div><div className="week-chart">{weekly.map(day=><div className="week-day" key={day.label}><div className="stack"><i className="productive" style={{height:`${(day.productive/max)*190}px`}}/><i className="distracting" style={{height:`${(day.distracting/max)*190}px`}}/></div><small>{day.label}</small></div>)}</div></section><section className="panel"><span className="section-label">Session Patterns</span><div className="metric-list"><div><span>Longest session</span><strong>{time(Math.max(0,...data.sessions.map(s=>s.duration_secs)))}</strong></div><div><span>Most-used app</span><strong>{topApps[0]?.name??'No data yet'}</strong></div><div><span>Focus completions</span><strong>{data.focus_sessions.length}</strong></div><div><span>Coins earned</span><strong>{data.focus_sessions.reduce((a,s)=>a+s.coins,0)}</strong></div></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Focus Consistency</span><h3>Last 14 days</h3></div><span className="mini-pill">{consistency.filter(d=>d.minutes>0).length} active days</span></div><div className="consistency-grid">{consistency.map(day=><div className={`consistency-day ${day.minutes>0?'active':''}`} key={day.key} title={`${day.label} ${day.day}: ${day.minutes} min`}><span style={{opacity:Math.min(1,0.25+day.minutes/60)}}>{day.day}</span></div>)}</div><div className="consistency-legend"><span><i className="consistency-dot"/> Focus completed</span><span>{consistency.reduce((a,d)=>a+d.minutes,0)} min total</span></div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Recent Focus</span><h3>Latest completed sessions</h3></div><span className="mini-pill">{recentFocus.length} shown</span></div><div className="focus-history-list">{recentFocus.length?recentFocus.map((item,index)=><div className="focus-history-row" key={`${item.completed_at}-${index}`}><div><strong>{item.minutes} min · {item.mode}</strong><small>{new Date(item.completed_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div><div><span>{item.coins} coins</span><b>{item.points} focus pts</b></div></div>):<div className="empty">Complete a Focus session and your history will appear here.</div>}</div></section><section className="panel"><div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div><div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}><span className="rank-num">#{String(i+1).padStart(2,'0')}</span><div className="rank-app-copy"><strong>{app.name}</strong><small>{app.category}</small></div><b>{time(app.secs)}</b></div>)}</div></section></div>;}
+function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;productive:number;distracting:number;total:number}[];topApps:{name:string;exe:string;category:Category;secs:number}[]}) {
+  const max=Math.max(1,...weekly.map(x=>x.total));
+  const consistency=Array.from({length:14},(_,index)=>{
+    const date=new Date();
+    date.setHours(12,0,0,0);
+    date.setDate(date.getDate()-(13-index));
+    const key=date.toDateString();
+    const minutes=data.focus_sessions.filter(s=>new Date(s.completed_at).toDateString()===key).reduce((a,s)=>a+s.minutes,0);
+    return {key,label:date.toLocaleDateString(undefined,{weekday:'short'}),day:date.getDate(),minutes};
+  });
+  const recentFocus=[...data.focus_sessions].sort((a,b)=>new Date(b.completed_at).getTime()-new Date(a.completed_at).getTime()).slice(0,8);
+  return <div className="insights-grid" data-onboarding-target="insights">
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Last 7 Days</span><h3>Usage rhythm</h3></div>
+        <span className="mini-pill">Live</span>
+      </div>
+      <div className="week-chart">
+        {weekly.map(day=><div className="week-day" key={day.label}>
+          <div className="stack">
+            <i className="productive" style={{height:`${(day.productive/max)*190}px`}}/>
+            <i className="distracting" style={{height:`${(day.distracting/max)*190}px`}}/>
+          </div>
+          <small>{day.label}</small>
+        </div>)}
+      </div>
+      <div className="week-chart-legend">
+        <span><i className="productive"/> Productive time</span>
+        <span><i className="distracting"/> Distracting time</span>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Your routine</span><h3>Session Patterns <span className="insights-heading-icon" aria-hidden="true">🎯</span></h3></div>
+      </div>
+      <div className="metric-list">
+        <div><span>Longest session</span><strong>{time(Math.max(0,...data.sessions.map(s=>s.duration_secs)))}</strong></div>
+        <div><span>Most-used app</span><strong>{topApps[0]?.name??'No data yet'}</strong></div>
+        <div><span>Focus completions</span><strong>{data.focus_sessions.length}</strong></div>
+        <div><span>Coins earned</span><strong>{data.focus_sessions.reduce((a,s)=>a+s.coins,0)}</strong></div>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Focus Consistency</span><h3>Last 14 days</h3></div>
+        <span className="mini-pill">{consistency.filter(d=>d.minutes>0).length} active days</span>
+      </div>
+      <div className="consistency-grid">
+        {consistency.map(day=><div className={`consistency-day ${day.minutes>0?'active':''}`} key={day.key} title={`${day.label} ${day.day}: ${day.minutes} min`}>
+          <span>{day.day}</span>
+        </div>)}
+      </div>
+      <div className="consistency-legend">
+        <span><i className="consistency-dot"/> Focus completed</span>
+        <span>{consistency.reduce((a,d)=>a+d.minutes,0)} min total</span>
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head">
+        <div><span className="section-label">Recent Focus</span><h3>Latest completed sessions</h3></div>
+        <span className="mini-pill">{recentFocus.length} shown</span>
+      </div>
+      <div className="focus-history-list">
+        {recentFocus.length?recentFocus.map((item,index)=><div className="focus-history-row" key={`${item.completed_at}-${index}`}>
+          <div><strong>{item.minutes} min · {item.mode}</strong><small>{new Date(item.completed_at).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}</small></div>
+          <div><span>{item.coins} coins</span><b>{item.points} focus pts</b></div>
+        </div>):<div className="empty">Complete a Focus session and your history will appear here.</div>}
+      </div>
+    </section>
+    <section className="panel">
+      <div className="panel-head"><div><span className="section-label">Top Apps</span><h3>Where your time goes</h3></div></div>
+      <div className="rank-list">{topApps.slice(0,10).map((app,i)=><div key={app.exe}>
+        <span className="rank-num">#{String(i+1).padStart(2,'0')}</span>
+        <AppIcon exe={app.exe} name={app.name} className="rank-app-icon"/><div className="rank-app-copy"><strong>{friendlyAppName(app.name, app.exe)}</strong><small>{app.category}</small></div>
+        <b>{time(app.secs)}</b>
+      </div>)}</div>
+    </section>
+  </div>;
+}
 
 function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{name:string;exe:string;category?:Category;secs?:number;running?:boolean;recent?:boolean;installed?:boolean}[];value:string;onChange:(exe:string)=>void;onClose:()=>void;onRefresh:()=>Promise<void>;loading:boolean;error:string}){
   const [query,setQuery]=useState('');
   const [tab,setTab]=useState<'all'|'installed'|'running'|'recent'>('all');
   const q=query.trim().toLowerCase();
-  const filtered=apps.filter(app=>isProtectedCandidate(app.exe)).filter(app=>!q || app.name.toLowerCase().includes(q) || app.exe.toLowerCase().includes(q)).filter(app=>{ if(tab==='installed') return app.installed; if(tab==='running') return app.running; if(tab==='recent') return Boolean(app.recent); return true; });
+  const filtered=apps.filter(app=>isProtectedCandidate(app.exe)).filter(app=>!q || friendlyAppName(app.name, app.exe).toLowerCase().includes(q) || app.exe.toLowerCase().includes(q)).filter(app=>{ if(tab==='installed') return app.installed; if(tab==='running') return app.running; if(tab==='recent') return Boolean(app.recent); return true; });
   const manualTarget = q.toLowerCase().endsWith('.exe') ? q : `${q}.exe`;
   const canUseManual = /^[a-z0-9][a-z0-9._-]{0,155}\.exe$/i.test(manualTarget) && isProtectedCandidate(manualTarget);
   const grouped=filtered.slice(0,60);
@@ -3469,7 +3756,7 @@ function AppPicker({apps,value,onChange,onClose,onRefresh,loading,error}:{apps:{
       <div className="app-picker-head"><div><span className="section-label">APP LIBRARY</span><h3 id="app-picker-title">Choose an app</h3><p>Search installed desktop apps, recent apps, or currently running apps.</p><small className="app-picker-count">{apps.length} available targets {loading ? '· refreshing…' : ''}</small></div><div className="app-picker-head-actions"><button className="ghost-btn small" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh library'}</button><button className="icon-close" onClick={onClose} aria-label="Close app picker">×</button></div></div>
       <div className="app-picker-search"><span>⌕</span><input autoFocus value={query} onChange={e=>setQuery(e.target.value)} onKeyDown={e=>{if(e.key==='Escape'){e.preventDefault();onClose();}}} placeholder="Search apps…"/><kbd>ESC</kbd></div>
       <div className="app-picker-tabs">{([['all','All apps'],['installed','Installed'],['running','Running now'],['recent','Recently used']] as const).map(([id,label])=><button key={id} className={tab===id?'active':''} onClick={()=>setTab(id)}>{label}</button>)}</div>
-      <div className="app-picker-grid">{grouped.map(app=><button key={app.exe} className={`app-picker-item ${value.toLowerCase()===app.exe.toLowerCase()?'selected':''}`} onClick={()=>{onChange(app.exe);onClose();}}><span className="app-picker-icon">{friendlyAppName(app.name,app.exe).slice(0,1).toUpperCase()}</span><span><strong>{app.name}</strong><small>{app.running?'Running now':app.installed?'Installed on this PC':app.recent?'Recently used':'Available target'}</small></span>{value.toLowerCase()===app.exe.toLowerCase()&&<b>✓</b>}</button>)}
+      <div className="app-picker-grid">{grouped.map(app=><button key={app.exe} className={`app-picker-item ${value.toLowerCase()===app.exe.toLowerCase()?'selected':''}`} onClick={()=>{onChange(app.exe);onClose();}}><AppIcon exe={app.exe} name={app.name} className="app-picker-icon"/><span><strong>{friendlyAppName(app.name, app.exe)}</strong><small>{app.running?'Running now':app.installed?'Installed on this PC':app.recent?'Recently used':'Available target'}</small></span>{value.toLowerCase()===app.exe.toLowerCase()&&<b>✓</b>}</button>)}
       {!grouped.length&&<div className="app-picker-empty"><strong>{loading?'Loading app library…':'No matching app'}</strong><span>{error || 'Search by app name or executable. Installed apps can be selected even while closed.'}</span>{canUseManual&&<button className="ghost-btn small" onClick={()=>{onChange(manualTarget);onClose();}}>Use {manualTarget} as target</button>}</div>}</div>
     </div>
   </div>;
@@ -3497,14 +3784,14 @@ function ControlPage({data,topApps,runningApps,protectionApps,protectionAppsLoad
   const handleSave=()=>{if(!selected)return;if(scope==='UntilDate'&&!expiresAt)return;void onSaveLimit(selected,{dailyMinutes:Math.max(1,Math.floor(limit)),action,enabled:true,scope,startedAt:new Date().toISOString(),expiresAt:scope==='UntilDate'?new Date(expiresAt).toISOString():undefined});};
   return <div className="control-v2">
     <section className="control-hero panel"><div><span className="section-label">CONTROL CENTER</span><h2>Protect the apps that pull you away.</h2><p>Rules stay local to this device. Choose an app, set the limit, then decide exactly how Liba Bilancia responds.</p></div><div className="control-summary"><strong>{configured.length}</strong><span>active rules</span></div></section>
-    <section className="control-builder panel" data-onboarding-target="control-protection"><div className="builder-head"><div><span className="section-label">APP PROTECTION</span><h3>Choose your app</h3></div><span className="mini-pill">Normal apps only</span></div>
-      <button className="app-picker-trigger" type="button" onClick={()=>setPickerOpen(true)} aria-haspopup="dialog" aria-expanded={pickerOpen}><span className="app-picker-trigger-icon">{selectedName.slice(0,1).toUpperCase()}</span><span><strong>{selectedName}</strong><small>{selected}</small></span><span className="app-picker-trigger-arrow">⌄</span></button>
+    <section className="control-builder panel" data-onboarding-target="control-protection"><div className="builder-head"><div><span className="section-label">APP PROTECTION</span><h3>Choose your app</h3></div><span className="mini-pill">APP TARGETS</span></div>
+      <button className="app-picker-trigger" type="button" onClick={()=>setPickerOpen(true)} aria-haspopup="dialog" aria-expanded={pickerOpen}><AppIcon exe={selected} name={selectedName} className="app-picker-trigger-icon"/><span><strong>{selectedName}</strong><small>{selected}</small></span><span className="app-picker-trigger-arrow">⌄</span></button>
       <div className="control-fields"><label><span>{scope==='Daily'?'Minutes / day':'Total minutes'}</span><input type="number" min="1" step="1" value={limit} onChange={e=>setLimit(Number(e.target.value))}/></label><label><span>Scope</span><SmartSelect value={scope} onChange={v=>setScope(v as LimitScope)} options={[{value:'Daily',label:'Daily'},{value:'UntilDate',label:'Until date'}]}/></label><label><span>Action</span><SmartSelect value={action} onChange={v=>setAction(v as LimitAction)} options={[{value:'Warn',label:'Warn — 3 chances'},{value:'Close',label:'Close'},{value:'Block',label:'Block'}]}/></label>{scope==='UntilDate'&&<label><span>Deadline</span><input type="datetime-local" value={expiresAt} onChange={e=>setExpiresAt(e.target.value)}/></label>}</div>
       <div className="quick-times"><button onClick={()=>setLimit(15)}>15m</button><button onClick={()=>setLimit(30)}>30m</button><button onClick={()=>setLimit(60)}>1h</button><button onClick={()=>setLimit(120)}>2h</button></div><button className="primary-btn" disabled={!selected || (scope==='UntilDate'&&!expiresAt)} onClick={handleSave}>Save protection</button>
       <div className="control-note"><strong>Warn mode</strong><span>Opening the app triggers 1/3 → 2/3 → 3/3. The fourth opening is blocked.</span></div>
     </section>
-    <section className="panel protection-rules"><div className="panel-head"><div><span className="section-label">ACTIVE RULES</span><h3>What Liba Bilancia is enforcing</h3></div><span className="mini-pill">{configured.length} rules</span></div>{configured.length?configured.map(([exe,rule])=><div className="protection-row" key={exe}><div className="protection-app"><span className="protection-icon">{friendlyAppName(exe,exe).slice(0,1)}</span><div><strong>{friendlyAppName(exe,exe)}</strong><small>{rule.dailyMinutes.toLocaleString()} min · {rule.scope==='UntilDate'?'until '+new Date(rule.expiresAt??'').toLocaleString():'per day'}</small></div></div><div className="protection-status"><span className={`action-dot ${String(rule.action).toLowerCase()}`}/>{rule.action}<button className="text-btn danger-text" onClick={()=>void onRemoveLimit(exe)}>Remove</button></div></div>):<div className="empty">No protection rules yet. Liba Bilancia itself is never offered as a target.</div>}</section>
-    <section className="panel focus-blocklist"><div className="panel-head"><div><span className="section-label">FOCUS PROTECTION</span><h3>Protected apps during Focus</h3></div><span className="mini-pill">{focusApps.length} selected</span></div><p className="muted-copy">Choose which apps Focus should protect. The active Focus mode decides the enforcement: Casual warns, Smart closes, and Deep Focus blocks. These settings are separate from your normal Control rules.</p><div className="chip-grid">{appCatalog.slice(0,18).map(app=><button key={app.exe} className={`app-chip ${focusApps.includes(app.exe)?'selected':''}`} onClick={()=>setFocusApps(focusApps.includes(app.exe)?focusApps.filter(x=>x!==app.exe):[...focusApps,app.exe])}>{app.name}</button>)}</div></section>
+    <section className="panel protection-rules"><div className="panel-head"><div><span className="section-label">ACTIVE RULES</span><h3>What Liba Bilancia is enforcing</h3></div><span className="mini-pill">{configured.length} rules</span></div>{configured.length?configured.map(([exe,rule])=><div className="protection-row" key={exe}><div className="protection-app"><AppIcon exe={exe} name={friendlyAppName(exe,exe)} className="protection-icon"/><div><strong>{friendlyAppName(exe,exe)}</strong><small>{rule.dailyMinutes.toLocaleString()} min · {rule.scope==='UntilDate'?'until '+new Date(rule.expiresAt??'').toLocaleString():'per day'}</small></div></div><div className="protection-status"><span className={`action-dot ${String(rule.action).toLowerCase()}`}/>{rule.action}<button className="text-btn danger-text" onClick={()=>void onRemoveLimit(exe)}>Remove</button></div></div>):<div className="empty">No protection rules yet. Liba Bilancia itself is never offered as a target.</div>}</section>
+    <section className="panel focus-blocklist"><div className="panel-head"><div><span className="section-label">FOCUS PROTECTION</span><h3>Protected apps during Focus</h3></div><span className="mini-pill">{focusApps.length} selected</span></div><p className="muted-copy">Choose which apps Focus should protect. The active Focus mode decides the enforcement: Casual warns, Smart closes, and Deep Focus blocks. These settings are separate from your normal Control rules.</p><div className="chip-grid">{appCatalog.slice(0,18).map(app=><button key={app.exe} className={`app-chip ${focusApps.includes(app.exe)?'selected':''}`} onClick={()=>setFocusApps(focusApps.includes(app.exe)?focusApps.filter(x=>x!==app.exe):[...focusApps,app.exe])}><AppIcon exe={app.exe} name={app.name} className="app-chip-icon"/>{friendlyAppName(app.name, app.exe)}</button>)}</div></section>
     {pickerOpen&&<AppPicker apps={appCatalog} value={selected} onChange={setSelected} onClose={()=>setPickerOpen(false)} onRefresh={onRefreshProtectionApps} loading={protectionAppsLoading} error={protectionAppsError}/>}
   </div>;
 }
