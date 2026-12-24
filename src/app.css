@@ -5682,3 +5682,57 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 .journal-customizer .journal-cosmetic-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:900px){.journal-customizer .journal-cosmetic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:560px){.journal-filter-row{grid-template-columns:1fr}.journal-customizer .journal-cosmetic-grid{grid-template-columns:1fr}.journal-page .journal-lock-form{padding:15px}}
+
+
+/* Light mode changes the app chrome, never the selected Journal palette. */
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-classic"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-classic"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-classic"]{--journal-cover-a:#405b70;--journal-cover-b:#1c2d3d;--journal-cover-glow:rgba(168,211,230,.28)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-midnight"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-midnight"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-midnight"]{--journal-cover-a:#38366f;--journal-cover-b:#15172f;--journal-cover-glow:rgba(154,142,255,.4)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-linen"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-linen"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-linen"]{--journal-cover-a:#746044;--journal-cover-b:#30271e;--journal-cover-glow:rgba(246,219,166,.3)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-dusk"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-dusk"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-dusk"]{--journal-cover-a:#713b61;--journal-cover-b:#2b1b34;--journal-cover-glow:rgba(255,151,198,.42)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-atlas"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-atlas"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-atlas"]{--journal-cover-a:#246b70;--journal-cover-b:#142b3d;--journal-cover-glow:rgba(90,231,210,.34)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-aurora"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-aurora"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-aurora"]{--journal-cover-a:#236c64;--journal-cover-b:#27224d;--journal-cover-glow:rgba(110,255,211,.42)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-celestial"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-celestial"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-celestial"]{--journal-cover-a:#46447d;--journal-cover-b:#171c3a;--journal-cover-glow:rgba(185,164,255,.44)}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-cover="cover-velvet"],
+:root[data-appearance="light"] .journal-page .journal-hero[data-journal-cover="cover-velvet"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-cover="cover-velvet"]{--journal-cover-a:#793c5a;--journal-cover-b:#301d34;--journal-cover-glow:rgba(255,164,207,.4)}
+
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-clean"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-clean"]{--journal-page-bg:#1c2b25;--journal-page-ink:#f1f5f1;--journal-page-input:#12221c;--journal-page-placeholder:#aebdb4;--journal-page-border:#52665c;--journal-page-note:#25372e}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-paper"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-paper"]{--journal-page-bg:#3b3328;--journal-page-ink:#fff3dd;--journal-page-input:#2b251e;--journal-page-placeholder:#d2c3a9;--journal-page-border:#78674c;--journal-page-note:#4a3d2c}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-ruled"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-ruled"]{--journal-page-bg:#1d2c3a;--journal-page-ink:#edf5ff;--journal-page-input:#142331;--journal-page-placeholder:#afc2d4;--journal-page-border:#58738d;--journal-page-note:#26394b}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-grid"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-grid"]{--journal-page-bg:#24243b;--journal-page-ink:#f1efff;--journal-page-input:#19192e;--journal-page-placeholder:#c1bfe2;--journal-page-border:#65618e;--journal-page-note:#302e4b}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-night"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-night"]{--journal-page-bg:#11172b;--journal-page-ink:#f1f2ff;--journal-page-input:#090f20;--journal-page-placeholder:#b8bfdf;--journal-page-border:#555c91;--journal-page-note:#1c2340}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-aurora"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-aurora"]{--journal-page-bg:#183a3d;--journal-page-ink:#eafff8;--journal-page-input:#102b30;--journal-page-placeholder:#b5ddd4;--journal-page-border:#4d938c;--journal-page-note:#20494a}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-starlight"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-starlight"]{--journal-page-bg:#171b35;--journal-page-ink:#f4f1ff;--journal-page-input:#0e1228;--journal-page-placeholder:#c5c0e8;--journal-page-border:#625b9a;--journal-page-note:#24294b}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-rose"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-rose"]{--journal-page-bg:#402b38;--journal-page-ink:#fff0f5;--journal-page-input:#2d1e2a;--journal-page-placeholder:#e1bdcc;--journal-page-border:#8e5c76;--journal-page-note:#503545}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-sunset"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-sunset"]{--journal-page-bg:#493127;--journal-page-ink:#fff3e8;--journal-page-input:#302019;--journal-page-placeholder:#e0bda7;--journal-page-border:#9a674e;--journal-page-note:#5b3c30}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-ocean"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-ocean"]{--journal-page-bg:#193449;--journal-page-ink:#eef8ff;--journal-page-input:#102637;--journal-page-placeholder:#b5ccdc;--journal-page-border:#547d99;--journal-page-note:#24465c}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-meadow"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-meadow"]{--journal-page-bg:#263c2d;--journal-page-ink:#f1f8ed;--journal-page-input:#192b20;--journal-page-placeholder:#bfd0bb;--journal-page-border:#617f63;--journal-page-note:#344d39}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-parchment"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-parchment"]{--journal-page-bg:#493d2c;--journal-page-ink:#fff5df;--journal-page-input:#352a1d;--journal-page-placeholder:#d9c8a6;--journal-page-border:#8d7650;--journal-page-note:#5a4932}
+:root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-lavender"],
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-lavender"]{--journal-page-bg:#37304e;--journal-page-ink:#f5f0ff;--journal-page-input:#252039;--journal-page-placeholder:#c9bfdf;--journal-page-border:#78699c;--journal-page-note:#443a60}
