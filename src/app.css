@@ -5068,3 +5068,53 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 @media(prefers-reduced-motion:reduce){
   .focus-mode-card,.focus-duration-presets button,.focus-protected-app,.focus-cockpit-ring,.focus-session-progress-track i{transition:none!important}
 }
+
+
+
+/* Control Center refresh — presentation-only polish; existing controls and AppIcon stay intact. */
+.control-studio{max-width:1180px;margin-inline:auto;display:grid;gap:18px;padding-bottom:28px}
+.control-studio .control-studio-hero{position:relative;isolation:isolate;display:flex;align-items:center;justify-content:space-between;gap:22px;min-height:170px;padding:26px 28px;overflow:hidden;border:1px solid color-mix(in srgb,var(--accent) 24%,var(--line));border-radius:22px;background:radial-gradient(ellipse at 88% 42%,color-mix(in srgb,var(--accent) 17%,transparent),transparent 38%),linear-gradient(115deg,color-mix(in srgb,var(--accent) 8%,var(--panel)),var(--panel2))}
+.control-studio .control-studio-hero:after{position:absolute;z-index:-1;right:8%;top:50%;width:150px;height:150px;border:1px solid color-mix(in srgb,var(--accent) 15%,transparent);border-radius:50%;box-shadow:0 0 0 18px color-mix(in srgb,var(--accent) 4%,transparent),0 0 0 38px color-mix(in srgb,var(--accent) 3%,transparent);content:"";transform:translateY(-50%)}
+.control-studio .control-studio-hero h2{max-width:580px;margin-top:8px;font-size:clamp(26px,3vw,36px);line-height:1.08;letter-spacing:-.045em}
+.control-studio .control-studio-hero p{max-width:620px;margin-top:9px;color:var(--muted);font-size:11px;line-height:1.7}
+.control-studio .control-summary{position:relative;z-index:1;display:grid;place-items:center;min-width:100px;min-height:92px;padding:13px;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-radius:17px;background:color-mix(in srgb,var(--panel) 88%,transparent);box-shadow:0 10px 28px rgba(0,0,0,.06)}
+.control-studio .control-summary strong{font-size:30px;line-height:1;font-variant-numeric:tabular-nums}
+.control-studio .control-summary span{margin-top:5px;color:var(--muted);font-size:9px;font-weight:800;letter-spacing:.06em}
+.control-studio .control-studio-builder,.control-studio .control-active-rules,.control-studio .control-focus-shield{padding:21px;border:1px solid var(--line);border-radius:18px;background:var(--panel);box-shadow:0 10px 30px rgba(0,0,0,.045)}
+.control-studio .builder-head{align-items:flex-start;margin-bottom:15px}
+.control-studio .builder-head h3,.control-studio .panel-head h3{margin-top:5px;font-size:18px;letter-spacing:-.025em}
+.control-section-hint{margin-top:5px;color:var(--muted);font-size:9px;line-height:1.6}
+.control-studio .app-picker-trigger{min-height:67px;padding:10px 13px;border-radius:13px;background:color-mix(in srgb,var(--panel2) 78%,transparent);transition:border-color .16s ease,background .16s ease}
+.control-studio .app-picker-trigger:hover{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:color-mix(in srgb,var(--accent) 4%,var(--panel2))}
+.control-studio .app-picker-trigger>span:nth-child(2){display:grid;gap:4px}
+.control-studio .app-picker-trigger strong{font-size:11px}
+.control-studio .app-picker-trigger small{font-size:8px}
+.control-studio .control-fields{gap:12px;margin-top:17px}
+.control-studio .control-fields label{gap:7px}
+.control-studio .control-fields label>span{font-size:9px;font-weight:850;letter-spacing:.035em}
+.control-studio .control-fields input{min-height:40px;border-radius:10px}
+.control-studio .quick-times{display:flex;flex-wrap:wrap;gap:7px;margin:13px 0}
+.control-studio .quick-times button{min-width:52px;padding:7px 11px;border:1px solid var(--line);border-radius:9px;background:var(--panel2);color:var(--text);font-size:9px;font-weight:850;transition:all .15s ease}
+.control-studio .quick-times button:hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 9%,var(--panel2));color:var(--accent)}
+.control-studio .control-builder>.primary-btn{min-height:43px;border-radius:11px}
+.control-studio .control-note{margin-top:15px;border-style:solid}
+.control-studio .protection-rules .panel-head,.control-studio .focus-blocklist .panel-head{align-items:flex-start;margin-bottom:14px}
+.control-studio .protection-row{min-height:66px;margin-top:8px;padding:11px 13px;border-radius:12px;transition:border-color .15s ease,background .15s ease}
+.control-studio .protection-row:hover{border-color:color-mix(in srgb,var(--accent) 28%,var(--line));background:color-mix(in srgb,var(--accent) 3%,var(--panel2))}
+.control-studio .protection-app strong{font-size:10px}
+.control-studio .protection-app small{font-size:8px}
+.control-studio .protection-status{font-size:9px}
+.control-studio .protection-status .text-btn{margin-left:8px}
+.control-studio .focus-blocklist>p{max-width:780px}
+.control-studio .focus-blocklist .chip-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}
+.control-studio .focus-blocklist .app-chip{display:flex;align-items:center;justify-content:flex-start;min-width:0;min-height:43px;padding:8px 10px;border-radius:11px;text-align:left;overflow:hidden}
+.control-studio .focus-blocklist .app-chip-icon{width:22px;height:22px;flex:none;margin-right:8px}
+.control-studio .focus-blocklist .app-chip{font-size:9px;white-space:nowrap;text-overflow:ellipsis}
+.control-studio .focus-blocklist .app-chip.selected{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 14%,transparent)}
+:root[data-appearance="light"] .control-studio .control-studio-hero{background:radial-gradient(ellipse at 88% 42%,color-mix(in srgb,var(--accent) 12%,transparent),transparent 38%),linear-gradient(115deg,color-mix(in srgb,var(--accent) 5%,#fff),#f7f9fc)}
+:root[data-appearance="light"] .control-studio .control-studio-hero p,:root[data-appearance="light"] .control-studio .control-section-hint{color:#526174}
+:root[data-appearance="light"] .control-studio .control-summary{background:rgba(255,255,255,.88)}
+:root[data-appearance="light"] .control-studio .control-studio-builder,:root[data-appearance="light"] .control-studio .control-active-rules,:root[data-appearance="light"] .control-studio .control-focus-shield{box-shadow:0 10px 30px rgba(15,23,42,.045)}
+@media(max-width:900px){.control-studio .focus-blocklist .chip-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:760px){.control-studio{gap:13px}.control-studio .control-studio-hero{align-items:flex-start;padding:20px}.control-studio .control-summary{min-width:76px;min-height:78px}.control-studio .control-summary strong{font-size:24px}.control-studio .control-studio-builder,.control-studio .control-active-rules,.control-studio .control-focus-shield{padding:16px}.control-studio .focus-blocklist .chip-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.control-studio .control-studio-hero{flex-direction:column}.control-studio .control-summary{display:flex;align-items:baseline;justify-content:center;gap:7px;min-height:0;width:100%}.control-studio .focus-blocklist .chip-grid{grid-template-columns:1fr}.control-studio .protection-status{justify-content:flex-start!important}.control-studio .protection-row{gap:9px}}

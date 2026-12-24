@@ -7,6 +7,7 @@ on:
       - feature/wellbeing-phase1-redesign
       - feature/wellbeing-phase2-refinement
       - feature/focus-cockpit-refresh
+      - feature/control-center-refresh
   pull_request:
     branches:
       - main
