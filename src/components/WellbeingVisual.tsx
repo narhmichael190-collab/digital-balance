@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { CSSProperties } from 'react';
 
 import NeckShoulderVisual from './NeckShoulderVisual';
+import MovementVisual from './MovementVisual';
 
 type Phase = { duration?:number; index:number; progress:number; kind:string; title:string };
 type Props = { activityId:string; phase:Phase; paused:boolean };
@@ -62,38 +63,19 @@ function Sense({step,progress}:{step:number;progress:number}) {
   </div>;
 }
 
-function MiniPose({kind,active}:{kind:string;active:boolean}) {
-  const stroke=active?'var(--accent)':'var(--muted)';
-  return <svg viewBox="0 0 120 100" className="wb-mini-pose" aria-hidden="true" style={{opacity:active?1:.56}}>
-    {kind==='reach'&&<><circle cx="60" cy="20" r="9" fill="#e9bd9a"/><path d="M60 31v37M60 39L34 7M60 39L86 7M60 68L43 91M60 68L77 91" stroke={stroke} strokeWidth="8" strokeLinecap="round" fill="none"/><path d="M22 20Q16 7 25 2M98 20Q104 7 95 2" stroke={stroke} strokeWidth="3" fill="none"/></>}
-    {kind==='bend'&&<><circle cx="60" cy="20" r="9" fill="#e9bd9a"/><path d="M60 31L51 65M54 42L28 57M54 42L82 52M51 65L35 91M51 65L77 89" stroke={stroke} strokeWidth="8" strokeLinecap="round" fill="none"/><path d="M91 25q13 14 0 28" stroke={stroke} strokeWidth="3" fill="none"/></>}
-    {kind==='fold'&&<><circle cx="82" cy="35" r="9" fill="#e9bd9a"/><path d="M75 43L48 61L25 62M48 61L42 91M48 61L70 91M67 47L44 39" stroke={stroke} strokeWidth="8" strokeLinecap="round" fill="none"/></>}
-    {kind==='step'&&<><path d="M27 76q-4-21 8-28q15-3 18 15l2 13q-13 8-28 0ZM70 50q-4-21 8-28q15-3 18 15l2 13q-13 8-28 0Z" fill="#9fc8b0" stroke={stroke} strokeWidth="3"/><path d="M42 22l-4-9m49 9 4-9" stroke={stroke} strokeWidth="3" strokeLinecap="round"/></>}
-    {kind==='arms'&&<><path d="M60 30v50M60 42L26 22M60 42L94 22M60 80L42 94M60 80L78 94" stroke={stroke} strokeWidth="8" strokeLinecap="round" fill="none"/><path d="M17 37Q5 16 27 7M103 37Q115 16 93 7" stroke={stroke} strokeWidth="3" fill="none"/></>}
-    {kind==='squat'&&<><circle cx="60" cy="17" r="9" fill="#e9bd9a"/><path d="M60 28L60 49L39 65L35 91M60 49L81 65L85 91M60 35L34 49M60 35L86 49" stroke={stroke} strokeWidth="8" strokeLinecap="round" fill="none"/></>}
-    {kind==='feet'&&<><path d="M35 22q-9 13-4 36l10 23q7 7 16 0l-5-29q-2-19-17-30ZM83 22q9 13 4 36L77 81q-7 7-16 0l5-29q2-19 17-30Z" fill="#e7c3a6" stroke={stroke} strokeWidth="3"/><path d="M60 10v80" stroke={stroke} strokeDasharray="4 5" opacity=".6"/></>}
-    {kind==='balance'&&<><circle cx="60" cy="17" r="9" fill="#e9bd9a"/><path d="M60 28v34M60 38L32 48M60 38L88 48M60 62L42 90M60 62L78 70L93 88" stroke={stroke} strokeWidth="8" strokeLinecap="round" fill="none"/><path d="M18 94H102" stroke={stroke} strokeWidth="3" strokeLinecap="round"/></>}
-  </svg>;
-}
-
-function MovementGuide({activityId,step}:{activityId:string;step:number}) {
-  const configs:Record<string,{title:string;hint:string;poses:string[];labels:string[]}> = {
-    'desk-stretch':{title:'Move with ease',hint:'Follow the highlighted guide. Keep every movement small and comfortable.',poses:['arms','bend','reach','arms'],labels:['Shoulders','Neck','Upper back','Reset']},
-    'morning-flow':{title:'A gentle flow',hint:'Move between these comfortable positions at your own pace.',poses:['reach','bend','fold','reach'],labels:['Reach up','Side bend','Forward fold','Rise']},
-    'march-break':{title:'Find your rhythm',hint:'Alternate sides slowly. There is no need to rush.',poses:['step','arms','squat','balance'],labels:['March','Arm circles','Half squat','Balance']},
-    'balance-break':{title:'Find your balance',hint:'Stay near a stable support if you need one. Keep your gaze steady.',poses:['feet','balance','balance','feet'],labels:['Set your feet','Shift gently','Balance','Return']},
-  };
-  const c=configs[activityId]??configs['desk-stretch'];
-  return <div className={'wb-movement-guide wb-guide-'+activityId}>
-    <div className="wb-guide-art">
-      <div className="wb-guide-orbit"/><div className="wb-guide-main"><MiniPose kind={c.poses[Math.min(step,c.poses.length-1)]} active/></div>
-      <div className="wb-guide-arrows" aria-hidden="true">↗ <span>·</span> ↘</div>
-      <div className="wb-guide-caption">{c.labels[Math.min(step,c.labels.length-1)]}</div>
-    </div>
-    <div className="wb-guide-copy"><span>GUIDED MOVEMENT</span><h3>{c.title}</h3><p>{c.hint}</p>
-      <div className="wb-guide-sequence">{c.poses.map((pose,i)=><div className={'wb-guide-step'+(i===step?' is-active':'')} key={i}><MiniPose kind={pose} active={i===step}/><small>{c.labels[i]}</small></div>)}</div>
-    </div>
-  </div>;
+// The session timer ticks four times a second; fill the gaps so movement is smooth.
+function useSmoothSeconds(seconds:number,running:boolean){
+  const [value,setValue]=useState(seconds);
+  useEffect(()=>{
+    if(!running){setValue(seconds);return;}
+    const began=performance.now();
+    let frame=requestAnimationFrame(function tick(now){
+      setValue(seconds+Math.min(Math.max(now-began,0)/1000,.3));
+      frame=requestAnimationFrame(tick);
+    });
+    return ()=>cancelAnimationFrame(frame);
+  },[seconds,running]);
+  return running?value:seconds;
 }
 
 function WalkScene({progress,step}:{progress:number;step:number}) {
@@ -131,19 +113,14 @@ export default function WellbeingVisual({activityId,phase,paused}:Props) {
     return ()=>media.removeEventListener('change',update);
   },[]);
   const step=phase.index, progress=reducedMotion?25:phase.progress;
+  const clock=useSmoothSeconds((phase.duration??60)*phase.progress/100,!paused&&!reducedMotion);
+  const seconds=reducedMotion?2:clock;
   const pausedClass=paused||reducedMotion?' is-paused':'';
-  const captions:Record<string,string[]> = {
-    'desk-stretch':['SLOW SHOULDER ROLLS','GENTLE NECK TILTS','REACH FORWARD','RESET YOUR POSTURE'],
-    'morning-flow':['REACH UP · LOWER SLOWLY','LEAN SIDE TO SIDE','HINGE FORWARD COMFORTABLY','RISE AND STAND TALL'],
-    'march-break':['MARCH ON THE SPOT','ADD SLOW ARM CIRCLES','CONTROLLED HALF-SQUATS','SLOW STANDING BALANCE'],
-    'balance-break':['FIND A COMFORTABLE BASE','SHIFT WEIGHT SIDE TO SIDE','BALANCE WITH SUPPORT IF NEEDED','RETURN TO BOTH FEET'],
-    'walk-reset':['WALK AT AN EASY PACE','LOOK AND LISTEN AROUND YOU','KEEP A COMFORTABLE BREATH','FINISH YOUR WALK DELIBERATELY'],
-  };
   const className='wellbeing-activity-visual wellbeing-visual wb-visual-engine'+pausedClass;
   if(activityId==='box-breathing')return <div className={className}><Breath phase={phase} progress={progress}/></div>;
   if(activityId==='grounding-5')return <div className={className}><Sense step={step} progress={progress}/></div>;
   if(activityId==='desk-reset')return <div className={className}><ScreenReset step={step} progress={progress}/></div>;
   if(activityId==='walk-reset')return <div className={className}><WalkScene progress={progress} step={step}/></div>;
-  if(activityId==='desk-stretch')return <div className={className}><NeckShoulderVisual step={step} seconds={reducedMotion?1:(phase.duration??60)*phase.progress/100}/></div>;
-  return <div className={className}><MovementGuide activityId={activityId} step={step}/><small className="wb-visual-caption">{captions[activityId]?.[step]??'MOVE GENTLY · AT YOUR OWN PACE'}</small></div>;
+  if(activityId==='desk-stretch')return <div className={className}><NeckShoulderVisual step={step} seconds={seconds}/></div>;
+  return <div className={className}><MovementVisual activityId={activityId} step={step} seconds={seconds}/></div>;
 }
