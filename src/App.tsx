@@ -3712,6 +3712,7 @@ function Insights({data,weekly,topApps}:{data:TrackerData;weekly:{label:string;p
         <b>{time(app.secs)}</b>
       </div>)}</div>
     </section>
+    </div>
   </div>;
 }
 
