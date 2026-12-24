@@ -5736,3 +5736,11 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 :root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-parchment"]{--journal-page-bg:#493d2c;--journal-page-ink:#fff5df;--journal-page-input:#352a1d;--journal-page-placeholder:#d9c8a6;--journal-page-border:#8d7650;--journal-page-note:#5a4932}
 :root[data-appearance="light"] .journal-page .journal-lock-card[data-journal-background="background-lavender"],
 :root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-lavender"]{--journal-page-bg:#37304e;--journal-page-ink:#f5f0ff;--journal-page-input:#252039;--journal-page-placeholder:#c9bfdf;--journal-page-border:#78699c;--journal-page-note:#443a60}
+
+
+/* New paper styles have distinct swatches in the customization gallery. */
+.journal-cosmetic-art.background-sunset{background:radial-gradient(ellipse at 72% 18%,#ffe0a6,transparent 42%),linear-gradient(145deg,#c87a56,#603a3c)}
+.journal-cosmetic-art.background-ocean{background:radial-gradient(ellipse at 72% 18%,#75d4e8,transparent 42%),linear-gradient(145deg,#285d80,#142a45)}
+.journal-cosmetic-art.background-meadow{background:radial-gradient(ellipse at 72% 18%,#b8e6a4,transparent 42%),linear-gradient(145deg,#537c55,#233e36)}
+.journal-cosmetic-art.background-parchment{background:radial-gradient(circle at 22% 25%,rgba(255,245,215,.4),transparent 48%),linear-gradient(145deg,#c7a978,#72583d)}
+.journal-cosmetic-art.background-lavender{background:radial-gradient(ellipse at 72% 18%,#e0c7ff,transparent 42%),linear-gradient(145deg,#8976b9,#393052)}
