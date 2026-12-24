@@ -5322,7 +5322,7 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   font-weight:900;
   box-shadow:0 7px 18px color-mix(in srgb,var(--accent) 20%,transparent);
 }
-.journal-page .journal-lock-form .primary-btn:disabled{opacity:.58;filter:saturate(.72)}
+.journal-page .journal-lock-form .primary-btn:disabled{opacity:1;filter:none;cursor:not-allowed;background:linear-gradient(120deg,#46685d,#314d43)!important;color:#fff!important;box-shadow:none}
 .journal-page .journal-security-note {
   max-width:590px;
   border:1px solid color-mix(in srgb,var(--journal-page-ink,#f5f5f5) 22%,transparent);
@@ -5350,7 +5350,6 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 .journal-page .journal-editor[data-journal-background],
 .journal-page .journal-lock-card[data-journal-background] .journal-lock-form{background:var(--journal-page-bg)!important;color:var(--journal-page-ink)!important}
 .journal-page .journal-editor[data-journal-background] .journal-body-field textarea{
-  background:var(--journal-page-input)!important;
   color:var(--journal-page-ink)!important;
   border-color:var(--journal-page-border)!important;
 }
@@ -5467,3 +5466,14 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .journal-page .journal-security-note{font-size:10px}
   .journal-page .journal-lock-card{width:100%;margin:8px auto}
 }
+
+
+/* Preserve each page texture in light mode while keeping its text readable. */
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-clean"] .journal-body-field textarea{background:#fff!important;color:#243449!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-paper"] .journal-body-field textarea{background:linear-gradient(145deg,#fffaf0,#f1e5cd)!important;color:#342b20!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-ruled"] .journal-body-field textarea{background:repeating-linear-gradient(180deg,transparent 0 27px,rgba(82,125,164,.18) 27px 28px),#fafdff!important;color:#1e3448!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-grid"] .journal-body-field textarea{background-image:linear-gradient(rgba(103,95,171,.13) 1px,transparent 1px),linear-gradient(90deg,rgba(103,95,171,.13) 1px,transparent 1px)!important;background-color:#fbfaff!important;background-size:22px 22px!important;color:#2d2a4c!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-night"] .journal-body-field textarea{background:radial-gradient(ellipse at 90% 0%,rgba(134,120,255,.2),transparent 40%),#151a2d!important;color:#f1f2ff!important;border-color:#555e91!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-aurora"] .journal-body-field textarea{background:radial-gradient(ellipse at 88% 0%,rgba(103,190,173,.2),transparent 34%),linear-gradient(145deg,#f3fffb,#e1f5ef)!important;color:#1b3d38!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-starlight"] .journal-body-field textarea{background:radial-gradient(circle at 18% 20%,rgba(198,191,255,.34) 0 1px,transparent 2px),radial-gradient(circle at 79% 74%,rgba(198,191,255,.26) 0 1px,transparent 2px),linear-gradient(145deg,#1b2038,#11162c)!important;background-size:94px 82px,121px 105px,auto!important;color:#f2efff!important;border-color:#625b91!important}
+:root[data-appearance="light"] .journal-page .journal-editor[data-journal-background="background-rose"] .journal-body-field textarea{background:radial-gradient(ellipse at 90% 0%,rgba(255,188,207,.18),transparent 40%),linear-gradient(145deg,#fff8fb,#f8e8ee)!important;color:#4a2938!important}
