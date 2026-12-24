@@ -3445,6 +3445,8 @@ function FocusPage({
   fullscreen: boolean;
 }) {
   const [appSearch, setAppSearch] = useState('');
+  const [customDuration, setCustomDuration] = useState(String(focusMinutes));
+  useEffect(() => setCustomDuration(String(focusMinutes)), [focusMinutes]);
   const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
   const ss = String(remaining % 60).padStart(2, '0');
   const totalSeconds = Math.max(1, focusMinutes * 60);
@@ -3467,7 +3469,18 @@ function FocusPage({
 
   const updateDuration = (value: number) => {
     if (!Number.isFinite(value)) return;
-    onDuration(Math.min(480, Math.max(5, Math.floor(value))));
+    const next = Math.min(480, Math.max(5, Math.floor(value)));
+    setCustomDuration(String(next));
+    onDuration(next);
+  };
+
+  const commitCustomDuration = () => {
+    const value = Number(customDuration);
+    if (!customDuration.trim() || !Number.isFinite(value)) {
+      setCustomDuration(String(focusMinutes));
+      return;
+    }
+    updateDuration(value);
   };
 
   return (
@@ -3557,7 +3570,7 @@ function FocusPage({
                   <button type="button" key={value} disabled={running} className={focusMinutes === value ? 'selected' : ''} onClick={() => updateDuration(value)}>{value}<small>m</small></button>
                 ))}
               </div>
-              <label className="focus-duration-custom"><span>Custom session</span><div><input id="focus-custom-minutes" type="number" min="5" max="480" step="1" value={focusMinutes} disabled={running} onChange={event => { if (event.target.value !== '') updateDuration(Number(event.target.value)); }} onBlur={() => updateDuration(focusMinutes)} /><small>minutes · 5–480</small></div></label>
+              <label className="focus-duration-custom"><span>Custom session</span><div><input id="focus-custom-minutes" type="number" min="5" max="480" step="1" value={customDuration} disabled={running} onChange={event => setCustomDuration(event.target.value)} onBlur={commitCustomDuration} onKeyDown={event => { if (event.key === 'Enter') commitCustomDuration(); }} /><small>minutes · 5–480</small></div></label>
             </div>
 
             <div className="focus-session-action-row">
