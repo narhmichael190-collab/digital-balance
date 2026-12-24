@@ -5167,3 +5167,67 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
  .insights-studio .insights-grid>.panel:nth-child(4),.insights-studio .insights-grid>.panel:nth-child(5){grid-column:auto}
 }
 @media(prefers-reduced-motion:reduce){.insights-studio *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Liba Bilancia — Vault collection refresh */
+.vault-hero{position:relative;overflow:hidden;isolation:isolate}
+.vault-hero:after{content:"";position:absolute;right:-74px;top:-118px;width:330px;height:330px;border-radius:50%;border:1px solid color-mix(in srgb,var(--accent) 24%,transparent);box-shadow:0 0 0 24px color-mix(in srgb,var(--accent) 4%,transparent),0 0 0 54px color-mix(in srgb,var(--accent) 3%,transparent);pointer-events:none;z-index:-1}
+.vault-hero .section-label{color:var(--accent)}
+.vault-category-pills{display:flex;flex-wrap:wrap;gap:7px;margin-top:17px}
+.vault-category-pills span{display:inline-flex;align-items:center;gap:5px;padding:6px 9px;border:1px solid var(--line);border-radius:999px;background:color-mix(in srgb,var(--panel2) 82%,var(--accent) 18%);font-size:10px;font-weight:750;color:var(--text)}
+.vault-toolbar{align-items:center;gap:12px}
+.vault-inventory-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 0 3px}
+.vault-inventory-filters{display:flex;gap:6px;flex-wrap:wrap}
+.vault-inventory-filters button{border:1px solid var(--line);border-radius:999px;background:var(--panel2);color:var(--muted);padding:7px 11px;font:inherit;font-size:10px;font-weight:800;cursor:pointer;transition:background .16s ease,border-color .16s ease,color .16s ease}
+.vault-inventory-filters button.active{background:color-mix(in srgb,var(--accent) 13%,var(--panel));border-color:color-mix(in srgb,var(--accent) 48%,var(--line));color:var(--text)}
+.vault-sort-label{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px;font-weight:800}
+.vault-sort-label select{min-height:34px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--panel2);color:var(--text);font:inherit;font-size:10px}
+.vault-rarity{display:inline-flex;align-items:center;white-space:nowrap;border:1px solid currentColor;border-radius:999px;padding:3px 6px;font-size:8px;font-weight:900;letter-spacing:.07em;text-transform:uppercase;opacity:.88}
+.vault-rarity.rarity-common{color:#94a3b8}
+.vault-rarity.rarity-rare{color:#38bdf8}
+.vault-rarity.rarity-epic{color:#c084fc}
+.vault-rarity.rarity-legendary{color:#fbbf24}
+.reward-card-title{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.reward-card-title strong{min-width:0}
+.vault-cosmetic-sigil{position:relative;z-index:2;display:grid!important;place-items:center;width:42px;height:42px;border:1px solid color-mix(in srgb,var(--reward-accent) 70%,white 30%);border-radius:15px;background:radial-gradient(circle at 30% 25%,color-mix(in srgb,var(--reward-accent) 78%,white 22%),color-mix(in srgb,var(--reward-accent) 48%,#111827 52%));box-shadow:0 0 0 5px color-mix(in srgb,var(--reward-accent) 9%,transparent),0 0 24px color-mix(in srgb,var(--reward-accent) 30%,transparent);color:#fff!important;font-size:26px!important}
+.vault-frame-art,.vault-effect-art{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 48%,color-mix(in srgb,var(--reward-accent) 27%,transparent),transparent 54%),linear-gradient(140deg,var(--panel2),color-mix(in srgb,var(--panel2) 74%,var(--reward-accent) 26%))!important}
+.vault-frame-art:before,.vault-effect-art:before{content:"";position:absolute;width:76px;height:76px;border:1px solid color-mix(in srgb,var(--reward-accent) 38%,transparent);border-radius:24px;transform:rotate(45deg);box-shadow:0 0 25px color-mix(in srgb,var(--reward-accent) 18%,transparent)}
+.vault-effect-art:before{border-radius:50%;transform:scale(1.05);border-style:dashed}
+.vault-alarm-art{position:relative;overflow:hidden;background:radial-gradient(circle at 50% 48%,rgba(255,255,255,.11),transparent 54%),linear-gradient(145deg,color-mix(in srgb,var(--accent) 20%,var(--panel2)),var(--panel2))!important}
+.vault-alarm-art:after{content:"";position:absolute;width:70px;height:70px;border:1px solid color-mix(in srgb,var(--accent) 34%,transparent);border-radius:50%;box-shadow:0 0 0 9px color-mix(in srgb,var(--accent) 5%,transparent),0 0 28px color-mix(in srgb,var(--accent) 18%,transparent)}
+.vault-alarm-art span{position:relative;z-index:2;font-size:30px!important}
+.vault-alarm-art small{position:absolute;bottom:8px;right:10px;z-index:2;font-size:7px;letter-spacing:.16em;font-weight:900;color:var(--muted)}
+.vault-feature-sigil{font-size:56px!important;line-height:1;position:relative;z-index:2;text-shadow:0 0 28px color-mix(in srgb,var(--reward-accent) 40%,transparent)}
+.reward-feature-art small{position:absolute;bottom:13px;left:17px;z-index:2;font-size:8px;font-weight:900;letter-spacing:.16em;color:var(--muted)}
+/* Newly added profile frames render consistently in the profile, leaderboard and public identity cards. */
+.leader-profile-avatar-frame[data-frame="frame:crystal"]::before,.public-row-avatar-frame[data-frame="frame:crystal"]::before{box-shadow:0 0 0 2px #a5f3fc,0 0 24px rgba(165,243,252,.42)}
+.leader-profile-avatar-frame[data-frame="frame:royal"]::before,.public-row-avatar-frame[data-frame="frame:royal"]::before{box-shadow:0 0 0 2px #c4b5fd,0 0 24px rgba(196,181,253,.42)}
+.leader-profile-avatar-frame[data-frame="frame:inferno"]::before,.public-row-avatar-frame[data-frame="frame:inferno"]::before{box-shadow:0 0 0 2px #f97316,0 0 24px rgba(249,115,22,.42)}
+.leader-profile-avatar-frame[data-frame="frame:celestial"]::before,.public-row-avatar-frame[data-frame="frame:celestial"]::before{box-shadow:0 0 0 2px #fde68a,0 0 26px rgba(253,230,138,.42)}
+.leader-profile-avatar-frame[data-frame="frame:shadow"]::before,.public-row-avatar-frame[data-frame="frame:shadow"]::before{box-shadow:0 0 0 2px #94a3b8,0 0 22px rgba(148,163,184,.34)}
+.leader-profile-avatar-frame[data-frame="frame:electric"]::before,.public-row-avatar-frame[data-frame="frame:electric"]::before{box-shadow:0 0 0 2px #e879f9,0 0 25px rgba(232,121,249,.42)}
+.avatar-with-frame[data-frame="frame:crystal"]{background:linear-gradient(145deg,#ecfeff,#a5f3fc 25%,#0e7490 55%,#cffafe 80%,#0891b2);filter:drop-shadow(0 2px 7px rgba(165,243,252,.3))}
+.avatar-with-frame[data-frame="frame:royal"]{background:linear-gradient(145deg,#f5d0fe,#c4b5fd 25%,#5b21b6 55%,#fef3c7 80%,#7c3aed);filter:drop-shadow(0 2px 7px rgba(196,181,253,.3))}
+.avatar-with-frame[data-frame="frame:inferno"]{background:linear-gradient(145deg,#ffedd5,#f97316 25%,#9a3412 55%,#fed7aa 80%,#ea580c);filter:drop-shadow(0 2px 7px rgba(249,115,22,.3))}
+.avatar-with-frame[data-frame="frame:celestial"]{background:linear-gradient(145deg,#fff7ed,#fde68a 25%,#a16207 55%,#fef9c3 80%,#ca8a04);filter:drop-shadow(0 2px 7px rgba(253,230,138,.3))}
+.avatar-with-frame[data-frame="frame:shadow"]{background:linear-gradient(145deg,#f1f5f9,#94a3b8 25%,#334155 55%,#cbd5e1 80%,#475569);filter:drop-shadow(0 2px 7px rgba(148,163,184,.25))}
+.avatar-with-frame[data-frame="frame:electric"]{background:linear-gradient(145deg,#fce7f3,#e879f9 25%,#86198f 55%,#f5d0fe 80%,#c026d3);filter:drop-shadow(0 2px 7px rgba(232,121,249,.3))}
+.avatar-with-frame-profile[data-frame="frame:crystal"] .avatar-with-frame-art{box-shadow:0 0 0 3px #a5f3fc,0 0 27px rgba(165,243,252,.3)}
+.avatar-with-frame-profile[data-frame="frame:royal"] .avatar-with-frame-art{box-shadow:0 0 0 3px #c4b5fd,0 0 27px rgba(196,181,253,.3)}
+.avatar-with-frame-profile[data-frame="frame:inferno"] .avatar-with-frame-art{box-shadow:0 0 0 3px #f97316,0 0 27px rgba(249,115,22,.3)}
+.avatar-with-frame-profile[data-frame="frame:celestial"] .avatar-with-frame-art{box-shadow:0 0 0 3px #fde68a,0 0 27px rgba(253,230,138,.3)}
+.avatar-with-frame-profile[data-frame="frame:shadow"] .avatar-with-frame-art{box-shadow:0 0 0 3px #94a3b8,0 0 27px rgba(148,163,184,.25)}
+.avatar-with-frame-profile[data-frame="frame:electric"] .avatar-with-frame-art{box-shadow:0 0 0 3px #e879f9,0 0 27px rgba(232,121,249,.3)}
+/* Focus effects change the actual Focus cockpit, not just the Vault preview. */
+:root[data-effect="orbit"] .focus-session-visual .focus-cockpit-orbit{border-color:rgba(129,140,248,.6);box-shadow:0 0 25px rgba(129,140,248,.18)}
+:root[data-effect="pulse"] .focus-session-visual .focus-cockpit-ring{filter:drop-shadow(0 0 16px rgba(52,211,153,.3))}
+:root[data-effect="matrix"] .focus-session-visual .focus-cockpit-orbit{border-style:dashed;border-color:rgba(163,230,53,.55)}
+:root[data-effect="nebula"] .focus-session-visual .focus-cockpit-orbit{border-color:rgba(139,92,246,.62);box-shadow:0 0 30px rgba(139,92,246,.22),inset 0 0 22px rgba(34,211,238,.12)}
+:root[data-effect="prism"] .focus-session-visual .focus-cockpit-orbit{border-color:rgba(34,211,238,.65);box-shadow:0 0 25px rgba(34,211,238,.2),0 0 42px rgba(192,132,252,.14)}
+:root[data-effect="golden"] .focus-session-visual .focus-cockpit-ring{filter:drop-shadow(0 0 18px rgba(245,158,11,.34))}
+:root[data-effect="aurora"] .focus-session-visual .focus-cockpit-orbit{border-color:rgba(52,211,153,.62);box-shadow:0 0 28px rgba(52,211,153,.2),inset 0 0 20px rgba(34,211,238,.12)}
+:root[data-effect="starfield"] .focus-session-visual .focus-cockpit-orbit{border-style:dotted;border-color:rgba(147,197,253,.68);box-shadow:0 0 24px rgba(147,197,253,.2)}
+:root[data-effect="solar"] .focus-session-visual .focus-cockpit-ring{filter:drop-shadow(0 0 22px rgba(251,146,60,.38))}
+:root[data-effect="crystal"] .focus-session-visual .focus-cockpit-orbit{border-radius:24px;border-color:rgba(165,243,252,.68);box-shadow:0 0 26px rgba(165,243,252,.22)}
+:root[data-effect="cosmic"] .focus-session-visual .focus-cockpit-orbit{border-color:rgba(192,132,252,.62);box-shadow:0 0 28px rgba(192,132,252,.22),0 0 48px rgba(34,211,238,.12)}
+@media(max-width:760px){.vault-category-pills{gap:5px}.vault-category-pills span{font-size:9px;padding:5px 7px}.vault-inventory-controls{align-items:flex-start}.vault-toolbar{align-items:stretch}.vault-sort-label{margin-left:auto}}
+@media(prefers-reduced-motion:reduce){.vault-inventory-filters button{transition:none}}
