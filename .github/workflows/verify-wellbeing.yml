@@ -9,6 +9,7 @@ on:
       - feature/focus-cockpit-refresh
       - feature/control-center-refresh
       - feature/insights-dashboard-refresh
+      - feature/challenges-refresh
   pull_request:
     branches:
       - main
