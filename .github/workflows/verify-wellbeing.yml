@@ -1,9 +1,11 @@
 name: Verify Liba Bilancia
+# Verify the current Wellbeing visual and lifecycle implementation.
 
 on:
   push:
     branches:
       - feature/wellbeing-phase1-redesign
+      - feature/wellbeing-phase2-refinement
   pull_request:
     branches:
       - main

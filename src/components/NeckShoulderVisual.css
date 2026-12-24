@@ -1,0 +1,10 @@
+.wellbeing-guided-stage:has(.wbn){grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) 72px;gap:24px}
+.wbn{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:0;padding:12px}
+.wbn svg{width:100%;max-height:340px}
+.wbn figcaption{font-size:14px;font-weight:700;color:var(--text);text-align:center}
+.wbn-halo{fill:var(--accent);opacity:.12}
+.wbn-shadow{fill:var(--text);opacity:.12}
+.wbn-chair{fill:var(--line)}
+.wbn-arrow,.wbn-focus{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.wbn-arrow{stroke:var(--text);stroke-width:4;opacity:.75}
+.wbn-focus{stroke:#f4b955;stroke-width:9}
