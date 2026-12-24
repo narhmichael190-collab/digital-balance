@@ -728,12 +728,23 @@ const EXTRA_REWARDS: Reward[] = [
   { id: 'frame:aurora', name: 'Aurora Frame', description: 'Cool aurora glow that follows your public identity.', price: 650, kind: 'frame', accent: '#34d399' },
   { id: 'frame:ember', name: 'Ember Frame', description: 'Warm ember edge for a bold public profile.', price: 800, kind: 'frame', accent: '#fb923c' },
   { id: 'frame:cyber', name: 'Cyber Frame', description: 'Electric lime profile edge with a sharp tech glow.', price: 1100, kind: 'frame', accent: '#a3e635' },
+  { id: 'frame:crystal', name: 'Crystal Frame', description: 'An icy crystalline edge with a bright glass-like shimmer.', price: 1250, kind: 'frame', accent: '#a5f3fc' },
+  { id: 'frame:royal', name: 'Royal Frame', description: 'A rich violet-and-gold frame for a regal profile finish.', price: 1450, kind: 'frame', accent: '#c4b5fd' },
+  { id: 'frame:inferno', name: 'Inferno Frame', description: 'A fiery orange edge with a warm ember glow.', price: 1350, kind: 'frame', accent: '#f97316' },
+  { id: 'frame:celestial', name: 'Celestial Frame', description: 'A soft starlit gold frame with a luminous halo.', price: 1650, kind: 'frame', accent: '#fde68a' },
+  { id: 'frame:shadow', name: 'Shadow Frame', description: 'A dark graphite frame with a cool silver outline.', price: 950, kind: 'frame', accent: '#94a3b8' },
+  { id: 'frame:electric', name: 'Electric Frame', description: 'A vivid electric-magenta edge with a charged glow.', price: 1550, kind: 'frame', accent: '#e879f9' },
   { id: 'effect:orbit', name: 'Orbit Focus', description: 'Orbit rings around the Focus timer.', price: 400, kind: 'effect', accent: '#818cf8' },
   { id: 'effect:pulse', name: 'Pulse Focus', description: 'Rhythmic focus glow while a session runs.', price: 350, kind: 'effect', accent: '#34d399' },
   { id: 'effect:matrix', name: 'Matrix Focus', description: 'Sharper scanline motion around the timer.', price: 750, kind: 'effect', accent: '#a3e635' },
   { id: 'effect:nebula', name: 'Nebula Drift', description: 'Premium multi-orb ambience that slowly shifts through the session.', price: 1200, kind: 'effect', accent: '#8b5cf6' },
   { id: 'effect:prism', name: 'Prism Bloom', description: 'A soft chromatic bloom that changes palette as focus progresses.', price: 1500, kind: 'effect', accent: '#22d3ee' },
   { id: 'effect:golden', name: 'Golden Hour', description: 'Warm breathing light that intensifies near the final stretch.', price: 1800, kind: 'effect', accent: '#f59e0b' },
+  { id: 'effect:aurora', name: 'Aurora Waves', description: 'Flowing northern-light ribbons drift around your Focus timer.', price: 1050, kind: 'effect', accent: '#34d399' },
+  { id: 'effect:starfield', name: 'Starfield', description: 'A quiet field of stars brings a little cosmic atmosphere to Focus.', price: 1350, kind: 'effect', accent: '#93c5fd' },
+  { id: 'effect:solar', name: 'Solar Flare', description: 'A warm radiant halo gives your timer a burst of energy.', price: 1450, kind: 'effect', accent: '#fb923c' },
+  { id: 'effect:crystal', name: 'Crystal Pulse', description: 'A crisp crystalline pulse ripples gently around the timer.', price: 1600, kind: 'effect', accent: '#a5f3fc' },
+  { id: 'effect:cosmic', name: 'Cosmic Rings', description: 'Layered orbital rings create a calm celestial timer scene.', price: 1750, kind: 'effect', accent: '#c084fc' },
 ];
 const rewards: Reward[] = [...THEME_CATALOG, ...EXTRA_REWARDS];
 
@@ -2395,30 +2406,27 @@ function App() {
   function focusAlarmOwnerId() { return user?.id ?? offlineProfile?.id ?? 'local'; }
 
   async function previewFocusAlarm(alarm: FocusAlarmDefinition) {
-      try {
-        const resolved = await resolveResource(alarm.soundFile);
-
-        await invoke('play_focus_alarm', {
-          path: resolved
-        });
-
-        return;
-      } catch (error) {
-        console.warn('Native Focus alarm preview failed:', error);
-      }
-
-      try {
-        const audio =
-          focusAlarmAudioRef.current ??
-          new Audio(alarm.previewPath);
-
-        audio.volume = 0.9;
-        audio.currentTime = 0;
-        await audio.play();
-      } catch (error) {
-        console.warn('Browser Focus alarm preview failed:', error);
-      }
+    // Browser playback is used for previews so a new selection can interrupt
+    // the current sound immediately. The native PowerShell preview is
+    // intentionally reserved for completion alerts because PlaySync cannot
+    // be cancelled once its child process has started.
+    const previousAudio = focusAlarmAudioRef.current;
+    if (previousAudio) {
+      previousAudio.pause();
+      previousAudio.currentTime = 0;
     }
+
+    const audio = new Audio(alarm.previewPath);
+    audio.preload = 'auto';
+    audio.volume = 0.9;
+    focusAlarmAudioRef.current = audio;
+
+    try {
+      await audio.play();
+    } catch (error) {
+      console.warn('Focus alarm preview failed:', error);
+    }
+  }
   function equipFocusAlarm(id: string) {
     const alarm = focusAlarmById(id);
     const isOwned = id === 'focus-alarm:default' || Boolean(data?.settings.ownedRewards.includes(id));
@@ -2803,7 +2811,7 @@ function App() {
 return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-')} data-view={view} onContextMenu={event=>event.preventDefault()}>
     <aside className="sidebar">
       <div className="brand-row"><div className="brand" data-onboarding-target="brand"><BrandMark />{!sidebarCollapsed&&<div><strong>Liba Bilancia</strong><span>Own your screen time.</span></div>}</div><button className="sidebar-toggle" onClick={()=>setSidebarCollapsed(v=>!v)} title={sidebarCollapsed?'Show sidebar':'Hide sidebar'} aria-label={sidebarCollapsed?'Show sidebar':'Hide sidebar'}><Icon name="menu" size={17}/></button></div>
-            <div className="sidebar-nav-scroll"><nav className="nav-list">{([['Home','grid'],['Focus','focus'],['Insights','insights'],['Control','control'],['Wellbeing','activity'],['Challenges','target'],['Season','sparkles'],['Rewards','shop'],['Leaderboard','trophy'],['Journal','book-open'],['Settings','settings']] as [View,string][]).map(([id,icon])=>{const locked=Boolean(activitySession&&id!=='Wellbeing');return <button key={id} disabled={locked} className={`nav-item ${view===id?'active':''} ${locked?'session-locked-nav':''}`} onClick={()=>go(id)} title={locked?'Finish the current wellbeing activity first':id}><Icon name={icon}/>{!sidebarCollapsed&&<span>{id}</span>}</button>})}</nav></div>
+            <div className="sidebar-nav-scroll"><nav className="nav-list">{([['Home','grid'],['Focus','focus'],['Insights','insights'],['Control','control'],['Wellbeing','activity'],['Challenges','target'],['Season','sparkles'],['Rewards','shop'],['Leaderboard','trophy'],['Journal','book-open'],['Settings','settings']] as [View,string][]).map(([id,icon])=>{const locked=Boolean(activitySession&&id!=='Wellbeing');return <button key={id} disabled={locked} className={`nav-item ${view===id?'active':''} ${locked?'session-locked-nav':''}`} onClick={()=>go(id)} title={locked?'Finish the current wellbeing activity first':id}><Icon name={icon}/>{!sidebarCollapsed&&<span>{id==='Rewards'?'Vault':id}</span>}</button>})}</nav></div>
       <div className="sidebar-progress" data-onboarding-target="daily-focus" aria-label="Daily focus progress"><div className="sidebar-progress-head"><span>Daily Focus</span><strong>{today.focus>=data.settings.dailyFocusTargetMinutes?'Complete':`${Math.round(Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100))}%`}</strong></div><div className="sidebar-progress-bar"><span style={{width:`${Math.min(100,(today.focus/Math.max(1,data.settings.dailyFocusTargetMinutes))*100)}%`}}/></div><div className="sidebar-progress-row"><span>{today.focus>=data.settings.dailyFocusTargetMinutes?'Target met - keep building':`${today.focus} / ${data.settings.dailyFocusTargetMinutes} min`}</span><strong className="sidebar-streak">Streak {streak}d</strong></div></div>
       <div className="sidebar-bottom"><div className="coin-mini"><span>{sidebarCollapsed?'Coins':'Balance Coins'}</span><strong>{formatPoints(data.settings.coins)}</strong></div><button className="pause-btn" onClick={()=>void togglePause()}>{sidebarCollapsed?(data.tracking_paused?'Resume':'Pause'):(data.tracking_paused?'Resume tracking':'Pause tracking')}</button></div>
     </aside>
@@ -2882,7 +2890,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
           </div>
 
           <div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div>
-          <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Rewards" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
+          <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Vault" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
           <span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span>
           <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><AvatarWithFrame row={{user_id:user?.id??'local-user',display_name:displayName,total_points:profilePoints,created_at:user?.created_at??'',avatar_url:profileAvatarUrl||null,equipped_frame:data.settings.equippedFrame,is_verified:profileVerified,show_online_status:profileShowOnlineStatus}} size="row"/><strong>{displayName}</strong>{profileVerified&&<VerifiedBadge size="sm"/>}</button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
         </div>
@@ -3332,7 +3340,7 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
     ['Wellbeing','activity','Wellbeing'],
     ['Journal','spark','Journal'],
     ['Challenges','trophy','Challenges'],
-    ['Rewards','shop','Rewards'],
+    ['Rewards','shop','Vault'],
   ];
 
   return <div className="content-grid home-v2">
@@ -3868,6 +3876,8 @@ class WellbeingVisualErrorBoundary extends Component<{activityId:string;children
 function RewardsPage({
   onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect'|'alarm';setFilter:(v:'theme'|'frame'|'effect'|'alarm')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
   const [exchangePoints,setExchangePoints]=useState(10);
+  const [inventoryView,setInventoryView]=useState<'all'|'owned'|'available'>('all');
+  const [sortMode,setSortMode]=useState<'featured'|'price-low'|'price-high'|'rarity'>('featured');
   const [exchangeBusy,setExchangeBusy]=useState(false);
   const exchangeCoinsNeeded=Math.max(0,Math.min(3000,Math.floor(Number(exchangePoints)||0)*10));
   const exchangeValidation=exchangePoints<1?'Enter at least 1 leaderboard point.':exchangePoints>300?'The daily exchange limit is 300 leaderboard points.':exchangeCoinsNeeded>data.settings.coins?`Insufficient Balance Coins - you have ${formatPoints(data.settings.coins)}, but need ${formatPoints(exchangeCoinsNeeded)}.`:'';
@@ -3888,11 +3898,11 @@ function RewardsPage({
       collectionRef.current?.scrollIntoView({behavior:'smooth',block:'start'});
       window.setTimeout(()=>searchRef.current?.focus(),160);
     });
-  }; const filtered=filter==='alarm'?[]:catalog.filter(r=>r.kind===filter && (!search.trim()||r.name.toLowerCase().includes(search.toLowerCase()))); const tabs=[['theme','Themes'],['frame','Frames'],['effect','Focus effects'],['alarm','Focus alarms']] as const;
-  const featured=filtered.find(r=>r.price===0) ?? filtered[0];
+  }; const filteredBase=filter==='alarm'?[]:catalog.filter(r=>r.kind===filter && (!search.trim()||r.name.toLowerCase().includes(search.toLowerCase()))); const filtered=filteredBase.filter(r=>inventoryView==='all'||(inventoryView==='owned'?(owned.has(r.id)||r.price===0):(!owned.has(r.id)&&r.price>0))).sort((a,b)=>sortMode==='price-low'?a.price-b.price:sortMode==='price-high'?b.price-a.price:sortMode==='rarity'?b.price-a.price:0); const tabs=[['theme','Themes'],['frame','Profile frames'],['effect','Focus effects'],['alarm','Alarms']] as const;
+  const featured=filtered.find(r=>r.price>0&&!owned.has(r.id)) ?? filtered[0];
   const previewInfo=(()=>{try{const raw=localStorage.getItem('liba-bilancia-theme-previews');const parsed=raw?JSON.parse(raw) as {week?:string;dates?:string[]}:{};const day=new Date();const weekday=day.getDay();const mondayOffset=weekday===0?-6:1-weekday;day.setDate(day.getDate()+mondayOffset);const week=day.toISOString().slice(0,10);const dates=parsed.week===week?(parsed.dates??[]):[];return {used:dates.length,today:dates.includes(new Date().toDateString())};}catch{return {used:0,today:false};}})();
   return <div className="rewards-page rewards-v2">
-    <section className="reward-hero panel" data-onboarding-target="rewards"><div><span className="section-label">REWARD LAB</span><h2>Build a workspace that feels like yours.</h2><p>Earn Balance Coins from Focus and wellbeing, then turn them into themes, profile frames, and Focus effects. Your visual theme follows you through Home, Focus, and the rest of the app.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Browse themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Clear search</button></div></div><div className="reward-wallet"><span>Balance Coins</span><strong>{formatPoints(data.settings.coins)}</strong><small>{owned.size} rewards owned</small></div></section>
+    <section className="reward-hero panel vault-hero" data-onboarding-target="rewards"><div><span className="section-label">THE VAULT · YOUR COSMETIC COLLECTION</span><h2>Make your Liba experience unmistakably yours.</h2><p>Discover expressive themes, profile frames, Focus effects and completion alarms. Earn Balance Coins through your progress, then unlock pieces that make every session feel a little more personal.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Explore themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Reset search</button></div><div className="vault-category-pills"><span>🎨 100 themes</span><span>🏅 12 frames</span><span>✨ 11 Focus effects</span><span>🔔 21 alarms</span></div></div><div className="reward-wallet"><span>YOUR BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>{owned.size} cosmetics collected</small></div></section>
     <div className="coin-point-exchange">
   <section className="coin-exchange-panel-v3 panel">
   <div className="coin-exchange-v3-head">
@@ -3928,11 +3938,12 @@ function RewardsPage({
 </section>
 </div>
     <section className="reward-collection panel" style={{marginTop:18, ...(filter==='alarm'?{}:{display:'none'})}}>
-      <div className="reward-toolbar-v2">
+      <div className="reward-toolbar-v2 vault-toolbar">
+        <div className="reward-tabs">{tabs.map(([id,label])=><button type="button" key={id} className={filter===id?'active':''} onClick={()=>{setFilter(id);setInventoryView('all');}}>{label}<small>{id==='alarm'?focusAlarms.length:catalog.filter(r=>r.kind===id).length}</small></button>)}</div>
         <div>
-          <span className="section-label">FOCUS COMPLETION</span>
-          <h3 style={{margin:'4px 0 2px'}}>Focus completion alarms</h3>
-          <p style={{margin:0,maxWidth:760}}>Your alarm is delivered as a native Windows notification, so it can still alert you while Liba is minimized or behind another app.</p>
+          <span className="section-label">SOUND LIBRARY · 21 SOUNDS</span>
+          <h3 style={{margin:'4px 0 2px'}}>Choose your Focus finish</h3>
+          <p style={{margin:0,maxWidth:760}}>Preview each sound before unlocking it. Your chosen alarm plays when a Focus session completes, including through the native Windows notification flow.</p>
         </div>
         <span className="mini-pill">{focusAlarmById(equippedFocusAlarmId).name} equipped</span>
       </div>
@@ -3943,7 +3954,7 @@ function RewardsPage({
           const isEquipped = equippedFocusAlarmId === alarm.id;
           const insufficient = data.settings.coins < alarm.price;
           return <article key={alarm.id} className={`reward-card-v2 ${isEquipped?'equipped':''}`}>
-            <div className="reward-card-art"><span aria-hidden="true">{alarm.glyph}</span></div>
+            <div className="reward-card-art vault-alarm-art"><span aria-hidden="true">{alarm.glyph}</span><small>SOUND</small></div>
             <div className="reward-card-copy">
               <div className="reward-card-title"><strong>{alarm.name}</strong>{isEquipped&&<em>Equipped</em>}</div>
               <p>{alarm.description}</p>
@@ -3959,9 +3970,9 @@ function RewardsPage({
         })}
       </div>
     </section>
-    <section ref={collectionRef} className="reward-collection panel" style={filter==='alarm'?{display:'none'}:undefined} id="reward-collection"><div className="reward-toolbar-v2"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>setFilter(id)}>{label}<small>{id==='alarm'?focusAlarms.length:catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your collection…" aria-label="Search rewards"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
-    {featured&&<div className="reward-feature" style={{'--reward-accent':featured.accent} as CSSProperties}><div className="reward-feature-art"><div className="reward-glow"/><span>{featured.kind==='theme'?'Theme':featured.kind==='frame'?'Frame':'Effect'}</span></div><div className="reward-feature-copy"><span className="section-label">FEATURED</span><h3>{featured.name}</h3><p>{featured.description}</p><div className="reward-feature-meta"><strong>{featured.price===0?'Free':`${featured.price.toLocaleString()} coins`}</strong>{owned.has(featured.id)||featured.price===0?<button className="primary-btn small" onClick={()=>void (featured.kind==='theme'?onApplyTheme(featured.id):onEquip(featured))}>{featured.kind==='theme'&&data.settings.theme===featured.id?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={data.settings.coins<featured.price} onClick={()=>void onBuy(featured)}>{data.settings.coins<featured.price?'Not enough coins':'Unlock'}</button>}</div></div></div>}
-    <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;const previewBaseName=reward.name.replace(/ (Core|Flux)$/,'');const previewTheme=reward.kind==='theme'?themeForIndex(themeIndexFromId(reward.id),previewBaseName):null;const rewardStyle={'--reward-accent':previewTheme?.accent??reward.accent,...(previewTheme?{'--reward-preview-bg':previewTheme.bg,'--reward-preview-panel':previewTheme.panel,'--reward-preview-panel2':previewTheme.panel2,'--reward-preview-line':previewTheme.line,'--reward-preview-accent2':previewTheme.accent2,'--reward-preview-text':previewBaseName==='Glass'?'#0f172a':'#e8eef7'}:{})} as CSSProperties;const cardClass=`reward-card-v2 ${isEquipped?'equipped':''} ${reward.kind==='theme'?'reward-theme-card':''}`;return <article key={reward.id} className={cardClass} style={rewardStyle}><div className={`reward-card-art ${reward.kind==='theme'?'reward-theme-art':''}`}>{reward.kind==='theme'?<span className="reward-theme-sigil" aria-hidden="true"><i/><b/></span>:<span>{reward.kind==='frame'?'F':'E'}</span>}</div><div className="reward-card-copy"><div className="reward-card-title"><strong>{reward.name}</strong>{isEquipped&&<em>Active</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
+    <section ref={collectionRef} className="reward-collection panel" style={filter==='alarm'?{display:'none'}:undefined} id="reward-collection"><div className="reward-toolbar-v2 vault-toolbar"><div className="reward-tabs">{tabs.map(([id,label])=><button key={id} className={filter===id?'active':''} onClick={()=>{setFilter(id);setInventoryView('all');}}>{label}<small>{id==='alarm'?focusAlarms.length:catalog.filter(r=>r.kind===id).length}</small></button>)}</div><div className="reward-search"><span aria-hidden="true">⌕</span><input ref={searchRef} value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search the Vault…" aria-label="Search Vault items"/>{search&&<button type="button" onClick={()=>setSearch('')} aria-label="Clear search">×</button>}</div></div><div className="vault-inventory-controls"><div className="vault-inventory-filters">{([['all','Everything'],['owned','Owned'],['available','Not owned']] as const).map(([id,label])=><button type="button" key={id} className={inventoryView===id?'active':''} onClick={()=>setInventoryView(id)}>{label}</button>)}</div><label className="vault-sort-label"><span>Sort</span><select value={sortMode} onChange={e=>setSortMode(e.target.value as typeof sortMode)}><option value="featured">Featured</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="rarity">Rarity</option></select></label></div><div className="reward-status-row"><span><Icon name="spark" size={14}/> {filtered.length} items shown · Paid theme previews: {previewInfo.used}/2 this week{previewInfo.today?' · used today':''}</span>{preview&&<button className="ghost-btn small" onClick={onResetPreview}>End preview</button>}</div>
+    {featured&&<div className="reward-feature" style={{'--reward-accent':featured.accent} as CSSProperties}><div className="reward-feature-art"><div className="reward-glow"/><span className="vault-feature-sigil">{featured.kind==='theme'?'✦':featured.kind==='frame'?'◇':'◉'}</span><small>{featured.kind==='theme'?'THEME':featured.kind==='frame'?'PROFILE FRAME':'FOCUS EFFECT'}</small></div><div className="reward-feature-copy"><span className="section-label">FEATURED</span><h3>{featured.name}</h3><p>{featured.description}</p><div className="reward-feature-meta"><strong>{featured.price===0?'Free':`${featured.price.toLocaleString()} coins`}</strong>{owned.has(featured.id)||featured.price===0?<button className="primary-btn small" onClick={()=>void (featured.kind==='theme'?onApplyTheme(featured.id):onEquip(featured))}>{featured.kind==='theme'&&data.settings.theme===featured.id?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={data.settings.coins<featured.price} onClick={()=>void onBuy(featured)}>{data.settings.coins<featured.price?'Not enough coins':'Unlock'}</button>}</div></div></div>}
+    <div className="reward-grid-v2">{filtered.map(reward=>{const isOwned=owned.has(reward.id)||reward.price===0;const isEquipped=reward.kind==='theme'?data.settings.theme===reward.id:reward.kind==='frame'?data.settings.equippedFrame===reward.id:data.settings.equippedEffect===reward.id;const insufficient=data.settings.coins<reward.price;const canPreview=reward.kind==='theme'&&reward.price>0&&!isOwned;const previewBlocked=previewInfo.used>=2||previewInfo.today;const previewBaseName=reward.name.replace(/ (Core|Flux)$/,'');const previewTheme=reward.kind==='theme'?themeForIndex(themeIndexFromId(reward.id),previewBaseName):null;const rewardStyle={'--reward-accent':previewTheme?.accent??reward.accent,...(previewTheme?{'--reward-preview-bg':previewTheme.bg,'--reward-preview-panel':previewTheme.panel,'--reward-preview-panel2':previewTheme.panel2,'--reward-preview-line':previewTheme.line,'--reward-preview-accent2':previewTheme.accent2,'--reward-preview-text':previewBaseName==='Glass'?'#0f172a':'#e8eef7'}:{})} as CSSProperties;const cardClass=`reward-card-v2 ${isEquipped?'equipped':''} ${reward.kind==='theme'?'reward-theme-card':''}`;return <article key={reward.id} className={cardClass} style={rewardStyle}><div className={`reward-card-art ${reward.kind==='theme'?'reward-theme-art':''} ${reward.kind==='frame'?'vault-frame-art':''} ${reward.kind==='effect'?'vault-effect-art':''}`} style={{'--reward-accent':reward.accent} as CSSProperties}>{reward.kind==='theme'?<span className="reward-theme-sigil" aria-hidden="true"><i/><b/></span>:<span className="vault-cosmetic-sigil" aria-hidden="true">{reward.kind==='frame'?'◇':'✧'}</span>}</div><div className="reward-card-copy"><div className="reward-card-title"><strong>{reward.name}</strong><span className={`vault-rarity rarity-${reward.price>=1400?'legendary':reward.price>=850?'epic':reward.price>=500?'rare':'common'}`}>{reward.price>=1400?'Legendary':reward.price>=850?'Epic':reward.price>=500?'Rare':'Common'}</span>{isEquipped&&<em>Equipped</em>}</div><p>{reward.description}</p><div className="reward-card-bottom"><span>{reward.price===0?'Free':`${reward.price.toLocaleString()} coins`}</span><div>{canPreview&&<button className="text-btn" disabled={previewBlocked} onClick={()=>onPreview(reward.id)}>{previewBlocked?'Preview used':'Preview'}</button>}{isOwned?<button className="primary-btn small" onClick={()=>void (reward.kind==='theme'?onApplyTheme(reward.id):onEquip(reward))}>{isEquipped?'Active':'Equip'}</button>:<button className="primary-btn small" disabled={insufficient} onClick={()=>void onBuy(reward)}>{insufficient?`Need ${(reward.price-data.settings.coins).toLocaleString()}`:'Unlock'}</button>}</div></div></div></article>})}</div></section>
   </div>;
 }
 
@@ -4854,7 +4865,7 @@ function ProfilePage({
           <article><div className="liba-profile-cosmetic-art effect"><span>✦</span></div><div><span>FOCUS EFFECT</span><strong>{effectReward?.name??'Clean Focus'}</strong><small>{effectReward?.description??'Your active Focus visual effect.'}</small></div></article>
           <article><div className="liba-profile-cosmetic-art alarm"><span>{alarm.glyph}</span></div><div><span>FOCUS ALARM</span><strong>{alarm.name}</strong><small>{alarm.description}</small></div></article>
         </div>
-        <p className="liba-profile-custom-note">Customization is managed in Rewards. This page shows what is equipped right now.</p>
+        <p className="liba-profile-custom-note">Customization is managed in Vault. This page shows what is equipped right now.</p>
       </section>
     </div>
 
@@ -5482,7 +5493,7 @@ function Onboarding({onDone,onNavigate,currentView}:{onDone:()=>void;onNavigate:
     {id:'insights',view:'Insights',icon:'◌',title:'See the pattern, not just the number',body:'Insights turns your tracked time into useful patterns so you can see what is helping, what is distracting, and where your habits are changing.',target:'insights',placement:'bottom'},
     {id:'wellbeing',view:'Wellbeing',icon:'🌿',title:'Take a real break',body:'Wellbeing gives you guided activities, including 3–4 minute Quick Resets for busy days. These are optional breaks, not another productivity test.',target:'quick-wellbeing',placement:'bottom'},
     {id:'challenges',view:'Challenges',icon:'🔥',title:'Turn consistency into rewards',body:'Challenges give your Focus sessions extra goals. Your streak grows from consistent Focus days, and completed challenges can earn Balance Coins.',target:'challenges',placement:'bottom'},
-    {id:'rewards',view:'Rewards',icon:'✧',title:'Spend your Balance Coins',body:'The Reward Lab is where your coins become themes, frames, and Focus effects. Your theme also changes the look and typography across the app.',target:'rewards',placement:'bottom'},
+    {id:'rewards',view:'Rewards',icon:'💎',title:'Explore your Vault',body:'The Vault is where your Balance Coins become themes, profile frames, Focus effects, and completion alarms. Your theme also changes the look and typography across the app.',target:'rewards',placement:'bottom'},
     {id:'season',view:'Season',icon:'✦',title:'Season is the long game',body:'Season Points track your verified progress toward the current Season finale. The Season page shows the goal, milestones, and final reward.',target:'season',placement:'bottom'},
     {id:'leaderboard',view:'Leaderboard',icon:'🏆',title:'See where you stand',body:'The leaderboard compares verified progress with other Liba Bilancia members. Your rank is about the habits you build, not how many coins you spend.',target:'leaderboard',placement:'bottom'},
     {id:'journal',view:'Journal',icon:'📖',title:'Keep a private space',body:'Your journal is encrypted on this device. Your passphrase is never stored, so keep it somewhere safe—you cannot recover an encrypted journal without it.',target:'journal',placement:'bottom'},
