@@ -5294,8 +5294,6 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   const [lockoutClock,setLockoutClock]=useState(()=>Date.now());
   const unlockLockRemaining=Math.max(0,unlockGuard.lockedUntil-lockoutClock);
   const [search, setSearch] = useState('');
-  const [filterMood, setFilterMood] = useState<'All' | JournalMood>('All');
-  const [entrySort, setEntrySort] = useState<'newest' | 'oldest' | 'title'>('newest');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -5331,13 +5329,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   const visibleEntries = entries
     .slice()
-    .filter(entry => filterMood === 'All' || entry.mood === filterMood)
-    .filter(entry => !search.trim() || `${entry.title} ${entry.body} ${entry.mood}`.toLowerCase().includes(search.trim().toLowerCase()))
-    .sort((a, b) => entrySort === 'oldest'
-      ? a.updatedAt.localeCompare(b.updatedAt)
-      : entrySort === 'title'
-        ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
-        : b.updatedAt.localeCompare(a.updatedAt));
+    .filter(entry => !search.trim() || `${entry.title} ${entry.body} ${entry.mood}`.toLowerCase().includes(search.trim().toLowerCase()));
   const selectedEntry = editingId ? entries.find(entry => entry.id === editingId) ?? null : null;
 
   function clearDraft() {
@@ -5468,7 +5460,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   if (!unlocked) {
     return <div className="journal-page">
-      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover}>
+      <section className="journal-lock-card panel" data-journal-cover={effectiveCosmetics.cover}>
         <div className="journal-lock-icon" aria-hidden="true">🔐</div>
         <span className="section-label">PRIVATE JOURNAL</span>
         <h2>{vault ? 'Welcome back to your journal.' : 'A space that stays yours.'}</h2>
@@ -5506,14 +5498,10 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
     </section>}
     <div className="journal-workspace">
       <aside className="journal-library panel">
-        <div className="journal-library-head"><div><span className="section-label">YOUR ENTRIES</span><strong>{visibleEntries.length} of {entries.length} {entries.length===1?'entry':'entries'}</strong></div><span className="journal-library-count">📖 {entries.length}</span></div>
-        <input className="journal-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search title, mood or words…" aria-label="Search journal entries"/>
-        <div className="journal-filter-row">
-          <label className="journal-filter-control"><span>MOOD</span><SmartSelect value={filterMood} onChange={value=>setFilterMood(value as 'All'|JournalMood)} options={[{value:'All',label:'All moods'},...JOURNAL_MOODS.map(mood=>({value:mood.id,label:`${mood.emoji} ${mood.label}`}))]} ariaLabel="Filter entries by mood"/></label>
-          <label className="journal-filter-control"><span>SORT BY</span><SmartSelect value={entrySort} onChange={value=>setEntrySort(value as 'newest'|'oldest'|'title')} options={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'},{value:'title',label:'Title A–Z'}]} ariaLabel="Sort journal entries"/></label>
-        </div>
+        <div className="journal-library-head"><div><span className="section-label">YOUR ENTRIES</span><strong>{entries.length} {entries.length===1?'entry':'entries'}</strong></div></div>
+        <input className="journal-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your entries…" aria-label="Search journal entries"/>
         <div className="journal-entry-list">
-          {visibleEntries.length ? visibleEntries.map(entry=><button type="button" key={entry.id} className={`journal-entry-item ${editingId===entry.id?'selected':''}`} onClick={()=>openEntry(entry)}><span className="journal-entry-topline"><strong>{entry.title}</strong><small>{dateLabel(entry.updatedAt)}</small></span><span className="journal-entry-mood">{journalMoodMeta(entry.mood).emoji} {journalMoodMeta(entry.mood).label}</span><span className="journal-entry-excerpt">{entry.body.replace(/\s+/g,' ').slice(0,105)}</span></button>) : <div className="journal-empty-list">{entries.length?'No entries match these filters.':'No entries yet. Start with a thought, a win, or something you want to remember.'}</div>}
+          {visibleEntries.length ? visibleEntries.map(entry=><button type="button" key={entry.id} className={`journal-entry-item ${editingId===entry.id?'selected':''}`} onClick={()=>openEntry(entry)}><span className="journal-entry-topline"><strong>{entry.title}</strong><small>{dateLabel(entry.updatedAt)}</small></span><span className="journal-entry-mood">{journalMoodMeta(entry.mood).emoji} {journalMoodMeta(entry.mood).label}</span><span className="journal-entry-excerpt">{entry.body.replace(/\\s+/g,' ').slice(0,105)}</span></button>) : <div className="journal-empty-list">{entries.length?'No entries match that search.':'No entries yet. Start with a thought, a win, or something you want to remember.'}</div>}
         </div>
       </aside>
       <section className="journal-editor panel" data-journal-cover={effectiveCosmetics.cover} data-journal-background={effectiveCosmetics.background} data-journal-font={effectiveCosmetics.font}>
