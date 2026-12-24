@@ -5222,16 +5222,26 @@ const JOURNAL_COSMETICS: JournalCosmetic[] = [
   {id:'background-aurora',kind:'background',name:'Aurora Glass',description:'A cool glassy page with an aurora wash around the edges.',price:300},
   {id:'background-starlight',kind:'background',name:'Starlight',description:'A midnight page with tiny luminous guide points.',price:320},
   {id:'background-rose',kind:'background',name:'Rose Atelier',description:'Warm blush paper with a soft editorial finish.',price:280},
-  {id:'font-system',kind:'font',name:'System',description:'The default crisp interface font.',price:0},
-  {id:'font-serif',kind:'font',name:'Serif',description:'A reflective book-like journal voice.',price:70},
-  {id:'font-rounded',kind:'font',name:'Rounded',description:'Friendly and relaxed without feeling childish.',price:120},
-  {id:'font-mono',kind:'font',name:'Mono',description:'A focused typewriter feel for notes and logs.',price:100},
-  {id:'font-writer',kind:'font',name:'Writer',description:'A softer handwritten-style system stack.',price:160},
-  {id:'font-editorial',kind:'font',name:'Editorial',description:'A refined literary serif for thoughtful entries.',price:240},
-  {id:'font-notebook',kind:'font',name:'Notebook',description:'A relaxed handwritten feel for everyday pages.',price:280},
-  {id:'font-garamond',kind:'font',name:'Garamond',description:'A classic book face with graceful letterforms.',price:320},
-  {id:'font-handwritten',kind:'font',name:'Handwritten',description:'A personal pen-and-paper feel for reflective notes.',price:340},
-  {id:'font-typewriter',kind:'font',name:'Typewriter',description:'A crisp vintage mono face for focused logs.',price:300},
+  {id:'background-sunset',kind:'background',name:'Sunset Wash',description:'A warm peach-and-amber page for bright reflections.',price:300},
+  {id:'background-ocean',kind:'background',name:'Ocean Depths',description:'A cool blue writing surface with a quiet tidal glow.',price:320},
+  {id:'background-meadow',kind:'background',name:'Meadow',description:'A soft botanical green page with gentle organic tones.',price:300},
+  {id:'background-parchment',kind:'background',name:'Antique Parchment',description:'A richly warmed, bookish paper surface.',price:340},
+  {id:'background-lavender',kind:'background',name:'Lavender Haze',description:'A dreamy lilac page with a calm violet wash.',price:340},
+  {id:'font-system',kind:'font',name:'System',description:'Clean, crisp and quietly modern.',price:0},
+  {id:'font-serif',kind:'font',name:'Palatino',description:'An elegant book serif with open, graceful shapes.',price:100},
+  {id:'font-rounded',kind:'font',name:'Trebuchet',description:'A friendly humanist sans with a warm personality.',price:140},
+  {id:'font-mono',kind:'font',name:'Consolas',description:'A precise developer-style typeface for clean logs.',price:120},
+  {id:'font-writer',kind:'font',name:'Segoe Script',description:'A flowing handwritten look for personal reflections.',price:220},
+  {id:'font-editorial',kind:'font',name:'Cambria',description:'A polished editorial serif with confident structure.',price:240},
+  {id:'font-notebook',kind:'font',name:'Comic Notebook',description:'A casual handwritten-style face with playful character.',price:260},
+  {id:'font-garamond',kind:'font',name:'Garamond',description:'A timeless literary face with delicate contrast.',price:320},
+  {id:'font-handwritten',kind:'font',name:'Pen & Ink',description:'A softer script-inspired look for expressive pages.',price:360},
+  {id:'font-typewriter',kind:'font',name:'Courier Prime',description:'A vintage typewriter rhythm with unmistakable spacing.',price:300},
+  {id:'font-bodoni',kind:'font',name:'Bodoni Luxe',description:'High-contrast fashion-editorial lettering.',price:420},
+  {id:'font-calligraphy',kind:'font',name:'Calligraphy',description:'A flowing script for beautifully personal entries.',price:440},
+  {id:'font-modernist',kind:'font',name:'Modernist',description:'Geometric, minimal and gallery-clean.',price:380},
+  {id:'font-classic',kind:'font',name:'Book Antiqua',description:'A warm old-world book face with soft character.',price:360},
+  {id:'font-grotesk',kind:'font',name:'Grotesk',description:'A bold, contemporary magazine-style sans.',price:380},
 ];
 const JOURNAL_COSMETIC_DEFAULTS: JournalCosmeticsState = {cover:'cover-classic',background:'background-clean',font:'font-system',owned:['cover-classic','background-clean','font-system']};
 function journalCosmeticsStorageKey(userId:string){return `${JOURNAL_COSMETICS_KEY}:${userId}`;}
@@ -5267,6 +5277,8 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   const [lockoutClock,setLockoutClock]=useState(()=>Date.now());
   const unlockLockRemaining=Math.max(0,unlockGuard.lockedUntil-lockoutClock);
   const [search, setSearch] = useState('');
+  const [filterMood, setFilterMood] = useState<'All' | JournalMood>('All');
+  const [entrySort, setEntrySort] = useState<'newest' | 'oldest' | 'title'>('newest');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [draftTitle, setDraftTitle] = useState('');
@@ -5302,8 +5314,13 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   const visibleEntries = entries
     .slice()
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .filter(entry => !search.trim() || `${entry.title} ${entry.body} ${entry.mood}`.toLowerCase().includes(search.toLowerCase()));
+    .filter(entry => filterMood === 'All' || entry.mood === filterMood)
+    .filter(entry => !search.trim() || `${entry.title} ${entry.body} ${entry.mood}`.toLowerCase().includes(search.trim().toLowerCase()))
+    .sort((a, b) => entrySort === 'oldest'
+      ? a.updatedAt.localeCompare(b.updatedAt)
+      : entrySort === 'title'
+        ? a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })
+        : b.updatedAt.localeCompare(a.updatedAt));
   const selectedEntry = editingId ? entries.find(entry => entry.id === editingId) ?? null : null;
 
   function clearDraft() {
@@ -5472,10 +5489,14 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
     </section>}
     <div className="journal-workspace">
       <aside className="journal-library panel">
-        <div className="journal-library-head"><div><span className="section-label">YOUR ENTRIES</span><strong>{entries.length} {entries.length===1?'entry':'entries'}</strong></div></div>
-        <input className="journal-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your entries…" aria-label="Search journal entries"/>
+        <div className="journal-library-head"><div><span className="section-label">YOUR ENTRIES</span><strong>{visibleEntries.length} of {entries.length} {entries.length===1?'entry':'entries'}</strong></div><span className="journal-library-count">📖 {entries.length}</span></div>
+        <input className="journal-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search title, mood or words…" aria-label="Search journal entries"/>
+        <div className="journal-filter-row">
+          <label className="journal-filter-control"><span>MOOD</span><SmartSelect value={filterMood} onChange={value=>setFilterMood(value as 'All'|JournalMood)} options={[{value:'All',label:'All moods'},...JOURNAL_MOODS.map(mood=>({value:mood.id,label:`${mood.emoji} ${mood.label}`}))]} ariaLabel="Filter entries by mood"/></label>
+          <label className="journal-filter-control"><span>SORT BY</span><SmartSelect value={entrySort} onChange={value=>setEntrySort(value as 'newest'|'oldest'|'title')} options={[{value:'newest',label:'Newest first'},{value:'oldest',label:'Oldest first'},{value:'title',label:'Title A–Z'}]} ariaLabel="Sort journal entries"/></label>
+        </div>
         <div className="journal-entry-list">
-          {visibleEntries.length ? visibleEntries.map(entry=><button type="button" key={entry.id} className={`journal-entry-item ${editingId===entry.id?'selected':''}`} onClick={()=>openEntry(entry)}><span className="journal-entry-topline"><strong>{entry.title}</strong><small>{dateLabel(entry.updatedAt)}</small></span><span className="journal-entry-mood">{journalMoodMeta(entry.mood).emoji} {journalMoodMeta(entry.mood).label}</span><span className="journal-entry-excerpt">{entry.body.replace(/\s+/g,' ').slice(0,105)}</span></button>) : <div className="journal-empty-list">{entries.length?'No entries match that search.':'No entries yet. Start with a thought, a win, or something you want to remember.'}</div>}
+          {visibleEntries.length ? visibleEntries.map(entry=><button type="button" key={entry.id} className={`journal-entry-item ${editingId===entry.id?'selected':''}`} onClick={()=>openEntry(entry)}><span className="journal-entry-topline"><strong>{entry.title}</strong><small>{dateLabel(entry.updatedAt)}</small></span><span className="journal-entry-mood">{journalMoodMeta(entry.mood).emoji} {journalMoodMeta(entry.mood).label}</span><span className="journal-entry-excerpt">{entry.body.replace(/\\s+/g,' ').slice(0,105)}</span></button>) : <div className="journal-empty-list">{entries.length?'No entries match these filters.':'No entries yet. Start with a thought, a win, or something you want to remember.'}</div>}
         </div>
       </aside>
       <section className="journal-editor panel" data-journal-cover={effectiveCosmetics.cover} data-journal-background={effectiveCosmetics.background} data-journal-font={effectiveCosmetics.font}>
