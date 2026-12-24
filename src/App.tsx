@@ -5243,6 +5243,23 @@ const JOURNAL_COSMETICS: JournalCosmetic[] = [
   {id:'font-classic',kind:'font',name:'Book Antiqua',description:'A warm old-world book face with soft character.',price:360},
   {id:'font-grotesk',kind:'font',name:'Grotesk',description:'A bold, contemporary magazine-style sans.',price:380},
 ];
+const JOURNAL_FONT_PREVIEW_STACKS: Record<string,string> = {
+  'font-system':'"Segoe UI",Arial,sans-serif',
+  'font-serif':'"Palatino Linotype",Palatino,Georgia,serif',
+  'font-rounded':'"Trebuchet MS",Arial,sans-serif',
+  'font-mono':'Consolas,"Courier New",monospace',
+  'font-writer':'"Segoe Script","Segoe Print",cursive',
+  'font-editorial':'Cambria,Georgia,serif',
+  'font-notebook':'"Comic Sans MS","Segoe Print",cursive',
+  'font-garamond':'Garamond,"Palatino Linotype",Georgia,serif',
+  'font-handwritten':'"Segoe Print","Bradley Hand",cursive',
+  'font-typewriter':'"Courier New",Consolas,monospace',
+  'font-bodoni':'"Bodoni MT",Didot,"Times New Roman",serif',
+  'font-calligraphy':'"Segoe Script","Brush Script MT",cursive',
+  'font-modernist':'"Century Gothic","Arial",sans-serif',
+  'font-classic':'"Book Antiqua","Palatino Linotype",serif',
+  'font-grotesk':'"Franklin Gothic Medium","Arial",sans-serif',
+};
 const JOURNAL_COSMETIC_DEFAULTS: JournalCosmeticsState = {cover:'cover-classic',background:'background-clean',font:'font-system',owned:['cover-classic','background-clean','font-system']};
 function journalCosmeticsStorageKey(userId:string){return `${JOURNAL_COSMETICS_KEY}:${userId}`;}
 function readJournalCosmetics(userId:string):JournalCosmeticsState{
@@ -5451,7 +5468,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   if (!unlocked) {
     return <div className="journal-page">
-      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover} data-journal-background={cosmetics.background} data-journal-font={cosmetics.font}>
+      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover}>
         <div className="journal-lock-icon" aria-hidden="true">🔐</div>
         <span className="section-label">PRIVATE JOURNAL</span>
         <h2>{vault ? 'Welcome back to your journal.' : 'A space that stays yours.'}</h2>
@@ -5481,7 +5498,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
       <div className="journal-customizer-head"><div><span className="section-label">JOURNAL CUSTOMIZATION</span><h3>Make your pages feel like yours.</h3><p>Preview any style first. Unlock it with Balance Coins when you are ready.</p></div>{cosmeticPreviewId&&<button type="button" className="ghost-btn small" onClick={()=>setCosmeticPreviewId(null)}>Clear preview</button>}</div>
       <div className="journal-customizer-tabs" role="tablist" aria-label="Journal customization">{(['cover','background','font'] as JournalCosmeticKind[]).map(kind=><button key={kind} type="button" className={customizerTab===kind?'active':''} onClick={()=>setCustomizerTab(kind)} role="tab" aria-selected={customizerTab===kind}>{kind==='cover'?'Covers':kind==='background'?'Pages':'Fonts'}</button>)}</div>
       <div className="journal-cosmetic-grid">{cosmeticGroups.map(item=>{const owned=ownedCosmetics.has(item.id);const active=item.id===(item.kind==='cover'?cosmetics.cover:item.kind==='background'?cosmetics.background:cosmetics.font);const previewing=cosmeticPreviewId===item.id;return <article className={`journal-cosmetic-card ${active?'active':''} ${previewing?'previewing':''}`} key={item.id}>
-        <button type="button" className={`journal-cosmetic-art ${item.id}`} onClick={()=>setCosmeticPreviewId(item.id)} aria-label={`Preview ${item.name}`}><span>{item.kind==='cover'?'✦':item.kind==='background'?'▦':'Aa'}</span></button>
+        <button type="button" className={`journal-cosmetic-art ${item.id}`} onClick={()=>setCosmeticPreviewId(item.id)} aria-label={`Preview ${item.name}`}><span style={item.kind==='font'?{fontFamily:JOURNAL_FONT_PREVIEW_STACKS[item.id]||'inherit'}:undefined}>{item.kind==='cover'?'✦':item.kind==='background'?'▦':'Ag'}</span></button>
         <div className="journal-cosmetic-copy"><strong>{item.name}</strong><small>{item.description}</small></div>
         <div className="journal-cosmetic-meta"><span>{owned?'Owned':item.price===0?'Free':`${item.price.toLocaleString()} coins`}</span>{active?<button type="button" className="ghost-btn small" disabled>Equipped</button>:owned?<button type="button" className="ghost-btn small" onClick={()=>equipJournalCosmetic(item)}>Equip</button>:<button type="button" className="primary-btn small" disabled={cosmeticBusy} onClick={()=>void unlockJournalCosmetic(item)}>{cosmeticBusy?'Unlocking…':'Unlock'}</button>}</div>
       </article>})}</div>
