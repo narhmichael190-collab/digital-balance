@@ -1,14 +1,16 @@
 name: Verify Liba Bilancia
-# Verify the current Wellbeing visual and lifecycle implementation.
+# Verify the current app frontend and native implementation.
 
 on:
   push:
     branches:
       - feature/wellbeing-phase1-redesign
       - feature/wellbeing-phase2-refinement
+      - feature/focus-cockpit-refresh
   pull_request:
     branches:
       - main
+      - feature/wellbeing-phase2-refinement
 
 permissions:
   contents: read
