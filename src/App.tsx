@@ -5434,7 +5434,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   if (!unlocked) {
     return <div className="journal-page">
-      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover}>
+      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover} data-journal-background={cosmetics.background} data-journal-font={cosmetics.font}>
         <div className="journal-lock-icon" aria-hidden="true">🔐</div>
         <span className="section-label">PRIVATE JOURNAL</span>
         <h2>{vault ? 'Welcome back to your journal.' : 'A space that stays yours.'}</h2>
