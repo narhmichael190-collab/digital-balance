@@ -3878,7 +3878,8 @@ class WellbeingVisualErrorBoundary extends Component<{activityId:string;children
 
 function RewardsPage({
   onExchange,data,rewards:catalog,filter,setFilter,search,setSearch,preview,onPreview,onBuy,onEquip,onApplyTheme,onResetPreview,focusAlarms,equippedFocusAlarmId,onPreviewFocusAlarm,onBuyFocusAlarm,onEquipFocusAlarm}:{data:TrackerData;rewards:Reward[];filter:'theme'|'frame'|'effect'|'alarm';setFilter:(v:'theme'|'frame'|'effect'|'alarm')=>void;search:string;setSearch:(v:string)=>void;preview:string|null;onPreview:(id:string)=>void;onBuy:(r:Reward)=>Promise<void>;onEquip:(r:Reward)=>Promise<void>;onApplyTheme:(id:string)=>Promise<void>;onResetPreview:()=>void;onExchange:(coins:number)=>Promise<void>;focusAlarms:FocusAlarmDefinition[];equippedFocusAlarmId:string;onPreviewFocusAlarm:(alarm:FocusAlarmDefinition)=>void;onBuyFocusAlarm:(alarm:FocusAlarmDefinition)=>Promise<void>;onEquipFocusAlarm:(id:string)=>void}) {
-  const [exchangePoints,setExchangePoints]=useState(10);\n  const [inventoryView,setInventoryView]=useState<'all'|'owned'|'available'>('all');\n  const [sortMode,setSortMode]=useState<'featured'|'price-low'|'price-high'|'rarity'>('featured');
+  const [exchangePoints,setExchangePoints]=useState(10);
+  const [inventoryView,setInventoryView]=useState<'all'|'owned'|'available'>('all');\n  const [sortMode,setSortMode]=useState<'featured'|'price-low'|'price-high'|'rarity'>('featured');
   const [exchangeBusy,setExchangeBusy]=useState(false);
   const exchangeCoinsNeeded=Math.max(0,Math.min(3000,Math.floor(Number(exchangePoints)||0)*10));
   const exchangeValidation=exchangePoints<1?'Enter at least 1 leaderboard point.':exchangePoints>300?'The daily exchange limit is 300 leaderboard points.':exchangeCoinsNeeded>data.settings.coins?`Insufficient Balance Coins - you have ${formatPoints(data.settings.coins)}, but need ${formatPoints(exchangeCoinsNeeded)}.`:'';
@@ -3900,10 +3901,10 @@ function RewardsPage({
       window.setTimeout(()=>searchRef.current?.focus(),160);
     });
   }; const filteredBase=filter==='alarm'?[]:catalog.filter(r=>r.kind===filter && (!search.trim()||r.name.toLowerCase().includes(search.toLowerCase()))); const filtered=filteredBase.filter(r=>inventoryView==='all'||(inventoryView==='owned'?(owned.has(r.id)||r.price===0):(!owned.has(r.id)&&r.price>0))).sort((a,b)=>sortMode==='price-low'?a.price-b.price:sortMode==='price-high'?b.price-a.price:sortMode==='rarity'?b.price-a.price:0); const tabs=[['theme','Themes'],['frame','Profile frames'],['effect','Focus effects'],['alarm','Alarms']] as const;
-  const featured=filtered.find(r=>r.price===0) ?? filtered[0];
+  const featured=filtered.find(r=>r.price>0&&!owned.has(r.id)) ?? filtered[0];
   const previewInfo=(()=>{try{const raw=localStorage.getItem('liba-bilancia-theme-previews');const parsed=raw?JSON.parse(raw) as {week?:string;dates?:string[]}:{};const day=new Date();const weekday=day.getDay();const mondayOffset=weekday===0?-6:1-weekday;day.setDate(day.getDate()+mondayOffset);const week=day.toISOString().slice(0,10);const dates=parsed.week===week?(parsed.dates??[]):[];return {used:dates.length,today:dates.includes(new Date().toDateString())};}catch{return {used:0,today:false};}})();
   return <div className="rewards-page rewards-v2">
-    <section className="reward-hero panel vault-hero" data-onboarding-target="rewards"><div><span className="section-label">THE VAULT · YOUR COSMETIC COLLECTION</span><h2>Make your Liba experience unmistakably yours.</h2><p>Discover expressive themes, profile frames, Focus effects and completion alarms. Earn Balance Coins through your progress, then unlock pieces that make every session feel a little more personal.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Explore themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Reset search</button></div><div className="vault-category-pills"><span>🎨 100 themes</span><span>🏅 Profile frames</span><span>✨ Focus effects</span><span>🔔 21 alarms</span></div></div><div className="reward-wallet"><span>YOUR BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>{owned.size} cosmetics collected</small></div></section>
+    <section className="reward-hero panel vault-hero" data-onboarding-target="rewards"><div><span className="section-label">THE VAULT · YOUR COSMETIC COLLECTION</span><h2>Make your Liba experience unmistakably yours.</h2><p>Discover expressive themes, profile frames, Focus effects and completion alarms. Earn Balance Coins through your progress, then unlock pieces that make every session feel a little more personal.</p><div className="reward-hero-actions"><button type="button" className="primary-btn" onClick={browseThemes}>Explore themes</button><button type="button" className="ghost-btn" onClick={clearSearch}>Reset search</button></div><div className="vault-category-pills"><span>🎨 100 themes</span><span>🏅 12 frames</span><span>✨ 11 Focus effects</span><span>🔔 21 alarms</span></div></div><div className="reward-wallet"><span>YOUR BALANCE</span><strong>{formatPoints(data.settings.coins)}</strong><small>{owned.size} cosmetics collected</small></div></section>
     <div className="coin-point-exchange">
   <section className="coin-exchange-panel-v3 panel">
   <div className="coin-exchange-v3-head">
@@ -3941,9 +3942,9 @@ function RewardsPage({
     <section className="reward-collection panel" style={{marginTop:18, ...(filter==='alarm'?{}:{display:'none'})}}>
       <div className="reward-toolbar-v2">
         <div>
-          <span className="section-label">FOCUS COMPLETION</span>
-          <h3 style={{margin:'4px 0 2px'}}>Focus completion alarms</h3>
-          <p style={{margin:0,maxWidth:760}}>Your alarm is delivered as a native Windows notification, so it can still alert you while Liba is minimized or behind another app.</p>
+          <span className="section-label">SOUND LIBRARY · 21 SOUNDS</span>
+          <h3 style={{margin:'4px 0 2px'}}>Choose your Focus finish</h3>
+          <p style={{margin:0,maxWidth:760}}>Preview each sound before unlocking it. Your chosen alarm plays when a Focus session completes, including through the native Windows notification flow.</p>
         </div>
         <span className="mini-pill">{focusAlarmById(equippedFocusAlarmId).name} equipped</span>
       </div>
