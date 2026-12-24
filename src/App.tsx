@@ -3402,7 +3402,6 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
         </div>
       </article>
     </section>
-    </div>
   </div>;
 }
 
