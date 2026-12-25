@@ -1330,6 +1330,7 @@ function App() {
   const [profileVerified, setProfileVerified] = useState(false);
   const [profileShowOnlineStatus, setProfileShowOnlineStatus] = useState(true);
   const [profileReturnView, setProfileReturnView] = useState<View>('Home');
+  const [settingsActiveSection, setSettingsActiveSection] = useState('appearance');
   const [showOnboarding, setShowOnboarding] = useState(false);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
   const [offlineProfile, setOfflineProfile] = useState<OfflineProfileSnapshot | null>(() => readOfflineProfile());
@@ -2962,7 +2963,9 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
         profileShowOnlineStatus={profileShowOnlineStatus}
         onProfileOnlineStatusChange={changeProfileOnlineStatus}
         onRestartWorkshop={restartWorkshop}
-        onOpenProfile={()=>go('Profile')}
+        onOpenProfile={()=>{setProfileReturnView('Settings');setSettingsActiveSection('profile');setPaletteOpen(false);setNotificationsOpen(false);void refreshLeaderboard();void refreshSeasonProgress();setView('Profile');}}
+        settingsActiveSection={settingsActiveSection}
+        setSettingsActiveSection={setSettingsActiveSection}
       />}
     </main>
 
@@ -5039,16 +5042,16 @@ function ChangePasswordDialog({user,onClose}:{user:User;onClose:()=>void}){
 
 
 function SettingsPage({
-  data,setData,user,appearance,onAppearanceChange,onCheckForUpdates,updateCheckBusy,profileShowOnlineStatus,onProfileOnlineStatusChange,onRestartWorkshop,onOpenProfile,
+  data,setData,user,appearance,onAppearanceChange,onCheckForUpdates,updateCheckBusy,profileShowOnlineStatus,onProfileOnlineStatusChange,onRestartWorkshop,onOpenProfile,settingsActiveSection,setSettingsActiveSection,
 }:{
   data:TrackerData; setData:(data:TrackerData)=>void; user:User|null; appearance:AppearancePreference; onAppearanceChange:(value:AppearancePreference)=>void;
-  onCheckForUpdates:()=>Promise<void>; updateCheckBusy:boolean; profileShowOnlineStatus:boolean; onProfileOnlineStatusChange:(enabled:boolean)=>Promise<void>; onRestartWorkshop:()=>void; onOpenProfile:()=>void;
+  onCheckForUpdates:()=>Promise<void>; updateCheckBusy:boolean; profileShowOnlineStatus:boolean; onProfileOnlineStatusChange:(enabled:boolean)=>Promise<void>; onRestartWorkshop:()=>void; onOpenProfile:()=>void; settingsActiveSection:string; setSettingsActiveSection:(section:string)=>void;
 }){
   const [busy,setBusy]=useState(false);
   const [appVersion,setAppVersion]=useState('—');
   const [diagnosticNotice,setDiagnosticNotice]=useState('');
-  const [activeSection,setActiveSection]=useState('appearance');
-  const [expandedGroup,setExpandedGroup]=useState('general');
+  const [activeSection,setActiveSection]=useState(settingsActiveSection);
+  const [expandedGroup,setExpandedGroup]=useState(settingsActiveSection==='profile'?'account':'general');
   useEffect(()=>{let alive=true;void getVersion().then(version=>{if(alive)setAppVersion(version)}).catch(()=>{});return()=>{alive=false}},[]);
   async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
   const groups=[
@@ -5072,8 +5075,9 @@ function SettingsPage({
     stability:'Tools that help investigate crashes and keep the app healthy.',
   };
   function selectItem(id:string){
-    if(id==='profile'){onOpenProfile();return;}
     setActiveSection(id);
+    setSettingsActiveSection(id);
+    if(id==='profile'){onOpenProfile();return;}
     const parent=groups.find(group=>group.items.some(item=>item.id===id));
     if(parent)setExpandedGroup(parent.id);
   }
@@ -5096,6 +5100,7 @@ function SettingsPage({
     </aside>
     <section className="settings-content">
       <header className="settings-content-header"><div><span className="section-label">SETTINGS / {activeItem?.label.toUpperCase()}</span><h1>{sectionTitle}</h1><p>{sectionDescriptions[activeSection]}</p></div>{busy&&<span className="mini-pill">Saving…</span>}</header>
+      {activeSection==='profile'&&<div className="settings-section-stack"><section className="panel"><div className="panel-head"><div><span className="section-label">ACCOUNT / PROFILE</span><h3>Your Liba Bilancia profile</h3></div><span className="settings-feature-emoji">✨</span></div><p className="muted-copy">Your profile is managed in one place, whether you open it from Settings or the shortcut in the top bar.</p><button type="button" className="primary-btn small" onClick={onOpenProfile}>Open profile</button></section></div>}
       {activeSection==='appearance'&&<div className="settings-section-stack">
         <section className="panel settings-feature-panel" data-onboarding-target="settings-appearance"><div className="panel-head"><div><span className="section-label">APPEARANCE STUDIO</span><h3>Choose your workspace look</h3></div><span className="settings-feature-emoji">🎨</span></div><p className="muted-copy">Pick a light or dark workspace, or let Liba Bilancia follow your Windows appearance.</p><div className="appearance-options" role="group" aria-label="App appearance">{([['light','Light'],['dark','Dark'],['system','System']] as [AppearancePreference,string][]).map(([value,label])=><button type="button" key={value} className={appearance===value?'selected':''} aria-pressed={appearance===value} onClick={()=>onAppearanceChange(value)}><span className={'appearance-swatch '+value}/><strong>{label}</strong><small>{value==='system'?'Follow Windows':value==='light'?'Bright surfaces':'Low-light surfaces'}</small></button>)}</div><p className="appearance-note">Reward themes still change accent colours and typography. Your appearance choice always controls the background and panels, so rewards will not force dark mode.</p></section>
       </div>}
