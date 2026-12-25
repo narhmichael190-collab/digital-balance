@@ -1,4 +1,4 @@
--- DRAFT: not applied to production. Closes Season 1 at 2026-12-28 23:59:59 UTC.
+-- Applied to production on 2026-12-25. Closes Season 1 at 2026-12-28 23:59:59 UTC.
 -- Sessions finished by then may still sync for 72 hours. Lifetime points are unaffected.
 begin;
 create table if not exists public.seasons (
