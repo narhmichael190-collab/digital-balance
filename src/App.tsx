@@ -5077,7 +5077,6 @@ function SettingsPage({
   function selectItem(id:string){
     setActiveSection(id);
     setSettingsActiveSection(id);
-    if(id==='profile'){onOpenProfile();return;}
     const parent=groups.find(group=>group.items.some(item=>item.id===id));
     if(parent)setExpandedGroup(parent.id);
   }
