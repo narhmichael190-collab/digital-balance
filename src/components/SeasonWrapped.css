@@ -1,0 +1,19 @@
+.wr{position:fixed;inset:0;z-index:10000;overflow:hidden;display:flex;flex-direction:column;align-items:center;padding:20px;color:#fff;background:linear-gradient(#171a4a,#4a2f73 55%,#c4607a)}
+.wr-bars{display:flex;gap:6px;width:min(680px,100%)}
+.wr-bars i{flex:1;height:5px;border-radius:3px;background:#ffffff40}
+.wr-bars i.is-on{background:#fff}
+.wr-sun{position:absolute;left:calc(50% - 35vmin);width:70vmin;height:70vmin;border-radius:50%;background:radial-gradient(#fff2c4,#ffc773 55%,#f4896c);box-shadow:0 0 90px #ffb477aa;transition:bottom .8s ease;opacity:.55}
+.wr-skip{position:absolute;top:36px;right:24px}
+.wr-slide{position:relative;flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;align-items:center;justify-content:safe center;text-align:center;gap:6px;width:100%;animation:wr-in .5s ease}
+.wr-slide>span{font-size:13px;font-weight:800;letter-spacing:.2em}
+.wr-slide strong{font-size:clamp(64px,17vmin,170px);line-height:1;font-weight:900;text-shadow:0 8px 30px #0005}
+.wr-slide h2{margin:4px 0 10px;font-size:clamp(22px,4.5vmin,40px);color:#fff}
+.wr-slide p{margin:0;font-size:clamp(15px,2.4vmin,20px);color:#fff;text-shadow:0 1px 8px #0006}
+.wr-nav{position:relative;display:flex;gap:12px}
+.wr button,.wr-launch{border:0;border-radius:999px;padding:11px 22px;font:inherit;font-weight:800;cursor:pointer;background:#fff;color:#33235c}
+.wr button:disabled{opacity:.4;cursor:default}
+.wr-slide button{margin-top:16px}
+.wr-launch{display:none;position:fixed;right:24px;bottom:24px;z-index:40;box-shadow:0 8px 24px #0004;background:linear-gradient(100deg,#ffd98a,#f49a9a)}
+.app-shell[data-view="Season"] ~ .wr-launch{display:block}
+@keyframes wr-in{from{opacity:0;transform:translateY(18px)}}
+@media (prefers-reduced-motion:reduce){.wr-slide{animation:none}.wr-sun{transition:none}}
