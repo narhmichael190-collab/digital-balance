@@ -5896,3 +5896,29 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
   .journal-page .journal-lock-card[data-journal-cover]::after{left:12px}
 }
 @media(max-width:520px){.journal-page .journal-lock-card[data-journal-cover]{padding:38px 18px}}
+
+
+/* FINAL Journal palette cascade: cosmetic-specific values must come after all
+   generic cover and appearance rules, otherwise the default wins every time. */
+.journal-page .journal-lock-card[data-journal-cover="cover-classic"],
+.journal-page .journal-hero[data-journal-cover="cover-classic"]{--journal-cover-a:#405b70;--journal-cover-b:#1c2d3d;--journal-cover-glow:rgba(168,211,230,.28)}
+.journal-page .journal-lock-card[data-journal-cover="cover-midnight"],
+.journal-page .journal-hero[data-journal-cover="cover-midnight"]{--journal-cover-a:#38366f;--journal-cover-b:#15172f;--journal-cover-glow:rgba(154,142,255,.4)}
+.journal-page .journal-lock-card[data-journal-cover="cover-linen"],
+.journal-page .journal-hero[data-journal-cover="cover-linen"]{--journal-cover-a:#746044;--journal-cover-b:#30271e;--journal-cover-glow:rgba(246,219,166,.3)}
+.journal-page .journal-lock-card[data-journal-cover="cover-dusk"],
+.journal-page .journal-hero[data-journal-cover="cover-dusk"]{--journal-cover-a:#713b61;--journal-cover-b:#2b1b34;--journal-cover-glow:rgba(255,151,198,.42)}
+.journal-page .journal-lock-card[data-journal-cover="cover-atlas"],
+.journal-page .journal-hero[data-journal-cover="cover-atlas"]{--journal-cover-a:#246b70;--journal-cover-b:#142b3d;--journal-cover-glow:rgba(90,231,210,.34)}
+.journal-page .journal-lock-card[data-journal-cover="cover-aurora"],
+.journal-page .journal-hero[data-journal-cover="cover-aurora"]{--journal-cover-a:#236c64;--journal-cover-b:#27224d;--journal-cover-glow:rgba(110,255,211,.42)}
+.journal-page .journal-lock-card[data-journal-cover="cover-celestial"],
+.journal-page .journal-hero[data-journal-cover="cover-celestial"]{--journal-cover-a:#46447d;--journal-cover-b:#171c3a;--journal-cover-glow:rgba(185,164,255,.44)}
+.journal-page .journal-lock-card[data-journal-cover="cover-velvet"],
+.journal-page .journal-hero[data-journal-cover="cover-velvet"]{--journal-cover-a:#793c5a;--journal-cover-b:#301d34;--journal-cover-glow:rgba(255,164,207,.4)}
+.journal-page .journal-library{min-height:0!important;height:auto;align-self:start;gap:10px}
+.journal-page .journal-entry-list{min-height:0!important;max-height:460px;align-content:start;grid-auto-rows:max-content;overflow-y:auto}
+.journal-page .journal-entry-item{height:auto;min-height:0;align-self:start;padding:10px 11px;gap:5px}
+.journal-page .journal-entry-excerpt{max-height:2.9em;overflow:hidden}
+.journal-page .journal-workspace{align-items:start}
+@media(max-width:900px){.journal-page .journal-workspace{align-items:stretch}.journal-page .journal-library{align-self:stretch}}
