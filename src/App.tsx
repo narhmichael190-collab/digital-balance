@@ -5222,17 +5222,44 @@ const JOURNAL_COSMETICS: JournalCosmetic[] = [
   {id:'background-aurora',kind:'background',name:'Aurora Glass',description:'A cool glassy page with an aurora wash around the edges.',price:300},
   {id:'background-starlight',kind:'background',name:'Starlight',description:'A midnight page with tiny luminous guide points.',price:320},
   {id:'background-rose',kind:'background',name:'Rose Atelier',description:'Warm blush paper with a soft editorial finish.',price:280},
-  {id:'font-system',kind:'font',name:'System',description:'The default crisp interface font.',price:0},
-  {id:'font-serif',kind:'font',name:'Serif',description:'A reflective book-like journal voice.',price:70},
-  {id:'font-rounded',kind:'font',name:'Rounded',description:'Friendly and relaxed without feeling childish.',price:120},
-  {id:'font-mono',kind:'font',name:'Mono',description:'A focused typewriter feel for notes and logs.',price:100},
-  {id:'font-writer',kind:'font',name:'Writer',description:'A softer handwritten-style system stack.',price:160},
-  {id:'font-editorial',kind:'font',name:'Editorial',description:'A refined literary serif for thoughtful entries.',price:240},
-  {id:'font-notebook',kind:'font',name:'Notebook',description:'A relaxed handwritten feel for everyday pages.',price:280},
-  {id:'font-garamond',kind:'font',name:'Garamond',description:'A classic book face with graceful letterforms.',price:320},
-  {id:'font-handwritten',kind:'font',name:'Handwritten',description:'A personal pen-and-paper feel for reflective notes.',price:340},
-  {id:'font-typewriter',kind:'font',name:'Typewriter',description:'A crisp vintage mono face for focused logs.',price:300},
+  {id:'background-sunset',kind:'background',name:'Sunset Wash',description:'A warm peach-and-amber page for bright reflections.',price:300},
+  {id:'background-ocean',kind:'background',name:'Ocean Depths',description:'A cool blue writing surface with a quiet tidal glow.',price:320},
+  {id:'background-meadow',kind:'background',name:'Meadow',description:'A soft botanical green page with gentle organic tones.',price:300},
+  {id:'background-parchment',kind:'background',name:'Antique Parchment',description:'A richly warmed, bookish paper surface.',price:340},
+  {id:'background-lavender',kind:'background',name:'Lavender Haze',description:'A dreamy lilac page with a calm violet wash.',price:340},
+  {id:'font-system',kind:'font',name:'System',description:'Clean, crisp and quietly modern.',price:0},
+  {id:'font-serif',kind:'font',name:'Palatino',description:'An elegant book serif with open, graceful shapes.',price:100},
+  {id:'font-rounded',kind:'font',name:'Trebuchet',description:'A friendly humanist sans with a warm personality.',price:140},
+  {id:'font-mono',kind:'font',name:'Consolas',description:'A precise developer-style typeface for clean logs.',price:120},
+  {id:'font-writer',kind:'font',name:'Segoe Script',description:'A flowing handwritten look for personal reflections.',price:220},
+  {id:'font-editorial',kind:'font',name:'Cambria',description:'A polished editorial serif with confident structure.',price:240},
+  {id:'font-notebook',kind:'font',name:'Comic Notebook',description:'A casual handwritten-style face with playful character.',price:260},
+  {id:'font-garamond',kind:'font',name:'Garamond',description:'A timeless literary face with delicate contrast.',price:320},
+  {id:'font-handwritten',kind:'font',name:'Pen & Ink',description:'A softer script-inspired look for expressive pages.',price:360},
+  {id:'font-typewriter',kind:'font',name:'Courier Prime',description:'A vintage typewriter rhythm with unmistakable spacing.',price:300},
+  {id:'font-bodoni',kind:'font',name:'Bodoni Luxe',description:'High-contrast fashion-editorial lettering.',price:420},
+  {id:'font-calligraphy',kind:'font',name:'Calligraphy',description:'A flowing script for beautifully personal entries.',price:440},
+  {id:'font-modernist',kind:'font',name:'Modernist',description:'Geometric, minimal and gallery-clean.',price:380},
+  {id:'font-classic',kind:'font',name:'Book Antiqua',description:'A warm old-world book face with soft character.',price:360},
+  {id:'font-grotesk',kind:'font',name:'Grotesk',description:'A bold, contemporary magazine-style sans.',price:380},
 ];
+const JOURNAL_FONT_PREVIEW_STACKS: Record<string,string> = {
+  'font-system':'"Segoe UI",Arial,sans-serif',
+  'font-serif':'"Palatino Linotype",Palatino,Georgia,serif',
+  'font-rounded':'"Trebuchet MS",Arial,sans-serif',
+  'font-mono':'Consolas,"Courier New",monospace',
+  'font-writer':'"Segoe Script","Segoe Print",cursive',
+  'font-editorial':'Cambria,Georgia,serif',
+  'font-notebook':'"Comic Sans MS","Segoe Print",cursive',
+  'font-garamond':'Garamond,"Palatino Linotype",Georgia,serif',
+  'font-handwritten':'"Segoe Print","Bradley Hand",cursive',
+  'font-typewriter':'"Courier New",Consolas,monospace',
+  'font-bodoni':'"Bodoni MT",Didot,"Times New Roman",serif',
+  'font-calligraphy':'"Segoe Script","Brush Script MT",cursive',
+  'font-modernist':'"Century Gothic","Arial",sans-serif',
+  'font-classic':'"Book Antiqua","Palatino Linotype",serif',
+  'font-grotesk':'"Franklin Gothic Medium","Arial",sans-serif',
+};
 const JOURNAL_COSMETIC_DEFAULTS: JournalCosmeticsState = {cover:'cover-classic',background:'background-clean',font:'font-system',owned:['cover-classic','background-clean','font-system']};
 function journalCosmeticsStorageKey(userId:string){return `${JOURNAL_COSMETICS_KEY}:${userId}`;}
 function readJournalCosmetics(userId:string):JournalCosmeticsState{
@@ -5302,8 +5329,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   const visibleEntries = entries
     .slice()
-    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
-    .filter(entry => !search.trim() || `${entry.title} ${entry.body} ${entry.mood}`.toLowerCase().includes(search.toLowerCase()));
+    .filter(entry => !search.trim() || `${entry.title} ${entry.body} ${entry.mood}`.toLowerCase().includes(search.trim().toLowerCase()));
   const selectedEntry = editingId ? entries.find(entry => entry.id === editingId) ?? null : null;
 
   function clearDraft() {
@@ -5419,6 +5445,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   }
 
   function lockJournal() {
+    setCosmeticPreviewId(null);
     setUnlocked(false); setJournalKey(null); setEntries([]); setPassphrase(''); setConfirmPassphrase('');
     clearDraft(); setSearch(''); setError(''); setNotice('Journal locked.');
   }
@@ -5434,7 +5461,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
 
   if (!unlocked) {
     return <div className="journal-page">
-      <section className="journal-lock-card panel" data-journal-cover={cosmetics.cover}>
+      <section className="journal-lock-card panel" data-journal-cover={effectiveCosmetics.cover}>
         <div className="journal-lock-icon" aria-hidden="true">🔐</div>
         <span className="section-label">PRIVATE JOURNAL</span>
         <h2>{vault ? 'Welcome back to your journal.' : 'A space that stays yours.'}</h2>
@@ -5464,7 +5491,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
       <div className="journal-customizer-head"><div><span className="section-label">JOURNAL CUSTOMIZATION</span><h3>Make your pages feel like yours.</h3><p>Preview any style first. Unlock it with Balance Coins when you are ready.</p></div>{cosmeticPreviewId&&<button type="button" className="ghost-btn small" onClick={()=>setCosmeticPreviewId(null)}>Clear preview</button>}</div>
       <div className="journal-customizer-tabs" role="tablist" aria-label="Journal customization">{(['cover','background','font'] as JournalCosmeticKind[]).map(kind=><button key={kind} type="button" className={customizerTab===kind?'active':''} onClick={()=>setCustomizerTab(kind)} role="tab" aria-selected={customizerTab===kind}>{kind==='cover'?'Covers':kind==='background'?'Pages':'Fonts'}</button>)}</div>
       <div className="journal-cosmetic-grid">{cosmeticGroups.map(item=>{const owned=ownedCosmetics.has(item.id);const active=item.id===(item.kind==='cover'?cosmetics.cover:item.kind==='background'?cosmetics.background:cosmetics.font);const previewing=cosmeticPreviewId===item.id;return <article className={`journal-cosmetic-card ${active?'active':''} ${previewing?'previewing':''}`} key={item.id}>
-        <button type="button" className={`journal-cosmetic-art ${item.id}`} onClick={()=>setCosmeticPreviewId(item.id)} aria-label={`Preview ${item.name}`}><span>{item.kind==='cover'?'✦':item.kind==='background'?'▦':'Aa'}</span></button>
+        <button type="button" className={`journal-cosmetic-art ${item.id}`} onClick={()=>setCosmeticPreviewId(item.id)} aria-label={`Preview ${item.name}`}><span style={item.kind==='font'?{fontFamily:JOURNAL_FONT_PREVIEW_STACKS[item.id]||'inherit'}:undefined}>{item.kind==='cover'?'✦':item.kind==='background'?'▦':'Ag'}</span></button>
         <div className="journal-cosmetic-copy"><strong>{item.name}</strong><small>{item.description}</small></div>
         <div className="journal-cosmetic-meta"><span>{owned?'Owned':item.price===0?'Free':`${item.price.toLocaleString()} coins`}</span>{active?<button type="button" className="ghost-btn small" disabled>Equipped</button>:owned?<button type="button" className="ghost-btn small" onClick={()=>equipJournalCosmetic(item)}>Equip</button>:<button type="button" className="primary-btn small" disabled={cosmeticBusy} onClick={()=>void unlockJournalCosmetic(item)}>{cosmeticBusy?'Unlocking…':'Unlock'}</button>}</div>
       </article>})}</div>
@@ -5475,7 +5502,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
         <div className="journal-library-head"><div><span className="section-label">YOUR ENTRIES</span><strong>{entries.length} {entries.length===1?'entry':'entries'}</strong></div></div>
         <input className="journal-search" value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search your entries…" aria-label="Search journal entries"/>
         <div className="journal-entry-list">
-          {visibleEntries.length ? visibleEntries.map(entry=><button type="button" key={entry.id} className={`journal-entry-item ${editingId===entry.id?'selected':''}`} onClick={()=>openEntry(entry)}><span className="journal-entry-topline"><strong>{entry.title}</strong><small>{dateLabel(entry.updatedAt)}</small></span><span className="journal-entry-mood">{journalMoodMeta(entry.mood).emoji} {journalMoodMeta(entry.mood).label}</span><span className="journal-entry-excerpt">{entry.body.replace(/\s+/g,' ').slice(0,105)}</span></button>) : <div className="journal-empty-list">{entries.length?'No entries match that search.':'No entries yet. Start with a thought, a win, or something you want to remember.'}</div>}
+          {visibleEntries.length ? visibleEntries.map(entry=><button type="button" key={entry.id} className={`journal-entry-item ${editingId===entry.id?'selected':''}`} onClick={()=>openEntry(entry)}><span className="journal-entry-topline"><strong>{entry.title}</strong><small>{dateLabel(entry.updatedAt)}</small></span><span className="journal-entry-mood">{journalMoodMeta(entry.mood).emoji} {journalMoodMeta(entry.mood).label}</span><span className="journal-entry-excerpt">{entry.body.replace(/\\s+/g,' ').slice(0,105)}</span></button>) : <div className="journal-empty-list">{entries.length?'No entries match that search.':'No entries yet. Start with a thought, a win, or something you want to remember.'}</div>}
         </div>
       </aside>
       <section className="journal-editor panel" data-journal-cover={effectiveCosmetics.cover} data-journal-background={effectiveCosmetics.background} data-journal-font={effectiveCosmetics.font}>
