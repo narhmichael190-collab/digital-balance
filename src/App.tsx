@@ -5445,6 +5445,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
   }
 
   function lockJournal() {
+    setCosmeticPreviewId(null);
     setUnlocked(false); setJournalKey(null); setEntries([]); setPassphrase(''); setConfirmPassphrase('');
     clearDraft(); setSearch(''); setError(''); setNotice('Journal locked.');
   }
