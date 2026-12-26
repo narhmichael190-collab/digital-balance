@@ -1,4 +1,4 @@
--- DRAFT: not applied to production. Requires the Season 1 freeze migration.
+-- Applied to production on 2026-12-26 (recorded as 20261226152325). Requires the freeze migration.
 begin;
 -- Each device sends daily totals only: no app names, journal text or activity detail.
 -- unique (season_id, device_id): one PC's history can only be counted for one account.

@@ -7,7 +7,7 @@ create table if not exists public.balance_reward_grants (
   reward_type text not null check (reward_type in ('season_finale', 'season_transition_gift')),
   coins integer not null check (coins > 0),
   created_at timestamptz not null default now(),
-  device_id uuid, reserved_at timestamptz, delivered_at timestamptz,
+  device_id uuid, lease_until timestamptz, committed_at timestamptz, delivered_at timestamptz,
   unique (user_id, season_id, reward_type)
 );
 alter table public.balance_reward_grants enable row level security;
@@ -29,7 +29,8 @@ drop trigger if exists record_finale_grant on public.season_progress;
 create trigger record_finale_grant after update of reward_claimed on public.season_progress
 for each row when (new.reward_claimed and not old.reward_claimed) execute function public.record_finale_grant();
 
--- Creates the caller's gift from the frozen score, then holds undelivered grants for one device.
+-- Creates the caller's gift from the frozen score, then leases undelivered grants to one device.
+-- Another device may take over only an expired lease that was never committed.
 create or replace function public.reserve_reward_grants(p_device uuid)
 returns table (grant_id uuid, kind text, amount integer)
 language plpgsql security definer set search_path to '' as $$
@@ -46,16 +47,36 @@ begin
   where r.user_id = v_user and r.season_id = 'season-01-first-light' and r.final_points >= 100
   on conflict do nothing;
   return query
-  update public.balance_reward_grants g set device_id = p_device, reserved_at = coalesce(g.reserved_at, now())
-  where g.user_id = v_user and g.delivered_at is null and (g.device_id is null or g.device_id = p_device)
+  update public.balance_reward_grants g set device_id = p_device, lease_until = now() + interval '10 minutes'
+  where g.user_id = v_user and g.delivered_at is null
+    and (g.device_id is null or g.device_id = p_device or (g.committed_at is null and g.lease_until < now()))
   returning g.id, g.reward_type, g.coins;
+end $$;
+
+-- Must succeed before the device adds coins. It locks the same row a takeover would update,
+-- so exactly one of them wins.
+create or replace function public.commit_reward_delivery(p_grant uuid, p_device uuid)
+returns boolean language plpgsql security definer set search_path to '' as $$
+begin
+  update public.balance_reward_grants set committed_at = coalesce(committed_at, now())
+  where id = p_grant and user_id = auth.uid() and device_id = p_device;
+  return found;
 end $$;
 
 create or replace function public.confirm_reward_delivery(p_grant uuid, p_device uuid)
 returns boolean language plpgsql security definer set search_path to '' as $$
 begin
   update public.balance_reward_grants set delivered_at = coalesce(delivered_at, now())
-  where id = p_grant and user_id = auth.uid() and device_id = p_device;
+  where id = p_grant and user_id = auth.uid() and device_id = p_device and committed_at is not null;
+  return found;
+end $$;
+
+-- Manual, service-role only: frees a committed reward after checking the old device never got it.
+create or replace function public.release_reward_grant(p_grant uuid)
+returns boolean language plpgsql security definer set search_path to '' as $$
+begin
+  update public.balance_reward_grants set device_id = null, lease_until = null, committed_at = null
+  where id = p_grant and delivered_at is null;
   return found;
 end $$;
 
@@ -70,8 +91,8 @@ begin
   return found;
 end $$;
 
-revoke all on function public.record_finale_grant(), public.issue_finale_correction(uuid) from public, anon, authenticated;
-grant execute on function public.issue_finale_correction(uuid) to service_role;
-revoke all on function public.reserve_reward_grants(uuid), public.confirm_reward_delivery(uuid, uuid) from public, anon;
-grant execute on function public.reserve_reward_grants(uuid), public.confirm_reward_delivery(uuid, uuid) to authenticated;
+revoke all on function public.record_finale_grant(), public.issue_finale_correction(uuid), public.release_reward_grant(uuid) from public, anon, authenticated;
+grant execute on function public.issue_finale_correction(uuid), public.release_reward_grant(uuid) to service_role;
+revoke all on function public.reserve_reward_grants(uuid), public.commit_reward_delivery(uuid, uuid), public.confirm_reward_delivery(uuid, uuid) from public, anon;
+grant execute on function public.reserve_reward_grants(uuid), public.commit_reward_delivery(uuid, uuid), public.confirm_reward_delivery(uuid, uuid) to authenticated;
 commit;

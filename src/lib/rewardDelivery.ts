@@ -29,6 +29,11 @@ export function deliverSeasonRewards(): Promise<number> {
         if (error) throw error;
         return (data ?? []) as Grant[];
       },
+      commit: async grantId => {
+        const { data, error } = await client.rpc('commit_reward_delivery', { p_grant: grantId, p_device: device });
+        if (error) throw error;
+        return data === true;
+      },
       credit: grant => creditCoins(`grant:${grant.grant_id}`, grant.kind, grant.amount),
       confirm: async grantId => {
         const { error } = await client.rpc('confirm_reward_delivery', { p_grant: grantId, p_device: device });
