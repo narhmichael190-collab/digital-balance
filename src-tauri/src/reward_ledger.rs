@@ -152,6 +152,18 @@ mod tests {
         serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
     }
 
+    /// Lets tests/rewards/rollback.test.mjs drive this ledger on a real file. Ignored in normal runs.
+    #[test]
+    #[ignore]
+    fn script_bridge() {
+        let Ok(file) = std::env::var("LIBA_LEDGER_FILE") else { return };
+        let var = |name: &str| std::env::var(name).unwrap();
+        let path = PathBuf::from(file);
+        let mut data = if path.exists() { reload(&path) } else { TrackerData::default() };
+        let coins = var("LIBA_COINS").parse().unwrap();
+        update_ledger(&mut data, &path, &var("LIBA_STEP"), &var("LIBA_ID"), &var("LIBA_KIND"), coins).unwrap();
+    }
+
     const GIFT: &str = "season_transition_gift";
 
     fn step(data: &mut TrackerData, path: &Path, step: &str, id: &str) -> Result<bool, String> {
