@@ -11,6 +11,9 @@ pub struct CoinEntry {
     pub kind: String,
     pub coins: u32,
     pub at: String,
+    /// Written to disk but not spendable until the server has assigned it to this wallet.
+    #[serde(default)]
+    pub pending: bool,
 }
 
 #[cfg(windows)]
@@ -74,18 +77,47 @@ pub fn preserve_unreadable(path: &Path) {
     }
 }
 
-/// Ok(false) means this reward was already credited. On Err nothing has changed.
-fn credit_and_save(data: &mut TrackerData, path: &Path, id: &str, kind: &str, coins: u32) -> Result<bool, String> {
-    let known = ["season_finale", "season_transition_gift", "challenge"].contains(&kind);
-    if id.is_empty() || id.len() > 160 || !known || coins == 0 || coins > 10_000 {
-        return Err("Invalid reward.".into());
+/// Ok(true) if the file changed, Ok(false) if the step was already done. On Err nothing has changed.
+/// Season rewards go stage -> (server commit) -> release, so they are never spendable before the
+/// server has assigned them to this wallet. Challenge rewards are local and use "credit".
+pub(crate) fn update_ledger(data: &mut TrackerData, path: &Path, step: &str, id: &str, kind: &str, coins: u32) -> Result<bool, String> {
+    let invalid = || Err("Invalid reward.".to_string());
+    if id.is_empty() || id.len() > 160 {
+        return invalid();
     }
-    if data.settings.coinLedger.iter().any(|entry| entry.id == id) {
-        return Ok(false);
-    }
+    let season = matches!(kind, "season_finale" | "season_transition_gift");
+    let amount_ok = coins > 0 && coins <= 10_000;
+    let found = data.settings.coinLedger.iter().position(|entry| entry.id == id);
+    let entry = |pending| CoinEntry { id: id.into(), kind: kind.into(), coins, at: Utc::now().to_rfc3339(), pending };
     let before = data.settings.clone();
-    data.settings.coins = data.settings.coins.saturating_add(coins);
-    data.settings.coinLedger.push(CoinEntry { id: id.into(), kind: kind.into(), coins, at: Utc::now().to_rfc3339() });
+    match (step, found) {
+        // The wallet ID lives in the same file as the coins. The first one written is kept.
+        ("wallet", _) if kind == "wallet" && id.starts_with("wallet:") && coins == 0 => {
+            if data.settings.coinLedger.iter().any(|e| e.kind == "wallet") {
+                return Ok(false);
+            }
+            data.settings.coinLedger.push(entry(false));
+        }
+        ("credit", None) if kind == "challenge" && amount_ok => {
+            data.settings.coins = data.settings.coins.saturating_add(coins);
+            data.settings.coinLedger.push(entry(false));
+        }
+        ("credit", Some(_)) if kind == "challenge" => return Ok(false),
+        ("stage", None) if season && amount_ok => data.settings.coinLedger.push(entry(true)),
+        ("stage", Some(_)) if season => return Ok(false),
+        ("release", Some(i)) if season && data.settings.coinLedger[i].kind == kind => {
+            if !data.settings.coinLedger[i].pending {
+                return Ok(false);
+            }
+            data.settings.coinLedger[i].pending = false;
+            data.settings.coins = data.settings.coins.saturating_add(data.settings.coinLedger[i].coins);
+        }
+        ("discard", Some(i)) if season && data.settings.coinLedger[i].pending => {
+            data.settings.coinLedger.remove(i);
+        }
+        ("discard", _) if season => return Ok(false),
+        _ => return invalid(),
+    }
     let saved = serde_json::to_vec_pretty(data)
         .map_err(|e| e.to_string())
         .and_then(|raw| atomic_write(path, &raw).map_err(|e| e.to_string()));
@@ -97,10 +129,10 @@ fn credit_and_save(data: &mut TrackerData, path: &Path, id: &str, kind: &str, co
 }
 
 #[tauri::command]
-pub fn credit_reward(state: State<AppState>, reward_id: String, kind: String, coins: u32) -> Result<TrackerData, String> {
+pub fn credit_reward(state: State<AppState>, reward_id: String, kind: String, coins: u32, step: Option<String>) -> Result<TrackerData, String> {
     let mut tracker = state.0.lock().unwrap();
     let path = tracker.path.clone();
-    credit_and_save(&mut tracker.data, &path, &reward_id, &kind, coins)?;
+    update_ledger(&mut tracker.data, &path, step.as_deref().unwrap_or("credit"), &reward_id, &kind, coins)?;
     Ok(tracker.current_data())
 }
 
@@ -120,26 +152,73 @@ mod tests {
         serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
     }
 
+    const GIFT: &str = "season_transition_gift";
+
+    fn step(data: &mut TrackerData, path: &Path, step: &str, id: &str) -> Result<bool, String> {
+        update_ledger(data, path, step, id, GIFT, 500)
+    }
+
     #[test]
-    fn credits_once_per_id_and_survives_a_reload() {
-        let path = temp_file("once");
+    fn a_challenge_is_credited_once_even_after_a_restart() {
+        let path = temp_file("challenge");
         let mut data = TrackerData::default();
-        assert_eq!(credit_and_save(&mut data, &path, "grant:a", "season_finale", 5000), Ok(true));
-        assert_eq!(credit_and_save(&mut data, &path, "grant:b", "season_transition_gift", 1500), Ok(true));
+        let coins = data.settings.coins;
+        assert_eq!(update_ledger(&mut data, &path, "credit", "challenge:a", "challenge", 50), Ok(true));
         let mut reopened = reload(&path);
-        assert_eq!(credit_and_save(&mut reopened, &path, "grant:a", "season_finale", 5000), Ok(false));
-        assert_eq!(reopened.settings.coins, data.settings.coins);
-        assert_eq!(reload(&path).settings.coinLedger.len(), 2);
+        assert_eq!(update_ledger(&mut reopened, &path, "credit", "challenge:a", "challenge", 50), Ok(false));
+        assert_eq!(reopened.settings.coins, coins + 50);
+    }
+
+    #[test]
+    fn a_season_reward_is_spendable_only_after_release_and_only_once() {
+        let path = temp_file("stage");
+        let mut data = TrackerData::default();
+        let coins = data.settings.coins;
+        assert_eq!(step(&mut data, &path, "stage", "grant:a"), Ok(true));
+        let mut reopened = reload(&path); // the app closed before the server commit
+        assert_eq!((reopened.settings.coins, reopened.settings.coinLedger[0].pending), (coins, true));
+        assert_eq!(step(&mut reopened, &path, "stage", "grant:a"), Ok(false));
+        assert_eq!(step(&mut reopened, &path, "release", "grant:a"), Ok(true));
+        let mut again = reload(&path); // the app closed before the server confirmation
+        assert_eq!(step(&mut again, &path, "release", "grant:a"), Ok(false));
+        assert_eq!(step(&mut again, &path, "discard", "grant:a"), Ok(false));
+        assert_eq!(again.settings.coins, coins + 500);
+    }
+
+    #[test]
+    fn a_reward_taken_by_another_wallet_is_discarded() {
+        let path = temp_file("discard");
+        let mut data = TrackerData::default();
+        let coins = data.settings.coins;
+        step(&mut data, &path, "stage", "grant:a").unwrap();
+        assert_eq!(step(&mut data, &path, "discard", "grant:a"), Ok(true));
+        assert!(step(&mut data, &path, "release", "grant:a").is_err());
+        assert_eq!((reload(&path).settings.coins, data.settings.coinLedger.len()), (coins, 0));
+    }
+
+    #[test]
+    fn the_wallet_id_stays_with_its_file() {
+        let (first, second) = (temp_file("wallet-a"), temp_file("wallet-b"));
+        let mut data = TrackerData::default();
+        assert_eq!(update_ledger(&mut data, &first, "wallet", "wallet:one", "wallet", 0), Ok(true));
+        let mut reopened = reload(&first);
+        assert_eq!(update_ledger(&mut reopened, &first, "wallet", "wallet:two", "wallet", 0), Ok(false));
+        assert_eq!(reopened.settings.coinLedger[0].id, "wallet:one");
+        let mut replacement = TrackerData::default();
+        assert_eq!(update_ledger(&mut replacement, &second, "wallet", "wallet:two", "wallet", 0), Ok(true));
     }
 
     #[test]
     fn a_failed_write_changes_neither_coins_nor_ledger() {
         let path = temp_file("fail");
-        fs::create_dir_all(path.join("blocker")).unwrap(); // the destination is a folder
         let mut data = TrackerData::default();
         let coins = data.settings.coins;
-        assert!(credit_and_save(&mut data, &path, "grant:a", "season_finale", 5000).is_err());
-        assert_eq!((data.settings.coins, data.settings.coinLedger.len()), (coins, 0));
+        step(&mut data, &path, "stage", "grant:a").unwrap();
+        fs::remove_file(&path).unwrap();
+        fs::create_dir_all(path.join("blocker")).unwrap(); // the destination is now a folder
+        assert!(step(&mut data, &path, "release", "grant:a").is_err());
+        assert!(step(&mut data, &path, "stage", "grant:b").is_err());
+        assert_eq!((data.settings.coins, data.settings.coinLedger.len(), data.settings.coinLedger[0].pending), (coins, 1, true));
         assert!(!path.with_extension("json.tmp").exists());
     }
 
@@ -153,7 +232,7 @@ mod tests {
         json["settings"].as_object_mut().unwrap().remove("coinLedger");
         fs::write(&path, serde_json::to_vec(&json).unwrap()).unwrap();
         let mut data = reload(&path);
-        assert_eq!(credit_and_save(&mut data, &path, "challenge:x", "challenge", 50), Ok(true));
+        assert_eq!(update_ledger(&mut data, &path, "credit", "challenge:x", "challenge", 50), Ok(true));
         let saved = reload(&path);
         assert_eq!(saved.settings.coins, 371);
         assert_eq!(saved.settings.ownedRewards, vec!["frame:gold".to_string()]);
@@ -172,11 +251,13 @@ mod tests {
     }
 
     #[test]
-    fn rejects_invalid_rewards() {
+    fn season_rewards_cannot_skip_staging() {
         let path = temp_file("invalid");
         let mut data = TrackerData::default();
-        assert!(credit_and_save(&mut data, &path, "x", "unknown", 10).is_err());
-        assert!(credit_and_save(&mut data, &path, "x", "challenge", 0).is_err());
+        assert!(step(&mut data, &path, "credit", "grant:a").is_err());
+        assert!(step(&mut data, &path, "release", "grant:a").is_err());
+        assert!(update_ledger(&mut data, &path, "credit", "x", "unknown", 10).is_err());
+        assert!(update_ledger(&mut data, &path, "credit", "x", "challenge", 0).is_err());
         assert!(!path.exists());
     }
 }

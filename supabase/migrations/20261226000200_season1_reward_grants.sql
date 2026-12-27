@@ -8,7 +8,11 @@ create table if not exists public.balance_reward_grants (
   coins integer not null check (coins > 0),
   created_at timestamptz not null default now(),
   device_id uuid, lease_until timestamptz, committed_at timestamptz, delivered_at timestamptz,
-  unique (user_id, season_id, reward_type)
+  released_from uuid, released_at timestamptz, release_reason text,
+  unique (user_id, season_id, reward_type),
+  -- open -> leased -> committed (never moves) -> delivered
+  check (committed_at is null or device_id is not null),
+  check (delivered_at is null or committed_at is not null)
 );
 alter table public.balance_reward_grants enable row level security;
 revoke all on public.balance_reward_grants from anon, authenticated;
@@ -27,8 +31,25 @@ begin
 end $$;
 drop trigger if exists record_finale_grant on public.season_progress;
 create trigger record_finale_grant after update of reward_claimed on public.season_progress
-for each row when (new.reward_claimed and not old.reward_claimed) execute function public.record_finale_grant();
+for each row when (new.reward_claimed is true and old.reward_claimed is not true) execute function public.record_finale_grant();
 
+-- The share lock waits for point writes already in progress, so the snapshot includes them.
+create or replace function public.finalize_season(p_season_id text)
+returns void language plpgsql security definer set search_path to '' as $$
+declare s public.seasons;
+begin
+  select * into s from public.seasons where id = p_season_id;
+  if not found or now() <= s.ends_at + s.sync_grace then return; end if;
+  perform pg_advisory_xact_lock(hashtextextended(p_season_id, 1));
+  if exists (select 1 from public.season_results where season_id = p_season_id) then return; end if;
+  lock table public.season_progress in share mode;
+  insert into public.season_results (user_id, season_id, final_points, final_rank, ranked_players)
+  select user_id, season_id, season_points, rank() over (order by season_points desc), count(*) over ()
+  from public.season_progress where season_id = p_season_id and season_points > 0;
+end $$;
+revoke all on function public.finalize_season(text) from public, anon, authenticated;
+
+-- p_device is the wallet ID stored with that device's coins.
 -- Creates the caller's gift from the frozen score, then leases undelivered grants to one device.
 -- Another device may take over only an expired lease that was never committed.
 create or replace function public.reserve_reward_grants(p_device uuid)
@@ -71,12 +92,16 @@ begin
   return found;
 end $$;
 
--- Manual, service-role only: frees a committed reward after checking the old device never got it.
-create or replace function public.release_reward_grant(p_grant uuid)
+-- Manual, service-role only, for a committed wallet that is permanently gone. It cannot be proven
+-- safe: if that wallet had already released the coins and returns, they exist twice.
+create or replace function public.release_reward_grant(p_grant uuid, p_wallet uuid, p_reason text)
 returns boolean language plpgsql security definer set search_path to '' as $$
 begin
-  update public.balance_reward_grants set device_id = null, lease_until = null, committed_at = null
-  where id = p_grant and delivered_at is null;
+  if length(trim(coalesce(p_reason, ''))) < 10 then raise exception 'Give the reason for this release'; end if;
+  update public.balance_reward_grants
+  set released_from = device_id, released_at = now(), release_reason = p_reason,
+      device_id = null, lease_until = null, committed_at = null
+  where id = p_grant and device_id = p_wallet and delivered_at is null;
   return found;
 end $$;
 
@@ -91,8 +116,8 @@ begin
   return found;
 end $$;
 
-revoke all on function public.record_finale_grant(), public.issue_finale_correction(uuid), public.release_reward_grant(uuid) from public, anon, authenticated;
-grant execute on function public.issue_finale_correction(uuid), public.release_reward_grant(uuid) to service_role;
+revoke all on function public.record_finale_grant(), public.issue_finale_correction(uuid), public.release_reward_grant(uuid, uuid, text) from public, anon, authenticated;
+grant execute on function public.issue_finale_correction(uuid), public.release_reward_grant(uuid, uuid, text) to service_role;
 revoke all on function public.reserve_reward_grants(uuid), public.commit_reward_delivery(uuid, uuid), public.confirm_reward_delivery(uuid, uuid) from public, anon;
 grant execute on function public.reserve_reward_grants(uuid), public.commit_reward_delivery(uuid, uuid), public.confirm_reward_delivery(uuid, uuid) to authenticated;
 commit;
