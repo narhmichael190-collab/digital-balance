@@ -321,7 +321,7 @@ export async function claimCurrentSeasonReward(): Promise<{ claimed: boolean; al
   };
 }
 
-export type ActivityRewardResult = { points: number; coins: number; claimed: boolean };
+export type ActivityRewardResult = { points: number; coins: number; claimed: boolean; alreadyClaimed: boolean };
 export async function syncActivityRewardSettings(dailyFocusTargetMinutes: number, timezone: string) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const target = Math.max(5, Math.min(600, Math.round(dailyFocusTargetMinutes)));
@@ -362,7 +362,7 @@ export async function confirmActivityRewardDelivery(grantId: string, deviceId: s
 
 
 export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency'): Promise<ActivityRewardResult> {
-  if (!supabase) return { points: 0, coins: 0, claimed: false };
+  if (!supabase) return { points: 0, coins: 0, claimed: false, alreadyClaimed: false };
   const { data, error } = await supabase.rpc('claim_activity_reward', { p_action: action });
   if (error) throw error;
   const row = (data ?? {}) as Record<string, unknown>;
@@ -370,6 +370,7 @@ export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus
     points: Number(row.points ?? 0),
     coins: Number(row.coins ?? 0),
     claimed: Boolean(row.claimed),
+    alreadyClaimed: Boolean(row.already_claimed),
   };
   return result;
 }
