@@ -2376,7 +2376,7 @@ function App() {
       let cloudMessage = `+${result.coins} Balance Coins.`;
       const verifiedSessionId = verifiedFocusSessionIdRef.current;
       verifiedFocusSessionIdRef.current = null;
-      if (verifiedSessionId && user && supabase && isOnline) {
+      if (verifiedSessionId && user && supabase) {
         try {
           const awardedPoints = await completeVerifiedFocusSession(verifiedSessionId);
           if (awardedPoints > 0) {
