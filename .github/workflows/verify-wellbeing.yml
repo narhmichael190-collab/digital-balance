@@ -10,10 +10,12 @@ on:
       - feature/control-center-refresh
       - feature/insights-dashboard-refresh
       - feature/vault-arcade-refresh
+      - feature/server-verified-focus-sessions
   pull_request:
     branches:
       - main
       - feature/wellbeing-phase2-refinement
+      - feature/server-verified-focus-sessions
 
 permissions:
   contents: read
