@@ -59,6 +59,7 @@ export type TrackerData = {
   current_category: Category | null;
   current_session_secs: number;
   tracking_paused: boolean;
+  applied_activity_reward_grants: string[];
   settings: AppSettings;
 };
 
