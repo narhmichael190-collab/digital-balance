@@ -2165,6 +2165,10 @@ function App() {
       }
 
       event.preventDefault();
+      // This is a real application exit, not a send-to-tray action.
+      // Persist the Focus draft and its restore handshake before quitting.
+      saveFocusDraft();
+      markFocusResumePending(user?.id, offlineProfile?.id);
       allowCloseRef.current = true;
       void quitApp().catch((error) => {
         allowCloseRef.current = false;
@@ -3003,7 +3007,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
 
     {paletteOpen&&<CommandPalette onClose={()=>setPaletteOpen(false)} onGo={go} onStartFocus={()=>{setPaletteOpen(false);void startFocus();}}/>}
     {showOnboarding&&user&&<Onboarding onDone={finishOnboarding} onNavigate={go} currentView={view}/>}
-    {closePrompt&&<ClosePrompt onDismiss={()=>setClosePrompt(false)} onBackground={async()=>{setClosePrompt(false);try{await hideToTray();}catch(error){setNotice(error instanceof Error?error.message:'Could not move Liba Bilancia to the system tray.');}}} onQuit={async()=>{setClosePrompt(false);saveFocusDraft();allowCloseRef.current=true;try{await quitApp();}catch(error){setNotice(error instanceof Error?error.message:'Could not close Liba Bilancia.');}}}/>}
+    {closePrompt&&<ClosePrompt onDismiss={()=>setClosePrompt(false)} onBackground={async()=>{setClosePrompt(false);try{await hideToTray();}catch(error){setNotice(error instanceof Error?error.message:'Could not move Liba Bilancia to the system tray.');}}} onQuit={async()=>{setClosePrompt(false);saveFocusDraft();markFocusResumePending(user?.id, offlineProfile?.id);allowCloseRef.current=true;try{await quitApp();}catch(error){setNotice(error instanceof Error?error.message:'Could not close Liba Bilancia.');}}}/>}
 
   </div>;
 }
