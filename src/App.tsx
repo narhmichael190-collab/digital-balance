@@ -2051,7 +2051,9 @@ function App() {
   }, [data?.settings.motivationalNudges, data?.settings.notificationsEnabled]);
 
   useEffect(() => {
-    if (!data || focusDraftRestoredRef.current) return;
+    // Wait until auth has resolved so we read the account-scoped draft key,
+    // rather than prematurely consuming the restore attempt as a guest.
+    if (!data || !authReady || focusDraftRestoredRef.current) return;
     const draft = readFocusDraft(user?.id, offlineProfile?.id);
     const resumePending = consumeFocusResumePending(user?.id, offlineProfile?.id);
     focusDraftRestoredRef.current = true;
@@ -2064,7 +2066,7 @@ function App() {
     focusModeRef.current = draft.mode;
     setData(current => current ? { ...current, settings: { ...current.settings, mode: draft.mode } } : current);
     setNotice('Your previous Focus session is ready to resume.');
-  }, [data, user?.id, offlineProfile?.id, setData]);
+  }, [data, authReady, user?.id, offlineProfile?.id, setData]);
 
   useEffect(() => {
     if (!focusRunning && focusRemaining > 0 && focusRemaining < focusMinutes * 60) saveFocusDraft();
