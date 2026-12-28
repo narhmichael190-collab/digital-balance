@@ -1403,6 +1403,7 @@ function App() {
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
   const activityRewardDeliveryRequestedRef = useRef(false);
+  const activityRewardSettingsSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
   const [needsUsername, setNeedsUsername] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState('');
@@ -2062,7 +2063,7 @@ function App() {
   useEffect(() => {
     if (!data || !user || !supabase || !isOnline) return;
     const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-    void syncActivityRewardSettings(data.settings.dailyFocusTargetMinutes, timezone)
+    void syncActivityRewardSettingsInOrder(data.settings.dailyFocusTargetMinutes, timezone)
       .catch(error => console.warn('Activity reward settings sync will retry:', error));
   }, [data?.settings.dailyFocusTargetMinutes, user?.id, isOnline]);
 
@@ -2085,7 +2086,7 @@ function App() {
         const { action } = claim;
         try {
           const current = dataRef.current ?? data;
-          await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+          await syncActivityRewardSettingsInOrder(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
           const reward = await claimActivityReward(action);
           if (reward.claimed) {
             pointsClaimed = pointsClaimed || reward.points > 0;
@@ -2360,6 +2361,14 @@ function App() {
   useEffect(() => { if (!user || !isOnline) return; void refreshLeaderboard(); }, [user?.id, isOnline]);
   useEffect(() => { if (view === 'Leaderboard' && user) void refreshLeaderboard(); }, [view, user?.id]);
 
+  async function syncActivityRewardSettingsInOrder(targetMinutes: number, timezone: string) {
+    const task = activityRewardSettingsSyncQueueRef.current.then(() =>
+      syncActivityRewardSettings(targetMinutes, timezone)
+    );
+    activityRewardSettingsSyncQueueRef.current = task.then(() => undefined, () => undefined);
+    return task;
+  }
+
   async function refreshSeasonProgress() {
     if (!user || !supabase || !isOnline) return;
     setSeasonLoading(true);
@@ -2466,7 +2475,7 @@ function App() {
     const eligibleActions = ['daily_focus_goal', 'three_focus_sessions', 'weekly_consistency'] as const;
 
     try {
-      await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      await syncActivityRewardSettingsInOrder(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     } catch (error) {
       console.warn('Activity reward settings could not sync; eligible claims are queued:', error);
       for (const action of eligibleActions) queuePendingFocusRewardAction(user.id, action);
@@ -2492,7 +2501,7 @@ function App() {
     activityCheckinInFlightRef.current = true;
     try {
       const current = dataRef.current;
-      if (current) await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+      if (current) await syncActivityRewardSettingsInOrder(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       const reward = await claimActivityReward('daily_checkin');
       if (reward.claimed || reward.alreadyClaimed) activityCheckinClaimedRef.current = true;
       if (reward.claimed) {
