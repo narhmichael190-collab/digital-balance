@@ -2033,14 +2033,14 @@ function App() {
   }, [data, user?.id, isOnline]);
 
   useEffect(() => {
-    if (!user || !supabase || !isOnline || pendingFocusRewardSyncRef.current) return;
+    if (!data || !user || !supabase || !isOnline || pendingFocusRewardSyncRef.current) return;
     const pending = readPendingFocusRewardClaims(user.id);
     if (!pending.length) return;
 
     pendingFocusRewardSyncRef.current = true;
     void (async () => {
       const remaining: PendingFocusRewardClaim[] = [];
-      let nextData = dataRef.current;
+      let nextData = dataRef.current ?? data;
       let pointsClaimed = false;
 
       for (const claim of pending) {
@@ -2069,7 +2069,7 @@ function App() {
     })().finally(() => {
       pendingFocusRewardSyncRef.current = false;
     });
-  }, [user?.id, isOnline]);
+  }, [data, user?.id, isOnline]);
 
   useEffect(()=>{
     if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
