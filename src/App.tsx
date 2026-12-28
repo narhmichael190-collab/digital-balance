@@ -70,25 +70,44 @@ import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAct
 import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone, getProfileMilestones, type ProfileMilestone } from './lib/progression';
 
 type PendingFocusRewardAction = 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency';
+type PendingFocusRewardClaim = { action: PendingFocusRewardAction; periodKey: string };
 const PENDING_FOCUS_REWARDS_KEY = 'liba-bilancia:pending-focus-rewards:v1';
 
-function readPendingFocusRewardActions(userId: string): PendingFocusRewardAction[] {
+function focusRewardPeriodKey(action: PendingFocusRewardAction, now = new Date()) {
+  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  if (action === 'weekly_consistency') {
+    const day = date.getUTCDay();
+    date.setUTCDate(date.getUTCDate() + (day === 0 ? -6 : 1 - day));
+  }
+  return date.toISOString().slice(0, 10);
+}
+
+function readPendingFocusRewardClaims(userId: string): PendingFocusRewardClaim[] {
   try {
     const raw = localStorage.getItem(`${PENDING_FOCUS_REWARDS_KEY}:${userId}`);
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
-    return [...new Set(parsed.filter((value): value is PendingFocusRewardAction =>
-      value === 'daily_focus_goal' || value === 'three_focus_sessions' || value === 'weekly_consistency'
-    ))];
+    const valid = parsed.filter((value): value is PendingFocusRewardClaim =>
+      Boolean(value) &&
+      typeof value === 'object' &&
+      ((value as PendingFocusRewardClaim).action === 'daily_focus_goal' ||
+        (value as PendingFocusRewardClaim).action === 'three_focus_sessions' ||
+        (value as PendingFocusRewardClaim).action === 'weekly_consistency') &&
+      typeof (value as PendingFocusRewardClaim).periodKey === 'string'
+    );
+    const current = valid.filter(item => item.periodKey === focusRewardPeriodKey(item.action));
+    return current.filter((item, index) =>
+      current.findIndex(other => other.action === item.action && other.periodKey === item.periodKey) === index
+    );
   } catch {
     return [];
   }
 }
 
-function savePendingFocusRewardActions(userId: string, actions: PendingFocusRewardAction[]) {
+function savePendingFocusRewardClaims(userId: string, claims: PendingFocusRewardClaim[]) {
   try {
     const key = `${PENDING_FOCUS_REWARDS_KEY}:${userId}`;
-    if (actions.length) localStorage.setItem(key, JSON.stringify([...new Set(actions)]));
+    if (claims.length) localStorage.setItem(key, JSON.stringify(claims));
     else localStorage.removeItem(key);
   } catch (error) {
     console.warn('Could not persist pending Focus reward claims:', error);
@@ -96,9 +115,11 @@ function savePendingFocusRewardActions(userId: string, actions: PendingFocusRewa
 }
 
 function queuePendingFocusRewardAction(userId: string, action: PendingFocusRewardAction) {
-  savePendingFocusRewardActions(userId, [...readPendingFocusRewardActions(userId), action]);
+  savePendingFocusRewardClaims(userId, [
+    ...readPendingFocusRewardClaims(userId),
+    { action, periodKey: focusRewardPeriodKey(action) },
+  ]);
 }
-
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
 const appIconCache = new Map<string, string>();
@@ -2013,16 +2034,17 @@ function App() {
 
   useEffect(() => {
     if (!user || !supabase || !isOnline || pendingFocusRewardSyncRef.current) return;
-    const pending = readPendingFocusRewardActions(user.id);
+    const pending = readPendingFocusRewardClaims(user.id);
     if (!pending.length) return;
 
     pendingFocusRewardSyncRef.current = true;
     void (async () => {
-      const remaining: PendingFocusRewardAction[] = [];
+      const remaining: PendingFocusRewardClaim[] = [];
       let nextData = dataRef.current;
       let pointsClaimed = false;
 
-      for (const action of pending) {
+      for (const claim of pending) {
+        const { action } = claim;
         try {
           // The server's claim RPC is the authority. A false result means the
           // reward was already claimed or is no longer available, so it is safe
@@ -2034,11 +2056,11 @@ function App() {
           }
         } catch (error) {
           console.warn(`Pending Focus reward ${action} will retry later:`, error);
-          remaining.push(action);
+          remaining.push(claim);
         }
       }
 
-      savePendingFocusRewardActions(user.id, remaining);
+      savePendingFocusRewardClaims(user.id, remaining);
       if (nextData !== dataRef.current) setData(nextData);
       if (pointsClaimed) {
         setNotice('Your pending Focus rewards have synced successfully.');
