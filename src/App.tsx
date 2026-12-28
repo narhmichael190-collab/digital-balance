@@ -1400,6 +1400,7 @@ function App() {
   const activityCheckinInFlightRef = useRef(false);
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
+  const activityRewardDeliveryRequestedRef = useRef(false);
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
   const [needsUsername, setNeedsUsername] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState('');
@@ -2392,7 +2393,11 @@ function App() {
 
 
   async function syncPendingActivityRewardGrants() {
-    if (!user || !supabase || !isOnline || activityRewardDeliveryInFlightRef.current) return;
+    if (!user || !supabase || !isOnline) return;
+    if (activityRewardDeliveryInFlightRef.current) {
+      activityRewardDeliveryRequestedRef.current = true;
+      return;
+    }
     activityRewardDeliveryInFlightRef.current = true;
     const deviceId = getActivityRewardDeviceId();
     const rewardDetails: Record<string, { title: string; points: number }> = {
@@ -2437,6 +2442,10 @@ function App() {
       console.warn('Activity reward coin delivery will retry:', error);
     } finally {
       activityRewardDeliveryInFlightRef.current = false;
+      if (activityRewardDeliveryRequestedRef.current) {
+        activityRewardDeliveryRequestedRef.current = false;
+        void syncPendingActivityRewardGrants();
+      }
     }
   }
 
