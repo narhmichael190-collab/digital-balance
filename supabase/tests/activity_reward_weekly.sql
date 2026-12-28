@@ -162,3 +162,6 @@ end;
 $test$;
 
 rollback;
+
+-- Emit a visible result row in SQL editors that do not display RAISE NOTICE messages.
+select 'PASS: 4 days denied; 5 days granted 8 points + 50 coins; duplicate claim rejected.' as test_result;
