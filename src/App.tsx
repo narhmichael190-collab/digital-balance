@@ -12,7 +12,12 @@ import { resolveResource } from '@tauri-apps/api/path';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { check, type Update } from '@tauri-apps/plugin-updater';
 import {
-  syncOfflineFocusPoints as syncOfflineFocusPointsRpc,
+  startVerifiedFocusSession,
+  heartbeatVerifiedFocusSession,
+  pauseVerifiedFocusSession,
+  resumeVerifiedFocusSession,
+  completeVerifiedFocusSession,
+  cancelVerifiedFocusSession,
   claimActivityReward,
   ensureProfile,
   getCurrentProfile,
@@ -1166,7 +1171,7 @@ function consumeFocusResumePending(userId?: string | null, offlineId?: string | 
   } catch {}
   return false;
 }
-type FocusDraft = { minutes: number; remaining: number; mode: AppMode; focusApps: string[]; savedAt: number };
+type FocusDraft = { minutes: number; remaining: number; mode: AppMode; focusApps: string[]; savedAt: number; sessionId?: string | null };
 
 function focusDraftStorageKeys(userId?: string | null, offlineId?: string | null) {
   const keys: string[] = [];
@@ -1192,7 +1197,7 @@ function readFocusDraft(userId?: string | null, offlineId?: string | null): Focu
       if (!Number.isFinite(minutes) || minutes < 5 || minutes > 480) continue;
       if (!Number.isFinite(remaining) || remaining <= 0 || remaining > minutes * 60) continue;
       if (mode !== 'Casual' && mode !== 'Smart' && mode !== 'Deep Focus') continue;
-      return { minutes, remaining: Math.floor(remaining), mode, focusApps, savedAt: Number(parsed.savedAt) || Date.now() };
+      return { minutes, remaining: Math.floor(remaining), mode, focusApps, savedAt: Number(parsed.savedAt) || Date.now(), sessionId: typeof parsed.sessionId === 'string' ? parsed.sessionId : null };
     }
   } catch {}
   return null;
@@ -1261,6 +1266,7 @@ function App() {
     const focusAlarmAudioRef = useRef<HTMLAudioElement | null>(null);
   const focusEndAtRef = useRef<number | null>(null);
   const focusCompletionLockRef = useRef(false);
+  const verifiedFocusSessionIdRef = useRef<string | null>(null);
   const [focusApps, setFocusApps] = useState<string[]>([]);
   const focusRemainingRef = useRef(focusRemaining);
   const focusMinutesRef = useRef(focusMinutes);
@@ -1285,7 +1291,7 @@ function App() {
     if (remaining <= 0 || focusCompletionLockRef.current) return clearFocusDraft(user?.id, offlineProfile?.id);
     try {
       localStorage.setItem(`${FOCUS_DRAFT_PREFIX}:${owner}`, JSON.stringify({
-        minutes, remaining, mode: focusModeRef.current, focusApps: focusAppsRef.current, savedAt: Date.now(),
+        minutes, remaining, mode: focusModeRef.current, focusApps: focusAppsRef.current, savedAt: Date.now(), sessionId: verifiedFocusSessionIdRef.current,
       } satisfies FocusDraft));
     } catch {}
   }
@@ -1973,11 +1979,6 @@ function App() {
     void claimDailyCheckin();
   }, [data, user?.id, isOnline]);
 
-  useEffect(() => {
-    if (!isOnline || !user || !supabase) return;
-    void flushOfflineFocusQueue();
-  }, [isOnline, user?.id]);
-
   useEffect(()=>{
     if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
     let active=true;
@@ -2057,6 +2058,7 @@ function App() {
 
     setFocusMinutes(draft.minutes);
     setFocusRemaining(draft.remaining);
+    verifiedFocusSessionIdRef.current = draft.sessionId ?? null;
     setFocusApps(draft.focusApps);
     focusModeRef.current = draft.mode;
     setData(current => current ? { ...current, settings: { ...current.settings, mode: draft.mode } } : current);
@@ -2091,6 +2093,26 @@ function App() {
     window.addEventListener('beforeunload', markInterruptedSession);
     return () => window.removeEventListener('beforeunload', markInterruptedSession);
   }, [user?.id, offlineProfile?.id]);
+
+  useEffect(() => {
+    if (!focusRunning || !verifiedFocusSessionIdRef.current || !user || !supabase) return;
+    const id = window.setInterval(() => {
+      const sessionId = verifiedFocusSessionIdRef.current;
+      if (!sessionId) return;
+      void heartbeatVerifiedFocusSession(sessionId).then((alive) => {
+        if (!alive && verifiedFocusSessionIdRef.current === sessionId) {
+          verifiedFocusSessionIdRef.current = null;
+          saveFocusDraft();
+          setNotice('The server could not verify the full Focus session. You can keep focusing, but this session will not add leaderboard points.');
+        }
+      }).catch((error) => {
+        // Temporary connection loss is tolerated. The server rejects stale
+        // sessions if heartbeats stop for more than three minutes.
+        console.warn('Focus heartbeat missed:', error);
+      });
+    }, 20000);
+    return () => window.clearInterval(id);
+  }, [focusRunning, user?.id, isOnline]);
 
   useEffect(() => {
     if (!focusRunning) return;
@@ -2238,40 +2260,6 @@ function App() {
   }
 
 
-  async function flushOfflineFocusQueue() {
-    if (!isOnline || !user || !supabase) return;
-    const queue = readOfflineFocusQueue();
-    if (!queue.length) return;
-
-    const mine = queue.filter(item => item.userId === user.id);
-    if (!mine.length) return;
-
-    const remaining = queue.filter(item => item.userId !== user.id);
-    let synced = 0;
-    let points = 0;
-
-    for (const item of mine) {
-      try {
-        const result = await syncOfflineFocusPointsRpc(item.id, item.minutes, item.mode, item.createdAt);
-        points += result.points;
-        synced += 1;
-      } catch (error) {
-        console.warn('Offline Focus point sync failed; keeping event queued:', error);
-        remaining.push(item);
-        break;
-      }
-    }
-
-    saveOfflineFocusQueue(remaining);
-
-    if (synced > 0) {
-      setNotice(points > 0
-        ? `Back online — +${points.toLocaleString()} pending leaderboard points synced.`
-        : 'Back online — pending Focus progress synced.');
-      void refreshSeasonProgress();
-    }
-  }
-
   function withClaimedCoins(current: TrackerData, reward: { coins: number }) {
     return reward.coins > 0 ? { ...current, settings: { ...current.settings, coins: current.settings.coins + reward.coins } } : current;
   }
@@ -2376,24 +2364,24 @@ function App() {
       const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart');
       let nextData = result.data;
       let cloudMessage = `+${result.coins} Balance Coins.`;
-      const syncUserId = user?.id || offlineProfile?.id;
-      const syncEventId = crypto.randomUUID?.() || `focus-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-      const syncCreatedAt = new Date().toISOString();
-
-      if (syncUserId && user && supabase && isOnline) {
+      const verifiedSessionId = verifiedFocusSessionIdRef.current;
+      verifiedFocusSessionIdRef.current = null;
+      if (verifiedSessionId && user && supabase && isOnline) {
         try {
-          const cloud = await syncOfflineFocusPointsRpc(syncEventId, focusMinutes, data?.settings.mode ?? 'Smart', syncCreatedAt);
-          nextData = await claimProgressRewards(nextData);
-          await refreshSeasonProgress();
-          cloudMessage = `+${result.coins} Balance Coins and +${cloud.points} leaderboard points secured.`;
+          const awardedPoints = await completeVerifiedFocusSession(verifiedSessionId);
+          if (awardedPoints > 0) {
+            nextData = await claimProgressRewards(nextData);
+            await refreshSeasonProgress();
+            cloudMessage = `+${result.coins} Balance Coins and +${awardedPoints} verified leaderboard points secured.`;
+          } else {
+            cloudMessage = `+${result.coins} Balance Coins. This session could not be verified for leaderboard points.`;
+          }
         } catch (error) {
-          console.warn('Cloud reward sync failed; queueing the session for later:', error);
-          queueOfflineFocusPoints(syncUserId, focusMinutes, data?.settings.mode ?? 'Smart', syncEventId, syncCreatedAt);
-          setNotice(`Focus complete locally — ${cloudMessage} Leaderboard points are queued until the connection returns.`);
+          console.warn('Verified Focus completion failed; local Balance Coins were still saved:', error);
+          cloudMessage = `+${result.coins} Balance Coins. Leaderboard points were not verified because the server could not be reached.`;
         }
-      } else if (syncUserId) {
-        queueOfflineFocusPoints(syncUserId, focusMinutes, data?.settings.mode ?? 'Smart', syncEventId, syncCreatedAt);
-        cloudMessage = `+${result.coins} Balance Coins. Leaderboard points queued for sync.`;
+      } else {
+        cloudMessage = `+${result.coins} Balance Coins. Offline or guest sessions do not earn leaderboard points.`;
       }
       setNotice(`Focus complete — ${cloudMessage}`);
       void notifyFocusCompletion(completedMinutes, equippedFocusAlarmId);
@@ -2520,10 +2508,31 @@ function App() {
   async function startFocus() {
     if(activitySession){ setNotice('Finish the current wellbeing activity before starting Focus.'); return; }
     if(!data)return;
+    const nextRemaining = focusRemaining > 0 ? Math.min(focusMinutes * 60, focusRemaining) : focusMinutes * 60;
+
+    // A server session is created only for a fresh, signed-in, online session.
+    // Existing session IDs are resumed after a pause or app restart.
+    if (user && supabase && isOnline) {
+      try {
+        if (verifiedFocusSessionIdRef.current) {
+          const resumed = await resumeVerifiedFocusSession(verifiedFocusSessionIdRef.current);
+          if (!resumed) verifiedFocusSessionIdRef.current = null;
+        }
+        if (!verifiedFocusSessionIdRef.current && nextRemaining === focusMinutes * 60) {
+          verifiedFocusSessionIdRef.current = await startVerifiedFocusSession(data.settings.mode, focusMinutes);
+        }
+      } catch (error) {
+        console.warn('Could not start or resume a server-verified Focus session:', error);
+        verifiedFocusSessionIdRef.current = null;
+        setNotice('Focus will run normally, but leaderboard points need an online verified session.');
+      }
+    } else {
+      verifiedFocusSessionIdRef.current = null;
+    }
+
     await enterFocusWindow();
     void ensureFocusNotificationPermission();
     go('Focus');
-    const nextRemaining = focusRemaining > 0 ? Math.min(focusMinutes * 60, focusRemaining) : focusMinutes * 60;
     focusCompletionLockRef.current = false;
     focusModeRef.current = data.settings.mode;
     focusEndAtRef.current = Date.now() + nextRemaining * 1000;
@@ -2538,6 +2547,10 @@ function App() {
     }
     focusEndAtRef.current = null;
     setFocusRunning(false);
+    if (verifiedFocusSessionIdRef.current && user && supabase && isOnline) {
+      try { await pauseVerifiedFocusSession(verifiedFocusSessionIdRef.current); }
+      catch (error) { console.warn('Verified Focus pause could not reach the server:', error); }
+    }
     saveFocusDraft();
     await setFocusProtection(false,focusApps,data?.settings.mode ?? 'Smart').catch(()=>undefined);
   }
