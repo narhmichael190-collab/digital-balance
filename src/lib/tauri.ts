@@ -5,6 +5,7 @@ export async function getTrackerData() { return invoke<TrackerData>('get_tracker
 export async function getRunningApps() { return invoke<RunningApp[]>('get_running_apps'); }
 export async function getProtectionApps() { return invoke<RunningApp[]>('get_protection_apps'); }
 export async function saveSettings(settings: AppSettings) { return invoke<TrackerData>('save_settings', { settings }); }
+export async function applyActivityRewardGrant(grantId: string, coins: number) { return invoke<TrackerData>('apply_activity_reward_grant', { grantId, coins }); }
 export async function spendBalanceCoins(amount: number) { return invoke<TrackerData>('spend_balance_coins', { amount }); }
 export async function refundBalanceCoins(amount: number) { return invoke<TrackerData>('refund_balance_coins', { amount }); }
 export async function saveCategory(exe: string, category: string) { return invoke<TrackerData>('save_category', { exe, category }); }
