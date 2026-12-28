@@ -184,6 +184,8 @@ pub struct TrackerData {
     pub current_category: Option<Category>,
     pub current_session_secs: u64,
     pub tracking_paused: bool,
+    #[serde(default)]
+    pub applied_activity_reward_grants: Vec<String>,
     pub settings: AppSettings,
 }
 
@@ -197,6 +199,7 @@ impl Default for TrackerData {
             current_category: None,
             current_session_secs: 0,
             tracking_paused: false,
+            applied_activity_reward_grants: Vec::new(),
             settings: AppSettings::default(),
         }
     }
@@ -2050,6 +2053,31 @@ fn refund_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerDa
 }
 
 #[tauri::command]
+fn apply_activity_reward_grant(
+    state: State<AppState>,
+    grant_id: String,
+    coins: u32,
+) -> Result<TrackerData, String> {
+    if grant_id.len() != 36
+        || !grant_id.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-')
+        || coins == 0
+        || coins > 10_000
+    {
+        return Err("Invalid activity reward grant.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if tracker.data.applied_activity_reward_grants.iter().any(|id| id == &grant_id) {
+        return Ok(tracker.current_data());
+    }
+
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(coins);
+    tracker.data.applied_activity_reward_grants.push(grant_id);
+    tracker.persist();
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn save_category(
     state: State<AppState>,
     exe: String,
@@ -3020,6 +3048,7 @@ pub fn run() {
             get_protection_apps,
             get_app_icon,
             save_settings,
+            apply_activity_reward_grant,
             spend_balance_coins,
             refund_balance_coins,
             save_category,
