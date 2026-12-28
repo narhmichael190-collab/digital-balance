@@ -2427,7 +2427,7 @@ function App() {
             let granted = await isPermissionGranted();
             if (!granted) granted = (await requestPermission()) === 'granted';
             if (granted) {
-              sendNotification({
+              await sendNotification({
                 title: details.title,
                 body: `+${details.points} leaderboard points and +${grant.amount} Balance Coins added.`,
               });
