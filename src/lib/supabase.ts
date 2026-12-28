@@ -322,6 +322,44 @@ export async function claimCurrentSeasonReward(): Promise<{ claimed: boolean; al
 }
 
 export type ActivityRewardResult = { points: number; coins: number; claimed: boolean };
+export async function syncActivityRewardSettings(dailyFocusTargetMinutes: number, timezone: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const target = Math.max(5, Math.min(600, Math.round(dailyFocusTargetMinutes)));
+  const { error } = await supabase.rpc('sync_activity_reward_settings', {
+    p_daily_focus_target_minutes: target,
+    p_timezone: timezone || 'UTC',
+  });
+  if (error) throw error;
+}
+
+export type ActivityRewardGrant = { grant_id: string; action: string; amount: number };
+
+export async function reserveActivityRewardGrants(deviceId: string): Promise<ActivityRewardGrant[]> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('reserve_activity_reward_grants', { p_device: deviceId });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []) as ActivityRewardGrant[];
+}
+
+export async function commitActivityRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('commit_activity_reward_delivery', {
+    p_grant: grantId, p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function confirmActivityRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('confirm_activity_reward_delivery', {
+    p_grant: grantId, p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+
 
 export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency'): Promise<ActivityRewardResult> {
   if (!supabase) return { points: 0, coins: 0, claimed: false };
