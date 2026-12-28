@@ -1399,6 +1399,7 @@ function App() {
   const activityCheckinClaimedRef = useRef(false);
   const activityCheckinInFlightRef = useRef(false);
   const pendingFocusRewardSyncRef = useRef(false);
+  const activityRewardDeliveryInFlightRef = useRef(false);
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
   const [needsUsername, setNeedsUsername] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState('');
@@ -2095,7 +2096,6 @@ function App() {
       savePendingFocusRewardClaims(user.id, remaining);
       await syncPendingActivityRewardGrants();
       if (pointsClaimed) {
-        setNotice('Your pending Focus rewards have synced successfully.');
         void refreshSeasonProgress();
       }
     })().finally(() => {
@@ -2392,8 +2392,15 @@ function App() {
 
 
   async function syncPendingActivityRewardGrants() {
-    if (!user || !supabase || !isOnline) return;
+    if (!user || !supabase || !isOnline || activityRewardDeliveryInFlightRef.current) return;
+    activityRewardDeliveryInFlightRef.current = true;
     const deviceId = getActivityRewardDeviceId();
+    const rewardDetails: Record<string, { title: string; points: number }> = {
+      daily_checkin: { title: 'Daily check-in complete!', points: 1 },
+      daily_focus_goal: { title: 'Daily Focus goal reached!', points: 2 },
+      three_focus_sessions: { title: 'Three Focus sessions complete!', points: 3 },
+      weekly_consistency: { title: 'Weekly consistency achieved!', points: 8 },
+    };
     try {
       const grants = await reserveActivityRewardGrants(deviceId);
       for (const grant of grants) {
@@ -2402,11 +2409,34 @@ function App() {
         const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
         setData(next);
         dataRef.current = next;
-        await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+        const confirmed = await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+        if (!confirmed) continue;
+
+        const details = rewardDetails[grant.action] ?? { title: 'Activity reward received!', points: 0 };
+        const message = `${details.title} +${details.points} LBpts and +${grant.amount} Bpts added.`;
+        setNotice(message);
+        void refreshSeasonProgress();
+
+        if (next.settings.notificationsEnabled) {
+          try {
+            let granted = await isPermissionGranted();
+            if (!granted) granted = (await requestPermission()) === 'granted';
+            if (granted) {
+              sendNotification({
+                title: details.title,
+                body: `+${details.points} leaderboard points and +${grant.amount} Balance Coins added.`,
+              });
+            }
+          } catch (error) {
+            console.warn('Activity reward notification could not be shown:', error);
+          }
+        }
       }
     } catch (error) {
       // Keep unconfirmed grants on the server; the same device can safely retry.
       console.warn('Activity reward coin delivery will retry:', error);
+    } finally {
+      activityRewardDeliveryInFlightRef.current = false;
     }
   }
 
@@ -2425,11 +2455,9 @@ function App() {
     const weekStartMs = weekStart.getTime();
     const weekDays = new Set(next.focus_sessions.filter(item => new Date(item.completed_at).getTime() >= weekStartMs).map(item => new Date(item.completed_at).toDateString()));
 
-    const eligibleActions = ([
-      [focusMinutesToday >= next.settings.dailyFocusTargetMinutes, 'daily_focus_goal'],
-      [focusToday.length >= 3, 'three_focus_sessions'],
-      [weekDays.size >= 5, 'weekly_consistency'],
-    ] as const).filter(([eligible]) => eligible).map(([, action]) => action);
+    // The server owns the locked daily target snapshot and all reward eligibility.
+    // Ask it to evaluate each Focus milestone after every completed session.
+    const eligibleActions = ['daily_focus_goal', 'three_focus_sessions', 'weekly_consistency'] as const;
 
     try {
       await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
@@ -2464,7 +2492,6 @@ function App() {
       if (reward.claimed || reward.alreadyClaimed) activityCheckinClaimedRef.current = true;
       if (reward.claimed) {
         void syncPendingActivityRewardGrants();
-        setNotice(`Daily check-in: +${reward.points} leaderboard points and +${reward.coins} Balance Coins.`);
         void refreshSeasonProgress();
       }
     } catch (error) {
