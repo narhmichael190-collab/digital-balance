@@ -24,6 +24,8 @@ import {
   reserveActivityRewardGrants,
   commitActivityRewardDelivery,
   confirmActivityRewardDelivery,
+  reserveActivityRewardNotifications,
+  markActivityRewardNotificationSent,
   ensureProfile,
   getCurrentProfile,
   isUsernameAvailable,
@@ -2400,11 +2402,11 @@ function App() {
     }
     activityRewardDeliveryInFlightRef.current = true;
     const deviceId = getActivityRewardDeviceId();
-    const rewardDetails: Record<string, { title: string; points: number }> = {
-      daily_checkin: { title: 'Daily check-in complete!', points: 1 },
-      daily_focus_goal: { title: 'Daily Focus goal reached!', points: 2 },
-      three_focus_sessions: { title: 'Three Focus sessions complete!', points: 3 },
-      weekly_consistency: { title: 'Weekly consistency achieved!', points: 8 },
+    const rewardDetails: Record<string, string> = {
+      daily_checkin: 'Daily check-in complete!',
+      daily_focus_goal: 'Daily Focus goal reached!',
+      three_focus_sessions: 'Three Focus sessions complete!',
+      weekly_consistency: 'Weekly consistency achieved!',
     };
     try {
       const grants = await reserveActivityRewardGrants(deviceId);
@@ -2414,28 +2416,35 @@ function App() {
         const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
         setData(next);
         dataRef.current = next;
-        const confirmed = await confirmActivityRewardDelivery(grant.grant_id, deviceId);
-        if (!confirmed) continue;
+        await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+      }
 
-        const details = rewardDetails[grant.action] ?? { title: 'Activity reward received!', points: 0 };
-        const message = `${details.title} +${details.points} LBpts and +${grant.amount} Bpts added.`;
-        setNotice(message);
-        void refreshSeasonProgress();
+      // Notifications are separately acknowledged on the server. If the app
+      // closes after wallet delivery but before showing the alert, it retries
+      // the notification on the next launch without crediting coins twice.
+      const pendingNotifications = await reserveActivityRewardNotifications(deviceId);
+      for (const reward of pendingNotifications) {
+        const title = rewardDetails[reward.action] ?? 'Activity reward received!';
+        setNotice(`${title} +${reward.points} LBpts and +${reward.coins} Bpts added.`);
+        const currentData = dataRef.current ?? data;
 
-        if (next.settings.notificationsEnabled) {
+        if (currentData?.settings.notificationsEnabled) {
           try {
             let granted = await isPermissionGranted();
             if (!granted) granted = (await requestPermission()) === 'granted';
             if (granted) {
               await sendNotification({
-                title: details.title,
-                body: `+${details.points} leaderboard points and +${grant.amount} Balance Coins added.`,
+                title,
+                body: `+${reward.points} leaderboard points and +${reward.coins} Balance Coins added.`,
               });
             }
           } catch (error) {
             console.warn('Activity reward notification could not be shown:', error);
           }
         }
+
+        await markActivityRewardNotificationSent(reward.grant_id, deviceId);
+        void refreshSeasonProgress();
       }
     } catch (error) {
       // Keep unconfirmed grants on the server; the same device can safely retry.
