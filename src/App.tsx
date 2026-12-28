@@ -2560,6 +2560,15 @@ function App() {
       setNotice('Pause Focus before changing modes.');
       return;
     }
+    if (verifiedFocusSessionIdRef.current) {
+      const oldSessionId = verifiedFocusSessionIdRef.current;
+      if (user && supabase && isOnline) {
+        try { await cancelVerifiedFocusSession(oldSessionId); }
+        catch (error) { console.warn('Could not cancel the previous verified Focus session:', error); }
+      }
+      verifiedFocusSessionIdRef.current = null;
+      saveFocusDraft();
+    }
     const requestId=++modeChangeRef.current;
     const previous=data;
     const optimistic={...data,settings:{...data.settings,mode}};
@@ -2936,7 +2945,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {quote&&<div className="motivation-toast"><div><span className="section-label">Lock In</span><strong>{quote}</strong><small>Liba Bilancia noticed a distraction pattern.</small></div><div className="motivation-actions"><button className="ghost-btn small" onClick={()=>setQuote(null)}>Dismiss</button><button className="primary-btn small" onClick={()=>{setQuote(null);void startFocus();}}>Start Focus</button></div></div>}
 
       {view==='Home'&&<Overview data={data} score={score} today={today} topApps={topApps} streak={streak} onStartFocus={()=>void startFocus()} onGo={go} currentRemaining={currentRemaining} appName={appName}/>}
-      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{focusCompletionLockRef.current=false;focusEndAtRef.current=null;setFocusRunning(false);setFocusRemaining(focusMinutes*60);clearFocusDraft(user?.id, offlineProfile?.id);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
+      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{if(verifiedFocusSessionIdRef.current){const id=verifiedFocusSessionIdRef.current;verifiedFocusSessionIdRef.current=null;if(user&&supabase&&isOnline)void cancelVerifiedFocusSession(id).catch(()=>undefined);}setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{focusCompletionLockRef.current=false;focusEndAtRef.current=null;setFocusRunning(false);const sessionId=verifiedFocusSessionIdRef.current;verifiedFocusSessionIdRef.current=null;if(sessionId&&user&&supabase&&isOnline)void cancelVerifiedFocusSession(sessionId).catch(()=>undefined);setFocusRemaining(focusMinutes*60);clearFocusDraft(user?.id, offlineProfile?.id);void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
       {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>}
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity} onTogglePause={()=>void toggleActivityPause()}/>}
