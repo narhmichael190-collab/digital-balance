@@ -69,6 +69,36 @@ import {
 import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAction, LimitScope, Reward, TrackerData } from './lib/types';
 import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone, getProfileMilestones, type ProfileMilestone } from './lib/progression';
 
+type PendingFocusRewardAction = 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency';
+const PENDING_FOCUS_REWARDS_KEY = 'liba-bilancia:pending-focus-rewards:v1';
+
+function readPendingFocusRewardActions(userId: string): PendingFocusRewardAction[] {
+  try {
+    const raw = localStorage.getItem(`${PENDING_FOCUS_REWARDS_KEY}:${userId}`);
+    const parsed: unknown = raw ? JSON.parse(raw) : [];
+    if (!Array.isArray(parsed)) return [];
+    return [...new Set(parsed.filter((value): value is PendingFocusRewardAction =>
+      value === 'daily_focus_goal' || value === 'three_focus_sessions' || value === 'weekly_consistency'
+    ))];
+  } catch {
+    return [];
+  }
+}
+
+function savePendingFocusRewardActions(userId: string, actions: PendingFocusRewardAction[]) {
+  try {
+    const key = `${PENDING_FOCUS_REWARDS_KEY}:${userId}`;
+    if (actions.length) localStorage.setItem(key, JSON.stringify([...new Set(actions)]));
+    else localStorage.removeItem(key);
+  } catch (error) {
+    console.warn('Could not persist pending Focus reward claims:', error);
+  }
+}
+
+function queuePendingFocusRewardAction(userId: string, action: PendingFocusRewardAction) {
+  savePendingFocusRewardActions(userId, [...readPendingFocusRewardActions(userId), action]);
+}
+
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
 const appIconCache = new Map<string, string>();
@@ -1328,6 +1358,7 @@ function App() {
   const previewTimerRef = useRef<number | null>(null);
   const activityCheckinClaimedRef = useRef(false);
   const activityCheckinInFlightRef = useRef(false);
+  const pendingFocusRewardSyncRef = useRef(false);
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
   const [needsUsername, setNeedsUsername] = useState(false);
   const [profileDisplayName, setProfileDisplayName] = useState('');
@@ -1980,6 +2011,44 @@ function App() {
     void claimDailyCheckin();
   }, [data, user?.id, isOnline]);
 
+  useEffect(() => {
+    if (!user || !supabase || !isOnline || pendingFocusRewardSyncRef.current) return;
+    const pending = readPendingFocusRewardActions(user.id);
+    if (!pending.length) return;
+
+    pendingFocusRewardSyncRef.current = true;
+    void (async () => {
+      const remaining: PendingFocusRewardAction[] = [];
+      let nextData = dataRef.current;
+      let pointsClaimed = false;
+
+      for (const action of pending) {
+        try {
+          // The server's claim RPC is the authority. A false result means the
+          // reward was already claimed or is no longer available, so it is safe
+          // to remove this local retry entry.
+          const reward = await claimActivityReward(action);
+          if (reward.claimed) {
+            nextData = withClaimedCoins(nextData, reward);
+            pointsClaimed = pointsClaimed || reward.points > 0;
+          }
+        } catch (error) {
+          console.warn(`Pending Focus reward ${action} will retry later:`, error);
+          remaining.push(action);
+        }
+      }
+
+      savePendingFocusRewardActions(user.id, remaining);
+      if (nextData !== dataRef.current) setData(nextData);
+      if (pointsClaimed) {
+        setNotice('Your pending Focus rewards have synced successfully.');
+        void refreshSeasonProgress();
+      }
+    })().finally(() => {
+      pendingFocusRewardSyncRef.current = false;
+    });
+  }, [user?.id, isOnline]);
+
   useEffect(()=>{
     if(!isOnline||!user||!supabase){setOnlineUserIds(new Set());return;}
     let active=true;
@@ -2298,7 +2367,10 @@ function App() {
           next = withClaimedCoins(next, reward);
           if (reward.points > 0) setNotice(`Reward earned: +${reward.points} leaderboard points and +${reward.coins} Balance Coins.`);
         }
-      } catch (error) { console.warn(`Activity reward ${action} failed`, error); }
+      } catch (error) {
+        console.warn(`Activity reward ${action} failed; it will retry when online:`, error);
+        if (user) queuePendingFocusRewardAction(user.id, action);
+      }
     }
     return next;
   }
