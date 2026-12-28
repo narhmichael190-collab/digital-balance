@@ -4,6 +4,7 @@ import type { CSSProperties, ErrorInfo, ReactNode } from 'react';
 import type { Session, User } from '@supabase/supabase-js';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
+import { isTauri } from '@tauri-apps/api/core';
 import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getVersion } from '@tauri-apps/api/app';
 import { clearDiagnostics, getDiagnosticReport, recordDiagnosticEvent, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
@@ -2144,6 +2145,7 @@ function App() {
 
 
     useEffect(() => {
+    if (!isTauri()) return;
     const win = getCurrentWindow();
     let off: (() => void) | undefined;
 
@@ -2314,6 +2316,7 @@ function App() {
   }
 
   async function enterFocusWindow() {
+    if (!isTauri()) return;
     const win = getCurrentWindow();
     try {
       focusRestoreFullscreenRef.current = await win.isFullscreen();
@@ -2329,6 +2332,12 @@ function App() {
   }
 
   async function restoreFocusWindow() {
+    if (!isTauri()) {
+      focusRestoreSizeRef.current = null;
+      focusRestoreFullscreenRef.current = false;
+      setFocusFullscreen(false);
+      return;
+    }
     const win = getCurrentWindow();
     try {
       if (await win.isFullscreen()) await win.setFullscreen(false);
@@ -2344,6 +2353,7 @@ function App() {
   }
 
   async function toggleFocusFullscreen() {
+    if (!isTauri()) return;
     const win = getCurrentWindow();
     try {
       const next = !(await win.isFullscreen());
