@@ -359,7 +359,23 @@ export async function confirmActivityRewardDelivery(grantId: string, deviceId: s
   return data === true;
 }
 
+export type ActivityRewardNotification = { grant_id: string; action: string; points: number; coins: number };
 
+export async function reserveActivityRewardNotifications(deviceId: string): Promise<ActivityRewardNotification[]> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('reserve_activity_reward_notifications', { p_device: deviceId });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []) as ActivityRewardNotification[];
+}
+
+export async function markActivityRewardNotificationSent(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('mark_activity_reward_notification_sent', {
+    p_grant: grantId, p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
 
 export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency'): Promise<ActivityRewardResult> {
   if (!supabase) return { points: 0, coins: 0, claimed: false, alreadyClaimed: false };
