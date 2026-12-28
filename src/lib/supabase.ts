@@ -415,20 +415,54 @@ export async function fetchLeaderboard() {
     avatar_url: await signedAvatarUrl(row.avatar_path),
   })));
 }
-export async function syncOfflineFocusPoints(eventId: string, minutes: number, mode: 'Casual' | 'Smart' | 'Deep Focus', createdAt: string) {
+// Leaderboard points are awarded only from server-timed Focus sessions.
+// Offline Focus remains available locally, but cannot mint leaderboard points.
+export async function startVerifiedFocusSession(mode: 'Casual' | 'Smart' | 'Deep Focus', plannedMinutes: number) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  if (!eventId || eventId.length > 100 || !Number.isFinite(minutes) || minutes < 5 || !Number.isFinite(Date.parse(createdAt))) {
-    throw new Error('Could not verify this offline Focus session.');
-  }
   const safeMode = mode === 'Casual' || mode === 'Deep Focus' ? mode : 'Smart';
-  const { data, error } = await supabase.rpc('sync_offline_focus_points_v2', {
-    p_event_id: eventId,
-    p_minutes: Math.max(5, Math.min(480, Math.round(minutes))),
+  const safeMinutes = Math.max(5, Math.min(480, Math.round(plannedMinutes)));
+  const { data, error } = await supabase.rpc('start_verified_focus_session', {
     p_mode: safeMode,
-    p_created_at: createdAt,
+    p_planned_minutes: safeMinutes,
   });
   if (error) throw error;
-  return { points: Number(data ?? 0) };
+  if (typeof data !== 'string' || !data) throw new Error('The server did not create a verified Focus session.');
+  return data;
+}
+
+export async function heartbeatVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('heartbeat_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function pauseVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('pause_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function resumeVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('resume_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function completeVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('complete_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return Number(data ?? 0);
+}
+
+export async function cancelVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('cancel_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
 }
 
 
