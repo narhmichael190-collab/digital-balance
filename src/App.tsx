@@ -20,6 +20,10 @@ import {
   completeVerifiedFocusSession,
   cancelVerifiedFocusSession,
   claimActivityReward,
+  syncActivityRewardSettings,
+  reserveActivityRewardGrants,
+  commitActivityRewardDelivery,
+  confirmActivityRewardDelivery,
   ensureProfile,
   getCurrentProfile,
   isUsernameAvailable,
@@ -50,6 +54,7 @@ import {
 } from './lib/supabase';
 import {
   completeFocusSession,
+  applyActivityRewardGrant,
   deleteLocalData,
   equipReward,
   exportLocalData,
@@ -69,7 +74,7 @@ import {
 import type { AppLimit, AppMode, AppSettings, Category, LeaderboardRow, LimitAction, LimitScope, Reward, TrackerData } from './lib/types';
 import { PROFILE_MILESTONES, getCurrentProfileMilestone, getNextProfileMilestone, getProfileMilestones, type ProfileMilestone } from './lib/progression';
 
-type PendingFocusRewardAction = 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency';
+type PendingFocusRewardAction = 'daily_checkin' | 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency';
 type PendingFocusRewardClaim = { action: PendingFocusRewardAction; periodKey: string };
 const PENDING_FOCUS_REWARDS_KEY = 'liba-bilancia:pending-focus-rewards:v1';
 
@@ -90,7 +95,8 @@ function readPendingFocusRewardClaims(userId: string): PendingFocusRewardClaim[]
     const valid = parsed.filter((value): value is PendingFocusRewardClaim =>
       Boolean(value) &&
       typeof value === 'object' &&
-      ((value as PendingFocusRewardClaim).action === 'daily_focus_goal' ||
+      ((value as PendingFocusRewardClaim).action === 'daily_checkin' ||
+        (value as PendingFocusRewardClaim).action === 'daily_focus_goal' ||
         (value as PendingFocusRewardClaim).action === 'three_focus_sessions' ||
         (value as PendingFocusRewardClaim).action === 'weekly_consistency') &&
       typeof (value as PendingFocusRewardClaim).periodKey === 'string'
@@ -115,10 +121,20 @@ function savePendingFocusRewardClaims(userId: string, claims: PendingFocusReward
 }
 
 function queuePendingFocusRewardAction(userId: string, action: PendingFocusRewardAction) {
-  savePendingFocusRewardClaims(userId, [
-    ...readPendingFocusRewardClaims(userId),
-    { action, periodKey: focusRewardPeriodKey(action) },
-  ]);
+  const pending = readPendingFocusRewardClaims(userId);
+  if (pending.some(item => item.action === action && item.periodKey === focusRewardPeriodKey(action))) return;
+  savePendingFocusRewardClaims(userId, [...pending, { action, periodKey: focusRewardPeriodKey(action) }]);
+}
+
+const ACTIVITY_REWARD_DEVICE_KEY = 'liba-bilancia:activity-reward-device:v1';
+function getActivityRewardDeviceId() {
+  const existing = localStorage.getItem(ACTIVITY_REWARD_DEVICE_KEY);
+  if (existing) return existing;
+  const created = typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem(ACTIVITY_REWARD_DEVICE_KEY, created);
+  return created;
 }
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
@@ -2033,6 +2049,18 @@ function App() {
   }, [data, user?.id, isOnline]);
 
   useEffect(() => {
+    if (!data || !user || !supabase || !isOnline) return;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    void syncActivityRewardSettings(data.settings.dailyFocusTargetMinutes, timezone)
+      .catch(error => console.warn('Activity reward settings sync will retry:', error));
+  }, [data?.settings.dailyFocusTargetMinutes, user?.id, isOnline]);
+
+  useEffect(() => {
+    if (!data || !user || !supabase || !isOnline) return;
+    void syncPendingActivityRewardGrants();
+  }, [data, user?.id, isOnline]);
+
+  useEffect(() => {
     if (!data || !user || !supabase || !isOnline || pendingFocusRewardSyncRef.current) return;
     const pending = readPendingFocusRewardClaims(user.id);
     if (!pending.length) return;
@@ -2051,7 +2079,7 @@ function App() {
           // to remove this local retry entry.
           const reward = await claimActivityReward(action);
           if (reward.claimed) {
-            nextData = withClaimedCoins(nextData, reward);
+            void syncPendingActivityRewardGrants();
             pointsClaimed = pointsClaimed || reward.points > 0;
           }
         } catch (error) {
@@ -2359,9 +2387,25 @@ function App() {
   }
 
 
-  function withClaimedCoins(current: TrackerData, reward: { coins: number }) {
-    return reward.coins > 0 ? { ...current, settings: { ...current.settings, coins: current.settings.coins + reward.coins } } : current;
+  async function syncPendingActivityRewardGrants() {
+    if (!user || !supabase || !isOnline) return;
+    const deviceId = getActivityRewardDeviceId();
+    try {
+      const grants = await reserveActivityRewardGrants(deviceId);
+      for (const grant of grants) {
+        const committed = await commitActivityRewardDelivery(grant.grant_id, deviceId);
+        if (!committed) continue;
+        const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
+        setData(next);
+        dataRef.current = next;
+        await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+      }
+    } catch (error) {
+      // Keep unconfirmed grants on the server; the same device can safely retry.
+      console.warn('Activity reward coin delivery will retry:', error);
+    }
   }
+
 
   async function claimProgressRewards(current: TrackerData) {
     if (!user || !supabase || !isOnline) return current;
@@ -2386,7 +2430,7 @@ function App() {
       try {
         const reward = await claimActivityReward(action);
         if (reward.claimed) {
-          next = withClaimedCoins(next, reward);
+          void syncPendingActivityRewardGrants();
           if (reward.points > 0) setNotice(`Reward earned: +${reward.points} leaderboard points and +${reward.coins} Balance Coins.`);
         }
       } catch (error) {
@@ -2404,14 +2448,14 @@ function App() {
       const reward = await claimActivityReward('daily_checkin');
       if (reward.claimed) {
         activityCheckinClaimedRef.current = true;
-        if (reward.coins > 0 && dataRef.current) {
-          const next = withClaimedCoins(dataRef.current, reward);
-          setData(next);
-        }
+        void syncPendingActivityRewardGrants();
         setNotice(`Daily check-in: +${reward.points} leaderboard points and +${reward.coins} Balance Coins.`);
         void refreshSeasonProgress();
       }
-    } catch (error) { console.warn('Daily check-in reward unavailable', error); }
+    } catch (error) {
+      console.warn('Daily check-in reward unavailable', error);
+      if (user) queuePendingFocusRewardAction(user.id, 'daily_checkin');
+    }
     finally { activityCheckinInFlightRef.current = false; }
   }
 
