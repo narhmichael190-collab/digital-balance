@@ -2413,7 +2413,6 @@ function App() {
 
   async function claimProgressRewards(current: TrackerData) {
     if (!user || !supabase || !isOnline) return current;
-    await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     let next = current;
     const today = new Date().toDateString();
     const focusToday = next.focus_sessions.filter(item => new Date(item.completed_at).toDateString() === today);
@@ -2426,12 +2425,21 @@ function App() {
     const weekStartMs = weekStart.getTime();
     const weekDays = new Set(next.focus_sessions.filter(item => new Date(item.completed_at).getTime() >= weekStartMs).map(item => new Date(item.completed_at).toDateString()));
 
-    for (const [condition, action] of [
+    const eligibleActions = ([
       [focusMinutesToday >= next.settings.dailyFocusTargetMinutes, 'daily_focus_goal'],
       [focusToday.length >= 3, 'three_focus_sessions'],
       [weekDays.size >= 5, 'weekly_consistency'],
-    ] as const) {
-      if (!condition) continue;
+    ] as const).filter(([eligible]) => eligible).map(([, action]) => action);
+
+    try {
+      await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
+    } catch (error) {
+      console.warn('Activity reward settings could not sync; eligible claims are queued:', error);
+      for (const action of eligibleActions) queuePendingFocusRewardAction(user.id, action);
+      return current;
+    }
+
+    for (const action of eligibleActions) {
       try {
         const reward = await claimActivityReward(action);
         if (reward.claimed) {
