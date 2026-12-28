@@ -79,12 +79,15 @@ type PendingFocusRewardClaim = { action: PendingFocusRewardAction; periodKey: st
 const PENDING_FOCUS_REWARDS_KEY = 'liba-bilancia:pending-focus-rewards:v1';
 
 function focusRewardPeriodKey(action: PendingFocusRewardAction, now = new Date()) {
-  const date = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()));
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (action === 'weekly_consistency') {
-    const day = date.getUTCDay();
-    date.setUTCDate(date.getUTCDate() + (day === 0 ? -6 : 1 - day));
+    const day = date.getDay();
+    date.setDate(date.getDate() + (day === 0 ? -6 : 1 - day));
   }
-  return date.toISOString().slice(0, 10);
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
 }
 
 function readPendingFocusRewardClaims(userId: string): PendingFocusRewardClaim[] {
@@ -2044,6 +2047,10 @@ function App() {
   }, []);
 
   useEffect(() => {
+    activityCheckinClaimedRef.current = false;
+  }, [new Date().toDateString()]);
+
+  useEffect(() => {
     if (!data || !user || !supabase || !isOnline || activityCheckinClaimedRef.current) return;
     void claimDailyCheckin();
   }, [data, user?.id, isOnline]);
@@ -2068,28 +2075,25 @@ function App() {
     pendingFocusRewardSyncRef.current = true;
     void (async () => {
       const remaining: PendingFocusRewardClaim[] = [];
-      let nextData = dataRef.current ?? data;
       let pointsClaimed = false;
 
       for (const claim of pending) {
         const { action } = claim;
         try {
-          // The server's claim RPC is the authority. A false result means the
-          // reward was already claimed or is no longer available, so it is safe
-          // to remove this local retry entry.
+          const current = dataRef.current ?? data;
+          await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
           const reward = await claimActivityReward(action);
           if (reward.claimed) {
-            void syncPendingActivityRewardGrants();
             pointsClaimed = pointsClaimed || reward.points > 0;
           }
         } catch (error) {
-          console.warn(`Pending Focus reward ${action} will retry later:`, error);
+          console.warn(`Pending activity reward ${action} will retry later:`, error);
           remaining.push(claim);
         }
       }
 
       savePendingFocusRewardClaims(user.id, remaining);
-      if (nextData !== dataRef.current) setData(nextData);
+      await syncPendingActivityRewardGrants();
       if (pointsClaimed) {
         setNotice('Your pending Focus rewards have synced successfully.');
         void refreshSeasonProgress();
@@ -2409,6 +2413,7 @@ function App() {
 
   async function claimProgressRewards(current: TrackerData) {
     if (!user || !supabase || !isOnline) return current;
+    await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     let next = current;
     const today = new Date().toDateString();
     const focusToday = next.focus_sessions.filter(item => new Date(item.completed_at).toDateString() === today);
@@ -2445,9 +2450,11 @@ function App() {
     if (activityCheckinClaimedRef.current || activityCheckinInFlightRef.current || !user || !supabase || !isOnline) return;
     activityCheckinInFlightRef.current = true;
     try {
+      const current = dataRef.current;
+      if (current) await syncActivityRewardSettings(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       const reward = await claimActivityReward('daily_checkin');
+      if (reward.claimed || reward.alreadyClaimed) activityCheckinClaimedRef.current = true;
       if (reward.claimed) {
-        activityCheckinClaimedRef.current = true;
         void syncPendingActivityRewardGrants();
         setNotice(`Daily check-in: +${reward.points} leaderboard points and +${reward.coins} Balance Coins.`);
         void refreshSeasonProgress();
