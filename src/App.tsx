@@ -2351,7 +2351,7 @@ function App() {
     const processedIds = new Set<string>();
     let syncFailed = false;
     try {
-      if (!await ensureServerWalletBootstrap()) return;
+      if (!await ensureServerWalletBootstrap()) { syncFailed = true; return; }
       const pending = [...(dataRef.current?.wallet_outbox ?? [])];
       for (const item of pending) {
         let reservedRemaining: number;
