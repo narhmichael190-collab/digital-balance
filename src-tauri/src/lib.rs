@@ -442,27 +442,55 @@ fn reward_price(id: &str) -> Option<u32> {
     }
 
     Some(match id {
-        "theme:obsidian"
-        | "theme:aurora"
-        | "theme:ember"
-        | "theme:forest"
-        | "theme:ocean"
-        | "theme:violet"
-        | "theme:rose"
-        | "theme:sunset" => 0,
+        "theme:obsidian" | "theme:aurora" | "theme:ember" | "theme:forest"
+        | "theme:ocean" | "theme:violet" | "theme:rose" | "theme:sunset" => 0,
+
         "frame:neon" => 300,
         "frame:gold" => 450,
         "frame:prism" => 900,
+        "frame:aurora" => 650,
+        "frame:ember" => 800,
+        "frame:cyber" => 1100,
+        "frame:crystal" => 1250,
+        "frame:royal" => 1450,
+        "frame:inferno" => 1350,
+        "frame:celestial" => 1650,
+        "frame:shadow" => 950,
+        "frame:electric" => 1550,
+
         "effect:orbit" => 400,
         "effect:pulse" => 350,
         "effect:matrix" => 750,
         "effect:nebula" => 1200,
         "effect:prism" => 1500,
         "effect:golden" => 1800,
+        "effect:aurora" => 1050,
+        "effect:starfield" => 1350,
+        "effect:solar" => 1450,
+        "effect:crystal" => 1600,
+        "effect:cosmic" => 1750,
+
         "focus-alarm:default" => 0,
         "focus-alarm:soft-bell" => 100,
         "focus-alarm:digital-chime" => 150,
         "focus-alarm:aurora" => 200,
+        "focus-alarm:aurora-rise" => 250,
+        "focus-alarm:calm-steps" => 250,
+        "focus-alarm:deep-chime" => 250,
+        "focus-alarm:double-bell" => 350,
+        "focus-alarm:focus-tone" => 350,
+        "focus-alarm:gentle-pulse" => 350,
+        "focus-alarm:glass-tick" => 500,
+        "focus-alarm:horizon-bell" => 500,
+        "focus-alarm:morning-glow" => 500,
+        "focus-alarm:orbit-chime" => 500,
+        "focus-alarm:quiet-echo" => 700,
+        "focus-alarm:silver-bell" => 700,
+        "focus-alarm:soft-triple" => 700,
+        "focus-alarm:starlight" => 900,
+        "focus-alarm:velvet-bloom" => 900,
+        "focus-alarm:warm-pulse" => 900,
+        "focus-alarm:zen-gong" => 900,
         _ => return None,
     })
 }
@@ -3503,6 +3531,46 @@ mod tracker_persistence_tests {
 
         let _ = fs::remove_dir_all(directory);
     }
+
+    #[test]
+    fn reward_price_matches_all_paid_profile_and_focus_catalogue_items() {
+        let expected = [
+            ("frame:neon", 300), ("frame:gold", 450), ("frame:prism", 900),
+            ("frame:aurora", 650), ("frame:ember", 800), ("frame:cyber", 1100),
+            ("frame:crystal", 1250), ("frame:royal", 1450), ("frame:inferno", 1350),
+            ("frame:celestial", 1650), ("frame:shadow", 950), ("frame:electric", 1550),
+            ("effect:orbit", 400), ("effect:pulse", 350), ("effect:matrix", 750),
+            ("effect:nebula", 1200), ("effect:prism", 1500), ("effect:golden", 1800),
+            ("effect:aurora", 1050), ("effect:starfield", 1350), ("effect:solar", 1450),
+            ("effect:crystal", 1600), ("effect:cosmic", 1750),
+            ("focus-alarm:default", 0), ("focus-alarm:soft-bell", 100),
+            ("focus-alarm:digital-chime", 150), ("focus-alarm:aurora", 200),
+            ("focus-alarm:aurora-rise", 250), ("focus-alarm:calm-steps", 250),
+            ("focus-alarm:deep-chime", 250), ("focus-alarm:double-bell", 350),
+            ("focus-alarm:focus-tone", 350), ("focus-alarm:gentle-pulse", 350),
+            ("focus-alarm:glass-tick", 500), ("focus-alarm:horizon-bell", 500),
+            ("focus-alarm:morning-glow", 500), ("focus-alarm:orbit-chime", 500),
+            ("focus-alarm:quiet-echo", 700), ("focus-alarm:silver-bell", 700),
+            ("focus-alarm:soft-triple", 700), ("focus-alarm:starlight", 900),
+            ("focus-alarm:velvet-bloom", 900), ("focus-alarm:warm-pulse", 900),
+            ("focus-alarm:zen-gong", 900),
+        ];
+        for (id, price) in expected {
+            assert_eq!(reward_price(id), Some(price), "catalogue price mismatch for {id}");
+        }
+    }
+
+    #[test]
+    fn reward_price_keeps_theme_tiers_and_rejects_unknown_items() {
+        assert_eq!(reward_price("theme:obsidian"), Some(0));
+        assert_eq!(reward_price("theme:theme-011"), Some(250));
+        assert_eq!(reward_price("theme:theme-093"), Some(3000));
+        assert_eq!(reward_price("theme:theme-100"), Some(4820));
+        assert_eq!(reward_price("theme:theme-101"), None);
+        assert_eq!(reward_price("frame:not-a-real-frame"), None);
+        assert_eq!(reward_price("focus-alarm:not-a-real-alarm"), None);
+    }
+
 }
 
 
