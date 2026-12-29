@@ -2274,6 +2274,8 @@ function App() {
   async function syncPendingWalletSpends() {
     if (!user || !supabase || !isOnline || walletSpendSyncInFlightRef.current) return;
     walletSpendSyncInFlightRef.current = true;
+    const processedIds = new Set<string>();
+    let syncFailed = false;
     try {
       if (!await ensureServerWalletBootstrap()) return;
       const pending = [...(dataRef.current?.wallet_outbox ?? [])];
@@ -2309,6 +2311,7 @@ function App() {
             if (typeof code === 'string' && code.length > 0) {
               try {
                 const restored = await cancelPendingWalletExchange(item.transaction_id);
+                processedIds.add(item.transaction_id);
                 setData(restored);
                 dataRef.current = restored;
                 const message = exchangeError && typeof exchangeError === 'object' && 'message' in exchangeError
@@ -2327,6 +2330,7 @@ function App() {
           reservedRemaining = state.device_reserved_remaining;
         } else {
           console.warn('Unknown wallet outbox transaction type; leaving it queued:', item.transaction_type);
+          syncFailed = true;
           continue;
         }
 
@@ -2362,6 +2366,7 @@ function App() {
         );
         setData(next);
         dataRef.current = next;
+        processedIds.add(item.transaction_id);
 
         if (exchangedPoints !== null) {
           setNotice('Exchange complete — ' + item.amount.toLocaleString() + ' Balance Coins became ' + exchangedPoints.toLocaleString() + ' leaderboard points.');
@@ -2370,9 +2375,15 @@ function App() {
         }
       }
     } catch (error) {
+      syncFailed = true;
       console.warn('Pending offline wallet transactions will retry:', error);
     } finally {
       walletSpendSyncInFlightRef.current = false;
+      const hasNewTransactions = (dataRef.current?.wallet_outbox ?? [])
+        .some(item => !processedIds.has(item.transaction_id));
+      if (!syncFailed && hasNewTransactions && user && supabase && isOnline) {
+        window.setTimeout(() => { void syncPendingWalletSpends(); }, 0);
+      }
     }
   }
 
