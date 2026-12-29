@@ -422,3 +422,6 @@ Required follow-up:
 - Add/retain Testing boundary cases: started just before deadline + completed within grace = Season 1 points; started just after deadline = no Season 1 points; completion after grace cutoff = no Season 1 points. Confirm lifetime points remain correct in each valid completion case.
 - Keep server-generated start/completion records authoritative; never accept a client-provided timestamp as proof.
 - No Production changes are authorized by this policy decision.
+
+
+The committed regression script `supabase/tests/season1_grace_policy.sql` was executed against the **Digital Balance Testing** project in a transaction that was rolled back. It completed without SQL errors. It checks the three timestamp cases (pre-deadline start during grace, post-deadline start during grace, and completion after the grace cutoff), confirms the verified completion RPC uses server-recorded `started_at`, confirms the lifetime profile-points update remains separate and occurs before the Season-only award check, and verifies the server grace predicate. This is a policy/function-wiring regression check; it does not simulate a full Focus session lifecycle or alter Testing data.
