@@ -6068,7 +6068,11 @@ function JournalPage({ userId, data, setData, onSpend }: { userId:string; data:T
       const nextData=await onSpend(item.price,'journal_cosmetic_purchase',item.id);
       const nextCosmetics={...cosmetics,owned:Array.from(new Set([...cosmetics.owned,item.id]))};
       if(item.kind==='cover')nextCosmetics.cover=item.id;if(item.kind==='background')nextCosmetics.background=item.id;if(item.kind==='font')nextCosmetics.font=item.id;
-      setData(nextData);persistCosmetics(nextCosmetics);setCosmeticPreviewId(null);setNotice(`${item.name} unlocked for ${item.price.toLocaleString()} Balance Coins.`);
+      localStorage.setItem(journalCosmeticsStorageKey(userId),JSON.stringify(nextCosmetics));
+      if(!readJournalCosmetics(userId).owned.includes(item.id))throw new Error('The Journal cosmetic could not be saved locally. Your purchase remains queued for a safe retry.');
+      setCosmetics(nextCosmetics);
+      window.dispatchEvent(new CustomEvent('journal-cosmetics-updated',{detail:{userId}}));
+      setData(nextData);setCosmeticPreviewId(null);setNotice(`${item.name} unlocked for ${item.price.toLocaleString()} Balance Coins.`);
     }catch(err){setError(err instanceof Error?err.message:'Could not unlock that journal cosmetic.');}
     finally{setCosmeticBusy(false);}
   }
