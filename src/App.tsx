@@ -3426,15 +3426,21 @@ function App() {
     // Existing session IDs are resumed after a pause or app restart.
     if (user && supabase && isOnline) {
       try {
+        let previousSessionRejected = false;
         if (verifiedFocusSessionIdRef.current) {
           const resumed = await resumeVerifiedFocusSession(verifiedFocusSessionIdRef.current);
           if (!resumed) {
             verifiedFocusSessionIdRef.current = null;
-            setNotice('Your previous verified Focus session expired or could not be recovered. You can continue focusing, but this resumed session will not earn leaderboard points.');
+            previousSessionRejected = true;
           }
         }
         if (!verifiedFocusSessionIdRef.current && nextRemaining === focusMinutes * 60) {
           verifiedFocusSessionIdRef.current = await startVerifiedFocusSession(data.settings.mode, focusMinutes);
+          if (previousSessionRejected && verifiedFocusSessionIdRef.current) {
+            setNotice('Your previous Focus session expired. A fresh verified session has started.');
+          }
+        } else if (previousSessionRejected) {
+          setNotice('Your previous verified Focus session expired or could not be recovered. You can continue with the saved time, but this session will not earn leaderboard points.');
         }
       } catch (error) {
         console.warn('Could not start or resume a server-verified Focus session:', error);
