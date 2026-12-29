@@ -59,6 +59,7 @@ export type WalletOutboxItem = {
   source_id: string;
   amount: number;
   created_at: string;
+  metadata: Record<string, unknown>;
 };
 
 export type TrackerData = {
