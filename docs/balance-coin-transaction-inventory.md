@@ -76,3 +76,13 @@ This provides strong accounting and replay protection, but a compromised client 
 - `wallet_get_purchase_inventory(device_id)` exposes the account-owned Vault receipts and that device's Journal cosmetics. The app does not yet merge this inventory on another device because first-device-only legacy wallet bootstrap remains a separate blocker.
 - Testing-only SQL verification passed with all changes rolled back: canonical prices matched all 100 themes, 44 frame/effect/alarm entries and 36 Journal cosmetics; first purchase and idempotent retry; cross-device duplicate Vault no-double-charge; device-scoped Journal purchases; rejection of wrong prices and unknown IDs; and inventory visibility. The previous live Nebula Core Common purchase was correctly discovered by the receipt backfill.
 - These migrations are applied only to Digital Balance Testing, never production. Local Windows validation passed on commit `e1aa8fe` (`npm.cmd run build`; Rust 10/10). Three purchases (Vault theme, Focus alarm, and an alarm purchased while offline) synced successfully and remained owned after app restart. The already-owned duplicate path passed its rollback-only SQL regression test, but has not yet been exercised through the Windows app on a second device. No CI run is recorded for the current branch head. Cross-device wallet bootstrap/reconciliation, full activity-credit trust, production migration-history reconciliation, and final security review remain outstanding.
+
+## Multi-device reconciliation status
+
+- A clean secondary device can now adopt the existing server wallet balance/version without attempting a second legacy import.
+- Enrolled devices refresh from the server only after their pending wallet outbox is empty; pending debits, credits, and exchanges are replayed first.
+- Device-specific offline allowances remain separate and are reserved centrally.
+- A secondary device with existing local coins, purchases, reward records, or pending wallet transactions is not merged automatically. Its local data remains untouched and wallet use stays blocked pending recovery.
+- The original legacy import amount remains client-reported and unverified.
+
+Do not describe this as unrestricted multi-device migration: older secondary-device wallets with non-pristine local state are still a known recovery limitation.
