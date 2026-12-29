@@ -2267,6 +2267,7 @@ fn complete_focus_session(
             metadata: serde_json::json!({
                 "minutes": safe_minutes,
                 "points": points,
+                "recent_streak": recent_streak.min(7),
                 "mode": mode,
             }),
         });
@@ -3066,6 +3067,12 @@ mod tracker_persistence_tests {
         fs::create_dir_all(&directory).expect("test directory should be created");
         let path = directory.join("digital-balance.json");
         let mut data = TrackerData::default();
+        data.wellbeing_records.push(WellbeingRecord {
+            id: "box-breathing".into(),
+            completed_at: "2026-01-01T00:00:00Z".into(),
+            duration_secs: 180,
+            coins: 6,
+        });
         data.wallet_outbox.push(WalletOutboxItem {
             transaction_id: "test-wallet-transaction-0001".into(),
             transaction_type: "pending_credit".into(),
@@ -3082,6 +3089,8 @@ mod tracker_persistence_tests {
         ).expect("wallet outbox should deserialize");
         assert_eq!(reopened.wallet_outbox.len(), 1);
         assert_eq!(reopened.wallet_outbox[0].amount, 50);
+        assert_eq!(reopened.wellbeing_records.len(), 1);
+        assert_eq!(reopened.wellbeing_records[0].id, "box-breathing");
         let _ = fs::remove_dir_all(directory);
     }
 
