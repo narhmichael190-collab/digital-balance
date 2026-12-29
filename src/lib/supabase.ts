@@ -103,6 +103,19 @@ export async function importLegacyWalletBalance(amount: number, importId: string
   };
 }
 
+export async function syncDeliveredActivityRewardCredits(): Promise<{ credited_count: number; account_balance: number; wallet_version: number }> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_sync_delivered_activity_rewards');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the activity reward wallet sync result.');
+  return {
+    credited_count: Number(row.credited_count),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+  };
+}
+
 export async function reserveOfflineWalletAllowance(amount: number): Promise<ServerWalletState> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase.rpc('wallet_reserve_offline_allowance', {
