@@ -180,6 +180,8 @@ This is a successful end-to-end test of one Vault purchase on one Windows device
 
 ## Multi-device snapshot reconciliation
 
+- After a device is enrolled, account-scoped Vault rewards, themes, frames, effects, and Focus alarm ownership are refreshed from `wallet_get_purchase_inventory` and merged locally. Journal cosmetics remain device-scoped by design.
+
 The server wallet can be shared by multiple registered devices without allowing each device to import its own local opening balance.
 
 - The first registered device remains the only device allowed to perform the one-time legacy opening-balance import. That value is still marked as client-reported and unverified.
