@@ -17,7 +17,7 @@ insert into public.activity_reward_claims(
   id,user_id,action,period_start,points,coins,created_at
 ) values (
   'bbbbbbbb-1111-4111-8111-111111111111',auth.uid(),
-  'daily_checkin',current_date,10,10,now()-interval '2 minutes'
+  'weekly_consistency',date '2099-01-01',10,10,now()-interval '2 minutes'
 );
 
 do $$
