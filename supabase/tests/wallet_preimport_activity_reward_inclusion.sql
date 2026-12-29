@@ -20,13 +20,23 @@ insert into public.activity_reward_claims(
   'weekly_consistency',date '2099-01-01',10,10,now()-interval '2 minutes'
 );
 
-do $$
+do $
 declare
   g record;
   v_ok boolean;
   r record;
 begin
-  select * into g from public.reserve_activity_reward_grants(
+  select * into g from public.reserve_activity_reward_grants(  begin
+    perform * from public.wallet_import_legacy_balance(
+      'aaaaaaaa-1111-4111-8111-111111111111'::uuid,
+      1000,
+      'dddddddd-1111-4111-8111-111111111111'::uuid
+    );
+    raise exception 'Import unexpectedly passed while an activity reward was pending';
+  exception when sqlstate '55000' then null;
+  end;
+
+
     'aaaaaaaa-1111-4111-8111-111111111111'
   ) where grant_id='bbbbbbbb-1111-4111-8111-111111111111';
   if g.grant_id is null or g.amount<>10 then
