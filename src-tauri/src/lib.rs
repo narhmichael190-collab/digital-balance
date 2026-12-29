@@ -3118,6 +3118,28 @@ fn cancel_pending_wallet_exchange(
     Ok(tracker.current_data())
 }
 
+fn refund_pending_wallet_purchase_data(
+    data: &mut TrackerData,
+    transaction_id: &str,
+) -> Result<bool, String> {
+    let Some(index) = data.wallet_outbox.iter().position(|item| {
+        item.transaction_id == transaction_id && item.transaction_type == "pending_debit"
+    }) else {
+        // Idempotent local retry: a previously resolved transaction is a no-op.
+        return Ok(false);
+    };
+
+    let item = data.wallet_outbox[index].clone();
+    if item.source_type != "reward_purchase" && item.source_type != "journal_cosmetic_purchase" {
+        return Err("Only a pending catalogue purchase can be refunded this way.".into());
+    }
+
+    data.wallet_outbox.remove(index);
+    data.settings.coins = data.settings.coins.saturating_add(item.amount);
+    data.wallet_offline_allowance = data.wallet_offline_allowance.saturating_add(item.amount);
+    Ok(true)
+}
+
 #[tauri::command]
 fn refund_pending_wallet_purchase(
     state: State<AppState>,
@@ -3130,23 +3152,11 @@ fn refund_pending_wallet_purchase(
     }
 
     let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
-    let Some(index) = tracker.data.wallet_outbox.iter().position(|item| {
-        item.transaction_id == transaction_id && item.transaction_type == "pending_debit"
-    }) else {
-        // Idempotent local retry: a previously resolved transaction is a no-op.
-        return Ok(tracker.current_data());
-    };
-
-    let item = tracker.data.wallet_outbox[index].clone();
-    if item.source_type != "reward_purchase" && item.source_type != "journal_cosmetic_purchase" {
-        return Err("Only a pending catalogue purchase can be refunded this way.".into());
-    }
-
     let previous_data = tracker.data.clone();
-    tracker.data.wallet_outbox.remove(index);
-    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(item.amount);
-    tracker.data.wallet_offline_allowance =
-        tracker.data.wallet_offline_allowance.saturating_add(item.amount);
+    let changed = refund_pending_wallet_purchase_data(&mut tracker.data, &transaction_id)?;
+    if !changed {
+        return Ok(tracker.current_data());
+    }
 
     if let Err(error) = tracker.persist_checked() {
         tracker.data = previous_data;
@@ -3539,6 +3549,87 @@ mod tracker_persistence_tests {
         assert_eq!(entries, 1, "temporary file should be renamed away");
 
         let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn pending_catalogue_purchase_refund_restores_coins_and_allowance_once() {
+        let mut data = TrackerData::default();
+        data.settings.coins = 500;
+        data.wallet_offline_allowance = 75;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-refund-purchase-transaction-0001".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: "focus-alarm:digital-chime".into(),
+            amount: 150,
+            created_at: "2026-12-29T13:00:00Z".into(),
+            metadata: serde_json::json!({"item_id": "focus-alarm:digital-chime"}),
+        });
+
+        assert!(refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-purchase-transaction-0001",
+        ).unwrap());
+        assert_eq!(data.settings.coins, 650);
+        assert_eq!(data.wallet_offline_allowance, 225);
+        assert!(data.wallet_outbox.is_empty());
+
+        assert!(!refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-purchase-transaction-0001",
+        ).unwrap());
+        assert_eq!(data.settings.coins, 650);
+        assert_eq!(data.wallet_offline_allowance, 225);
+        assert!(data.wallet_outbox.is_empty());
+    }
+
+    #[test]
+    fn pending_journal_cosmetic_purchase_can_be_refunded() {
+        let mut data = TrackerData::default();
+        data.settings.coins = 100;
+        data.wallet_offline_allowance = 20;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-refund-journal-transaction-0002".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "journal_cosmetic_purchase".into(),
+            source_id: "journal-cover:midnight".into(),
+            amount: 30,
+            created_at: "2026-12-29T13:00:00Z".into(),
+            metadata: serde_json::json!({}),
+        });
+
+        assert!(refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-journal-transaction-0002",
+        ).unwrap());
+        assert_eq!(data.settings.coins, 130);
+        assert_eq!(data.wallet_offline_allowance, 50);
+        assert!(data.wallet_outbox.is_empty());
+    }
+
+    #[test]
+    fn pending_non_purchase_debit_cannot_use_catalogue_refund() {
+        let mut data = TrackerData::default();
+        data.settings.coins = 100;
+        data.wallet_offline_allowance = 20;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-refund-invalid-transaction-0003".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "leaderboard_exchange".into(),
+            source_id: "exchange-transaction".into(),
+            amount: 30,
+            created_at: "2026-12-29T13:00:00Z".into(),
+            metadata: serde_json::json!({}),
+        });
+
+        let result = refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-invalid-transaction-0003",
+        );
+        assert!(result.is_err());
+        assert_eq!(data.settings.coins, 100);
+        assert_eq!(data.wallet_offline_allowance, 20);
+        assert_eq!(data.wallet_outbox.len(), 1);
     }
 
     #[test]
