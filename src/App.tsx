@@ -2212,7 +2212,7 @@ function App() {
           ? ownershipError.message
           : String(ownershipError);
         if (message.includes('belongs to another signed-in account')) {
-          walletDeviceBlockedUsersRef.current.add(user.id);
+          walletAccountBlockedUsersRef.current.add(user.id);
         }
         setNotice(message || 'This local wallet could not be claimed by the signed-in account.');
         return false;
@@ -2252,7 +2252,7 @@ function App() {
       }
 
       if (status.imported_device_id !== getWalletDeviceId()) {
-        walletBootstrapBlockedUserRef.current = user.id;
+        walletDeviceBlockedUsersRef.current.add(user.id);
         setNotice('Your Balance Coin wallet was first imported on another device. This device has not changed your balance; multi-device reconciliation is still being prepared.');
         return false;
       }
