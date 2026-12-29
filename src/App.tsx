@@ -5046,13 +5046,12 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
         transactionId = crypto.randomUUID();
         localStorage.setItem(transactionKey, transactionId);
       }
-      if (user && supabase && isOnline) await ensureServerWalletBootstrap();
       const nextData = await applyChallengeReward(
         transactionId,
         id,
         currentChallenge.type,
         reward,
-        walletUserIdForLocalReward(),
+        userId,
       );
       setData(nextData);
 
