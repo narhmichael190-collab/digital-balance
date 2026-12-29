@@ -6,7 +6,7 @@ export async function getRunningApps() { return invoke<RunningApp[]>('get_runnin
 export async function getProtectionApps() { return invoke<RunningApp[]>('get_protection_apps'); }
 export async function saveSettings(settings: AppSettings) { return invoke<TrackerData>('save_settings', { settings }); }
 export async function applyActivityRewardGrant(grantId: string, coins: number) { return invoke<TrackerData>('apply_activity_reward_grant', { grantId, coins }); }
-export async function applyChallengeReward(transactionId: string, challengeId: string, challengeType: string, amount: number, walletOwnerMatches: boolean) { return invoke<TrackerData>('apply_challenge_reward', { transactionId, challengeId, challengeType, amount, walletOwnerMatches }); }
+export async function applyChallengeReward(transactionId: string, challengeId: string, challengeType: string, amount: number, walletUserId: string | null) { return invoke<TrackerData>('apply_challenge_reward', { transactionId, challengeId, challengeType, amount, walletUserId }); }
 export async function cancelPendingWalletExchange(transactionId: string) { return invoke<TrackerData>('cancel_pending_wallet_exchange', { transactionId }); }
 export async function queueBalanceCoinExchange(amount: number, transactionId: string) { return invoke<TrackerData>('queue_balance_coin_exchange', { amount, transactionId }); }
 export async function acknowledgeWalletOutboxTransactions(transactionIds: string[]) { return invoke<TrackerData>('acknowledge_wallet_outbox_transactions', { transactionIds }); }
@@ -17,7 +17,7 @@ export async function spendBalanceCoins(amount: number) { return invoke<TrackerD
 export async function refundBalanceCoins(amount: number) { return invoke<TrackerData>('refund_balance_coins', { amount }); }
 export async function saveCategory(exe: string, category: string) { return invoke<TrackerData>('save_category', { exe, category }); }
 export async function setTrackingPaused(paused: boolean) { return invoke<TrackerData>('set_tracking_paused', { paused }); }
-export async function completeFocusSession(minutes: number, mode: string, transactionId: string, walletOwnerMatches: boolean) { return invoke<{ points: number; coins: number; data: TrackerData }>('complete_focus_session', { minutes, mode, transactionId, walletOwnerMatches }); }
+export async function completeFocusSession(minutes: number, mode: string, transactionId: string, walletUserId: string | null) { return invoke<{ points: number; coins: number; data: TrackerData }>('complete_focus_session', { minutes, mode, transactionId, walletUserId }); }
 export async function setFocusProtection(active: boolean, blockedApps: string[], mode: string) { return invoke<TrackerData>('set_focus_protection', { active, blockedApps, mode }); }
 export async function saveAppLimit(exe: string, limit: AppLimit) { return invoke<TrackerData>('save_app_limit', { exe, limit }); }
 export async function removeAppLimit(exe: string) { return invoke<TrackerData>('remove_app_limit', { exe }); }
