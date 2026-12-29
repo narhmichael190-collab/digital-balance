@@ -332,6 +332,17 @@ export async function syncActivityRewardSettings(dailyFocusTargetMinutes: number
   if (error) throw error;
 }
 
+export async function setDailyFocusRewardTarget(dailyFocusTargetMinutes: number, timezone: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const target = Math.max(5, Math.min(600, Math.round(dailyFocusTargetMinutes)));
+  const { error } = await supabase.rpc('set_daily_focus_reward_target', {
+    p_daily_focus_target_minutes: target,
+    p_timezone: timezone || 'UTC',
+  });
+  if (error) throw error;
+}
+
+
 export type ActivityRewardGrant = { grant_id: string; action: string; amount: number };
 
 export async function reserveActivityRewardGrants(deviceId: string): Promise<ActivityRewardGrant[]> {
