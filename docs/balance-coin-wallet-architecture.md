@@ -1,6 +1,6 @@
 # Balance Coin wallet redesign
 
-Status: architecture baseline only. This document does not change runtime behavior or any database.
+Status: implementation in progress on a feature branch; Testing project only. No production schema or data has been changed.
 
 ## Goals
 
@@ -49,7 +49,7 @@ Offline earnings are stored as pending credits and uploaded with stable source I
 
 ### Online spending
 
-When online, purchases and exchanges use server RPCs directly. Each RPC atomically checks the authoritative unreserved balance, appends a ledger entry and updates any related ownership/points records. A lost response is retried with the same idempotency key.
+When online, Vault, Focus alarm and Journal purchases still use the same escrow-backed local outbox path as offline purchases; the app reserves additional allowance first when needed. The server applies each debit idempotently against that allowance. Leaderboard exchange uses the existing points RPC plus a database trigger that debits the wallet in the same transaction. A separate atomic online-spend RPC exists in the schema but is not currently used by the app's purchase buttons. A lost response is retried with the same idempotency key.
 
 ### Local-only / guest mode
 
