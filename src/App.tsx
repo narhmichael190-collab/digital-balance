@@ -2140,6 +2140,32 @@ function App() {
     void syncPendingSeasonWalletRewardGrants();
   }, [data, user?.id, isOnline]);
 
+  async function deliverPendingActivityGrantsBeforeWalletImport(deviceId: string) {
+    const grants = await reserveActivityRewardGrants(deviceId);
+    for (const grant of grants) {
+      const committed = await commitActivityRewardDelivery(grant.grant_id, deviceId);
+      if (!committed) continue;
+      const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
+      setData(next);
+      dataRef.current = next;
+      const confirmed = await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+      if (!confirmed) throw new Error('A pending activity reward could not be confirmed before wallet import.');
+    }
+  }
+
+  async function deliverPendingSeasonGrantsBeforeWalletImport(deviceId: string) {
+    const grants = await reserveSeasonWalletRewardGrants(deviceId);
+    for (const grant of grants) {
+      const committed = await commitSeasonWalletRewardDelivery(grant.grant_id, deviceId);
+      if (!committed) continue;
+      const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
+      setData(next);
+      dataRef.current = next;
+      const confirmed = await confirmSeasonWalletRewardDelivery(grant.grant_id, deviceId);
+      if (!confirmed) throw new Error('A pending season reward could not be confirmed before wallet import.');
+    }
+  }
+
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
     if (walletBootstrapUserRef.current === user.id) return true;
@@ -2161,13 +2187,20 @@ function App() {
       let status = await getLegacyWalletImportStatus();
 
       if (!status?.imported) {
+        // Drain already-claimed grants before measuring the legacy opening
+        // balance. This avoids both losing undelivered rewards and double
+        // crediting a grant that was applied locally before a crash.
+        const deviceId = getWalletDeviceId();
+        await deliverPendingActivityGrantsBeforeWalletImport(deviceId);
+        await deliverPendingSeasonGrantsBeforeWalletImport(deviceId);
+
         const localData = dataRef.current;
         if (!localData) return false;
         const pendingCredits = localData.wallet_outbox
           .filter(item => item.transaction_type === 'pending_credit')
           .reduce((sum, item) => sum + item.amount, 0);
         const pendingDebits = localData.wallet_outbox
-          .filter(item => item.transaction_type === 'pending_debit')
+          .filter(item => item.transaction_type === 'pending_debit' || item.transaction_type === 'pending_exchange')
           .reduce((sum, item) => sum + item.amount, 0);
         const openingBalance = Math.max(0, localData.settings.coins - pendingCredits + pendingDebits);
         const importKey = `liba-bilancia:wallet-legacy-import:v1:${user.id}`;
