@@ -3169,13 +3169,25 @@ mod tracker_persistence_tests {
             created_at: "2026-01-01T00:00:00Z".into(),
             metadata: serde_json::json!({"minutes": 25, "mode": "Casual"}),
         });
+        data.wallet_offline_allowance = 250;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-wallet-spend-transaction-0002".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: "frame:gold".into(),
+            amount: 45,
+            created_at: "2026-01-01T00:01:00Z".into(),
+            metadata: serde_json::json!({"reward_id": "frame:gold"}),
+        });
         persist_tracker_data_atomically(&path, &data)
             .expect("wallet outbox should persist atomically");
         let reopened: TrackerData = serde_json::from_slice(
             &fs::read(&path).expect("wallet file should be readable")
         ).expect("wallet outbox should deserialize");
-        assert_eq!(reopened.wallet_outbox.len(), 1);
+        assert_eq!(reopened.wallet_outbox.len(), 2);
         assert_eq!(reopened.wallet_outbox[0].amount, 50);
+        assert_eq!(reopened.wallet_outbox[1].transaction_type, "pending_debit");
+        assert_eq!(reopened.wallet_offline_allowance, 250);
         assert_eq!(reopened.wellbeing_records.len(), 1);
         assert_eq!(reopened.wellbeing_records[0].id, "box-breathing");
         let _ = fs::remove_dir_all(directory);
