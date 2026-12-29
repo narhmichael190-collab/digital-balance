@@ -2123,34 +2123,6 @@ fn save_settings(
 }
 
 #[tauri::command]
-fn spend_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerData, String> {
-    if amount == 0 || amount > 50_000 {
-        return Err("Choose a valid Balance Coin amount.".into());
-    }
-
-    let mut tracker = state.0.lock().unwrap();
-    if tracker.data.settings.coins < amount {
-        return Err("You do not have enough Balance Coins.".into());
-    }
-
-    tracker.data.settings.coins -= amount;
-    tracker.persist();
-    Ok(tracker.current_data())
-}
-
-#[tauri::command]
-fn refund_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerData, String> {
-    if amount == 0 || amount > 50_000 {
-        return Err("Choose a valid Balance Coin amount.".into());
-    }
-
-    let mut tracker = state.0.lock().unwrap();
-    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(amount);
-    tracker.persist();
-    Ok(tracker.current_data())
-}
-
-#[tauri::command]
 fn apply_activity_reward_grant(
     state: State<AppState>,
     grant_id: String,
@@ -3752,8 +3724,6 @@ pub fn run() {
             get_app_icon,
             save_settings,
             apply_activity_reward_grant,
-            spend_balance_coins,
-            refund_balance_coins,
             save_category,
             set_tracking_paused,
             complete_focus_session,
