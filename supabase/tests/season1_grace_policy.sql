@@ -14,6 +14,8 @@ declare
   v_during_grace timestamptz := '2026-12-30 12:00:00+00';
   v_after_grace timestamptz := '2027-01-01 00:00:00+00';
   v_completion_def text;
+  v_profile_update_pos integer;
+  v_season_award_pos integer;
   v_season_function_def text;
 begin
   select ends_at, sync_grace
@@ -30,26 +32,23 @@ begin
     raise exception 'FAIL: unexpected Season 1 boundary/grace: ends_at=%, grace=%', v_ends_at, v_grace;
   end if;
 
-  -- A session started before the deadline and completed during grace is eligible.
-  if not (
-    v_during_grace > v_ends_at
-    and v_started_before <= v_ends_at
-    and v_during_grace <= v_ends_at + v_grace
-  ) then
+  -- Evaluate the same rejection predicate used by add_season_points.
+  -- During grace, a pre-deadline session start is accepted.
+  if (v_during_grace > v_ends_at
+      and (v_started_before > v_ends_at or v_during_grace > v_ends_at + v_grace)) then
     raise exception 'FAIL: pre-deadline start completed during grace should qualify';
   end if;
 
-  -- A session started after the deadline is not eligible, even during grace.
-  if not (
-    v_during_grace > v_ends_at
-    and v_started_after > v_ends_at
-  ) then
+  -- During grace, a post-deadline session start is rejected.
+  if not (v_during_grace > v_ends_at
+      and (v_started_after > v_ends_at or v_during_grace > v_ends_at + v_grace)) then
     raise exception 'FAIL: post-deadline start must be excluded from Season 1';
   end if;
 
-  -- No Season 1 event is accepted after the grace cutoff.
-  if not (v_after_grace > v_ends_at + v_grace) then
-    raise exception 'FAIL: after-grace test timestamp is not beyond cutoff';
+  -- After the grace cutoff, even a pre-deadline start is rejected for Season 1.
+  if not (v_after_grace > v_ends_at
+      and (v_started_before > v_ends_at or v_after_grace > v_ends_at + v_grace)) then
+    raise exception 'FAIL: after-grace completion must be excluded from Season 1';
   end if;
 
   select pg_get_functiondef('public.complete_verified_focus_session(uuid)'::regprocedure)
@@ -59,8 +58,10 @@ begin
     raise exception 'FAIL: verified Focus completion no longer uses server-recorded started_at for Season points';
   end if;
 
-  if position('update public.profiles' in v_completion_def) = 0 then
-    raise exception 'FAIL: lifetime-points update is missing from verified Focus completion';
+  v_profile_update_pos := position('update public.profiles' in v_completion_def);
+  v_season_award_pos := position('perform public.add_season_points' in v_completion_def);
+  if v_profile_update_pos = 0 or v_season_award_pos = 0 or v_profile_update_pos > v_season_award_pos then
+    raise exception 'FAIL: lifetime-points update must remain separate and precede the Season-only award check';
   end if;
 
   select pg_get_functiondef('public.add_season_points(uuid,integer,timestamp with time zone)'::regprocedure)
