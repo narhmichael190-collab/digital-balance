@@ -330,3 +330,30 @@ Before calling Testing a valid cutover rehearsal:
 | `20261229124652_wallet_purchase_receipt_reconciliation.sql` | `20261229124957 wallet_purchase_receipt_reconciliation` | Name-based candidate only; compare SQL. |
 
 This table is a navigation aid, not permission to replay these migrations. The exact equivalence matrix remains incomplete until each SQL file is compared with the actual Testing result and Production's pre-existing schema.
+
+
+### Root cause found: Testing Focus RPC grant was reintroduced later
+
+The earlier note that the Testing ACL discrepancy might be caused by an incomplete revoke migration is now resolved.
+
+Live Testing migration history and repository SQL show this sequence:
+
+1. Testing `20261228143300 revoke_unused_legacy_focus_point_rpcs` corresponds to repository `20261228000050_revoke_unused_legacy_focus_point_rpcs.sql`. It revokes authenticated execution of `award_focus_points(integer)` and `sync_offline_focus_points(text, integer, timestamptz)`.
+2. Testing `20261228143715 revoke_all_client_asserted_focus_point_rpcs` corresponds to repository `20261228000300_revoke_client_asserted_focus_point_rpcs.sql`. It revokes all three legacy RPCs from `PUBLIC`, `anon`, and `authenticated`.
+3. Testing later applied `20261229105513 atomic_focus_and_exchange_season_points_v1`. The repository source `20261206152022_atomic_focus_and_exchange_season_points_v1.sql` recreates `award_focus_points(integer)` and explicitly grants it to `authenticated`. The live function body and ACL match that grant: `authenticated_execute = true`.
+
+This explains the current Testing ACL. It is a **migration-order / migration-history drift**: a later atomic exchange migration restored a legacy Focus award RPC after the verified-Focus revoke. The Testing migration history uses a later version for this migration than the repository filename, so its version mapping must be explicit.
+
+Current client source review:
+- `src/lib/supabase.ts` calls `complete_verified_focus_session` for verified Focus completion and the current exchange RPC for leaderboard exchange.
+- `src/App.tsx` calls `completeVerifiedFocusSession`; no reference to `award_focus_points` was found in either current file.
+- The old `award_focus_points` implementation is still present in the historical atomic Focus/exchange migration because it was originally bundled with exchange logic.
+
+**Required correction to rollout plan:**
+- Do not simply replay the old atomic Focus/exchange migration in Production as part of the wallet exchange rollout.
+- Split or supersede it with a migration that preserves the intended exchange function while ensuring `award_focus_points(integer)` remains revoked from `PUBLIC`, `anon`, and `authenticated`.
+- Ensure this final revoke is ordered after every migration that might recreate the old function.
+- In Testing, apply the corrected follow-up migration and verify the final ACL, then run verified Focus completion and leaderboard exchange through the current app. Confirm Focus points are awarded exactly once and exchange still works.
+- In Production, coordinate the final revoke with the verified-Focus client rollout; never revoke early while an older released client might still depend on the legacy RPC.
+
+This resolves the cause of the Testing permission discrepancy, but does not authorize a Production change. No database state was modified.
