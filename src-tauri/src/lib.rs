@@ -2214,6 +2214,12 @@ fn wallet_owner_matches_user(
     data: &mut TrackerData,
     wallet_user_id: Option<&str>,
 ) -> Result<bool, String> {
+    if let Some(user_id) = wallet_user_id {
+        if user_id.len() != 36
+            || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err("Invalid wallet account identifier.".into());
+        }
+    }
     if let Some(blocked_user) = data.wallet_device_blocked_user_id.as_deref() {
         match wallet_user_id {
             Some(current_user) if blocked_user == current_user => return Ok(false),
