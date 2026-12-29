@@ -23,6 +23,9 @@ import {
   syncActivityRewardSettings,
   setDailyFocusRewardTarget,
   reserveActivityRewardGrants,
+  reserveSeasonWalletRewardGrants,
+  commitSeasonWalletRewardDelivery,
+  confirmSeasonWalletRewardDelivery,
   commitActivityRewardDelivery,
   confirmActivityRewardDelivery,
   reserveActivityRewardNotifications,
@@ -1442,6 +1445,7 @@ function App() {
   const activityCheckinInFlightRef = useRef(false);
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
+  const seasonRewardDeliveryInFlightRef = useRef(false);
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletSpendSyncInFlightRef = useRef(false);
   const walletBootstrapUserRef = useRef<string | null>(null);
@@ -2131,6 +2135,11 @@ function App() {
     void syncPendingActivityRewardGrants();
   }, [data, user?.id, isOnline]);
 
+  useEffect(() => {
+    if (!data || !user || !supabase || !isOnline) return;
+    void syncPendingSeasonWalletRewardGrants();
+  }, [data, user?.id, isOnline]);
+
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
     if (walletBootstrapUserRef.current === user.id) return true;
@@ -2689,7 +2698,7 @@ function App() {
         setNotice(result.alreadyClaimed ? 'The First Light cache has already been claimed on this account.' : `Reach ${CURRENT_SEASON_GOAL.toLocaleString()} Season Points before opening the cache.`);
         return;
       }
-      await syncPendingActivityRewardGrants();
+      await syncPendingSeasonWalletRewardGrants();
       await refreshSeasonProgress();
       setNotice(`Season finale unlocked — ${result.coins.toLocaleString()} Balance Coins added.`);
     } catch (error) {
@@ -2776,6 +2785,35 @@ function App() {
         activityRewardDeliveryRequestedRef.current = false;
         void syncPendingActivityRewardGrants();
       }
+    }
+  }
+
+
+  async function syncPendingSeasonWalletRewardGrants() {
+    if (!user || !supabase || !isOnline || seasonRewardDeliveryInFlightRef.current) return;
+    if (!await ensureServerWalletBootstrap()) return;
+    seasonRewardDeliveryInFlightRef.current = true;
+    const deviceId = getWalletDeviceId();
+    try {
+      const grants = await reserveSeasonWalletRewardGrants(deviceId);
+      for (const grant of grants) {
+        const committed = await commitSeasonWalletRewardDelivery(grant.grant_id, deviceId);
+        if (!committed) continue;
+        const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
+        setData(next);
+        dataRef.current = next;
+        await confirmSeasonWalletRewardDelivery(grant.grant_id, deviceId);
+      }
+
+      try {
+        await syncDeliveredSeasonRewardGrants();
+      } catch (walletError) {
+        console.warn('Delivered season reward wallet sync will retry:', walletError);
+      }
+    } catch (error) {
+      console.warn('Season reward grant delivery will retry:', error);
+    } finally {
+      seasonRewardDeliveryInFlightRef.current = false;
     }
   }
 
