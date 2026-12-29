@@ -160,3 +160,8 @@ This is a successful end-to-end test of one Vault purchase on one Windows device
 - Offline Focus, Wellbeing and Challenge credits are formula-checked and capped server-side, but the underlying offline activity evidence remains client-reported rather than independently verifiable.
 - Cross-device wallet reconciliation and server-owned inventory synchronization remain incomplete. The first registered device is currently the only device allowed to import/reconcile this legacy wallet.
 
+### Native purchase catalogue parity cleanup (2026-12-29)
+
+- Expanded the Rust `reward_price` allowlist to match the current UI catalogue for all 12 profile frames, 11 Focus effects, and 21 Focus alarms. Added unit tests for these IDs/prices, theme tier boundaries, and unknown-item rejection.
+- Removed the unused local-only `spend_balance_coins` and `refund_balance_coins` Tauri commands and their TypeScript wrappers. The app had no current call sites for these generic mutations; wallet spending should go through the durable wallet outbox.
+- These changes improve native catalogue consistency and remove an unused local mutation surface. They do **not** yet make the database authoritative for item prices or ownership. That still requires a server migration and end-to-end tests.
