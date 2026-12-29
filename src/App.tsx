@@ -58,12 +58,17 @@ import {
   importLegacyWalletBalance,
   registerWalletDevice,
   getServerWalletState,
+  reserveOfflineWalletAllowance,
+  applyOfflineWalletSpend,
   syncDeliveredActivityRewardCredits,
   updateProfileEquippedFrame,
 } from './lib/supabase';
 import {
   completeFocusSession,
   applyActivityRewardGrant,
+  acknowledgeWalletOutboxTransactions,
+  setWalletOfflineAllowance,
+  spendBalanceCoinsOffline,
   deleteLocalData,
   equipReward,
   exportLocalData,
@@ -1434,6 +1439,7 @@ function App() {
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
+  const walletSpendSyncInFlightRef = useRef(false);
   const walletBootstrapUserRef = useRef<string | null>(null);
   const activityRewardDeliveryRequestedRef = useRef(false);
   const activityRewardSettingsSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -2153,13 +2159,34 @@ function App() {
         return false;
       }
 
-      const serverState = await getServerWalletState();
+      let serverState = await getServerWalletState();
       const localCoins = dataRef.current?.settings.coins;
       if (localCoins != null && serverState.account_balance !== localCoins) {
         // Never overwrite local coins while older transaction paths are still
         // being migrated to the central ledger.
         setNotice('Your Balance Coin wallet is registered, but local and server balances differ. Your local balance has been kept safe while pending transactions are reconciled.');
       }
+
+      const pendingLocalSpends = (dataRef.current?.wallet_outbox ?? [])
+        .filter(item => item.transaction_type === 'pending_debit')
+        .reduce((sum, item) => sum + item.amount, 0);
+      if (pendingLocalSpends === 0) {
+        const targetReserve = Math.min(500, Math.ceil(serverState.account_balance * 0.25));
+        if (serverState.device_reserved_remaining < targetReserve) {
+          const reserveAmount = targetReserve - serverState.device_reserved_remaining;
+          if (reserveAmount > 0) {
+            try {
+              serverState = await reserveOfflineWalletAllowance(reserveAmount);
+            } catch (reserveError) {
+              console.warn('Could not top up the offline wallet allowance yet:', reserveError);
+            }
+          }
+        }
+      }
+      const localAllowance = Math.max(0, serverState.device_reserved_remaining - pendingLocalSpends);
+      const allowanceData = await setWalletOfflineAllowance(localAllowance);
+      setData(allowanceData);
+      dataRef.current = allowanceData;
 
       walletBootstrapUserRef.current = user.id;
       return true;
@@ -2180,6 +2207,91 @@ function App() {
       console.warn('Server wallet bootstrap will retry:', error);
     });
   }, [data?.settings.coins, user?.id, isOnline]);
+
+  async function syncPendingWalletSpends() {
+    if (!user || !supabase || !isOnline || walletSpendSyncInFlightRef.current) return;
+    walletSpendSyncInFlightRef.current = true;
+    try {
+      if (!await ensureServerWalletBootstrap()) return;
+      const pending = (dataRef.current?.wallet_outbox ?? [])
+        .filter(item => item.transaction_type === 'pending_debit');
+      for (const item of pending) {
+        const result = await applyOfflineWalletSpend({
+          transactionId: item.transaction_id,
+          amount: item.amount,
+          sourceType: item.source_type,
+          sourceId: item.source_id,
+          metadata: item.metadata,
+        });
+        const acknowledged = await acknowledgeWalletOutboxTransactions([item.transaction_id]);
+        const remainingPending = acknowledged.wallet_outbox
+          .filter(entry => entry.transaction_type === 'pending_debit')
+          .reduce((sum, entry) => sum + entry.amount, 0);
+        const next = await setWalletOfflineAllowance(
+          Math.max(0, result.device_reserved_remaining - remainingPending),
+        );
+        setData(next);
+        dataRef.current = next;
+      }
+    } catch (error) {
+      console.warn('Pending offline wallet purchases will retry:', error);
+    } finally {
+      walletSpendSyncInFlightRef.current = false;
+    }
+  }
+
+  async function ensureOfflineWalletAllowance(amount: number): Promise<boolean> {
+    if (!data || amount <= 0) return true;
+    if ((dataRef.current?.wallet_offline_allowance ?? data.wallet_offline_allowance) >= amount) return true;
+    if (!user || !supabase || !isOnline) return false;
+    if (!await ensureServerWalletBootstrap()) return false;
+
+    const state = await getServerWalletState();
+    const shortfall = amount - state.device_reserved_remaining;
+    if (shortfall > 0) {
+      const reserved = await reserveOfflineWalletAllowance(shortfall);
+      const pending = (dataRef.current?.wallet_outbox ?? [])
+        .filter(item => item.transaction_type === 'pending_debit')
+        .reduce((sum, item) => sum + item.amount, 0);
+      const next = await setWalletOfflineAllowance(
+        Math.max(0, reserved.device_reserved_remaining - pending),
+      );
+      setData(next);
+      dataRef.current = next;
+      return next.wallet_offline_allowance >= amount;
+    }
+    const pending = (dataRef.current?.wallet_outbox ?? [])
+      .filter(item => item.transaction_type === 'pending_debit')
+      .reduce((sum, item) => sum + item.amount, 0);
+    const next = await setWalletOfflineAllowance(Math.max(0, state.device_reserved_remaining - pending));
+    setData(next);
+    dataRef.current = next;
+    return next.wallet_offline_allowance >= amount;
+  }
+
+  async function spendCoinsForOfflinePurchase(amount: number, sourceType: string, sourceId: string) {
+    if (!data || !await ensureOfflineWalletAllowance(amount)) {
+      throw new Error(isOnline
+        ? 'The server could not reserve enough coins for this purchase.'
+        : 'You do not have enough reserved coins for this offline purchase. Connect once to reserve an offline spending allowance.');
+    }
+    const next = await spendBalanceCoinsOffline(
+      amount, crypto.randomUUID(), sourceType, sourceId,
+      { source: sourceType, item_id: sourceId },
+    );
+    setData(next);
+    dataRef.current = next;
+    if (user && supabase && isOnline) void syncPendingWalletSpends();
+    return next;
+  }
+
+
+  useEffect(() => {
+    if (!data || !user || !supabase || !isOnline) return;
+    if (data.wallet_outbox.some(item => item.transaction_type === 'pending_debit')) {
+      void syncPendingWalletSpends();
+    }
+  }, [data?.wallet_outbox.length, user?.id, isOnline]);
 
 
   useEffect(() => {
