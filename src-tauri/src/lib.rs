@@ -198,6 +198,8 @@ pub struct TrackerData {
     #[serde(default)]
     pub wallet_offline_allowance: u32,
     #[serde(default)]
+    pub wallet_owner_user_id: Option<String>,
+    #[serde(default)]
     pub wellbeing_records: Vec<WellbeingRecord>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
@@ -218,6 +220,7 @@ impl Default for TrackerData {
             focus_sessions: Vec::new(),
             wallet_outbox: Vec::new(),
             wallet_offline_allowance: 0,
+            wallet_owner_user_id: None,
             wellbeing_records: Vec::new(),
             current_app: None,
             current_exe: None,
@@ -2931,6 +2934,34 @@ fn apply_challenge_reward(
 }
 
 #[tauri::command]
+fn claim_wallet_owner(
+    state: State<AppState>,
+    user_id: String,
+) -> Result<TrackerData, String> {
+    if user_id.len() != 36
+        || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+    {
+        return Err("Invalid wallet account identifier.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if let Some(owner) = tracker.data.wallet_owner_user_id.as_deref() {
+        if owner != user_id {
+            return Err("This local Balance Coin wallet belongs to another signed-in account. Sign in with the original account on this device.".into());
+        }
+        return Ok(tracker.current_data());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_owner_user_id = Some(user_id);
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn set_wallet_offline_allowance(
     state: State<AppState>,
     amount: u32,
@@ -3576,6 +3607,7 @@ pub fn run() {
             complete_wellbeing_activity,
             acknowledge_wallet_outbox_transactions,
             apply_challenge_reward,
+            claim_wallet_owner,
             set_wallet_offline_allowance,
             queue_balance_coin_exchange,
             cancel_pending_wallet_exchange,
