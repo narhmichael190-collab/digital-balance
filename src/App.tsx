@@ -21,6 +21,7 @@ import {
   cancelVerifiedFocusSession,
   claimActivityReward,
   syncActivityRewardSettings,
+  setDailyFocusRewardTarget,
   reserveActivityRewardGrants,
   commitActivityRewardDelivery,
   confirmActivityRewardDelivery,
@@ -5287,7 +5288,27 @@ function SettingsPage({
   const [activeSection,setActiveSection]=useState(settingsActiveSection);
   const [expandedGroup,setExpandedGroup]=useState(settingsActiveSection==='profile'?'account':'general');
   useEffect(()=>{let alive=true;void getVersion().then(version=>{if(alive)setAppVersion(version)}).catch(()=>{});return()=>{alive=false}},[]);
-  async function update(patch:Partial<AppSettings>){setBusy(true);try{setData(await saveSettings({...data.settings,...patch}));}finally{setBusy(false);}}
+  async function update(patch:Partial<AppSettings>){
+    setBusy(true);
+    try {
+      const next = await saveSettings({...data.settings,...patch});
+      setData(next);
+      if (patch.dailyFocusTargetMinutes !== undefined && user) {
+        try {
+          await setDailyFocusRewardTarget(
+            patch.dailyFocusTargetMinutes,
+            Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
+          );
+        } catch (error) {
+          // The ordinary settings sync will retry the preference. The server
+          // will snapshot that value on the first eligible daily-goal check.
+          console.warn('Explicit daily Focus reward target could not sync yet:', error);
+        }
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
   const groups=[
     {id:'general',label:'General',icon:'⚙️',items:[{id:'appearance',label:'Appearance',icon:'🎨'},{id:'workshop',label:'Guided tour',icon:'🧭'}]},
     {id:'account',label:'Account',icon:'👤',items:[{id:'profile',label:'Profile',icon:'✨'}]},
