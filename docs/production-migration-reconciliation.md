@@ -191,3 +191,96 @@ Pre-migration claims do not fire the new trigger; the manual correction function
 - Real second-device enrollment is not verified; wallet multi-device behavior is currently code/unit-tested and primary-device tested, not end-to-end verified on a second device.
 - Leaked-password protection and performance advisor findings remain open for review.
 - No Production changes were made during this review.
+
+
+## Coordinated rollout plan — live cross-project verification (2026-12-29)
+
+This section records additional read-only checks against both live projects. It does not authorize or perform Production changes.
+
+### Exact live migration-history state
+
+- Production: 13 entries. The latest are `20261225230408 season1_freeze`, `20261225232226 raise_focus_event_points_limit`, and `20261226152325 season1_wrapped_data`.
+- Testing: 39 entries. Its applied names/versions include:
+  - Season baseline: `20261228010521 season1_freeze_baseline`, `20261228010529 season1_wrapped_data`, `20261228010537 season1_reward_grants`.
+  - Verified Focus: `20261228143530 server_verified_focus_sessions`, `20261228143553 disable_unverified_focus_sync_and_recover_sessions`, `20261228143645 recover_stale_focus_before_new_session`, `20261228143715 revoke_all_client_asserted_focus_point_rpcs`.
+  - Activity rewards: `20261228211733 activity_reward_claims`, `20261228211927 activity_reward_claim_retry_semantics`, `20261228212118 activity_reward_season_event_time`, `20261228222700 daily_focus_reward_target_snapshot`, `20261228222936 lock_reward_target_on_first_change`, `20261228223057 activity_reward_notification_receipts`, `20261228223139 backfill_existing_reward_notifications`, `20261228223323 notify_recent_delivered_rewards`, `20261229014156 daily_focus_explicit_target_semantics`.
+  - Wallet: `20261229101935 server_wallet_foundation` through `20261229124957 wallet_purchase_receipt_reconciliation`, including additional hardening and compatibility steps.
+- These are not interchangeable with repository migration filenames. The release checklist must map each repository file to the exact Testing migration(s) that implement the same change, compare the SQL and resulting schema, and then separately map it to Production's already-applied baseline. Matching names alone is insufficient.
+- Testing also contains test-project-only profile RLS/access migrations. Do not promote those automatically.
+
+### Live object and RPC comparison
+
+- Production has the Season 1 baseline, Wrapped tables, offline Focus event/cutoff tables, and legacy Season reward RPC. It does not have verified Focus session, activity reward, reward-grant, or wallet tables.
+- Testing has verified Focus sessions, activity reward claims/targets, Season reward grants, and wallet accounts/devices/ledger/allowances/receipts.
+- Testing's `record_finale_grant` trigger is installed on `season_progress` and fires when `reward_claimed` changes from false to true.
+- Production still exposes authenticated execution of `award_focus_points(integer)`, `sync_offline_focus_points(text, integer, timestamptz)`, and `sync_offline_focus_points_v2(text, integer, text, timestamptz)`. The v2 RPC is also executable by `anon`.
+- Testing has revoked both legacy offline-sync RPCs from authenticated clients, but **still allows authenticated execution of `award_focus_points(integer)`**. That direct client-asserted award path must be included in the verified-Focus cutover. Do not assume the existing revoke migration covered it.
+- Testing's `wallet_get_state()` no-argument overload is not executable by authenticated clients; the device-argument overload is. Preserve this distinction and verify the app only calls the device-scoped overload.
+
+### Season 1 sync-grace policy discrepancy
+
+The live `add_season_points` function accepts an event timestamp at or before `seasons.ends_at` during the 72-hour grace window. However, Testing's `complete_verified_focus_session` passes `verified_focus_sessions.started_at` as that event timestamp, while setting `completed_at = now()` separately.
+
+Consequently, a verified session that starts before the Season 1 deadline but completes after it can still add Season 1 points during the grace window. The migration comment says sessions must be finished by the deadline, so the current behaviour and stated policy do not match.
+
+**Required before finalization:** explicitly decide whether the policy is:
+1. session must have completed by the Season 1 end timestamp, with the 72 hours used only to sync a trusted completion recorded before that timestamp; or
+2. a session started by the deadline may complete during the 72-hour grace and still count.
+
+The current implementation behaves closer to option 2 for server-verified sessions. Test both sides of the boundary on Testing and amend the server-side rule and user-facing description to match the approved policy. Never accept a client-supplied completion timestamp as proof. Also test what happens to lifetime points when a completion falls outside the seasonal window.
+
+### Season finale reward compatibility gate
+
+The Testing trigger creates a 5,000-coin server grant for every new Season 1 finale claim, including claims made by older app versions through the existing `claim_season_reward` RPC. Older clients may still add the returned 5,000 coins to their local balance without committing/delivering the server grant. When that account later upgrades, importing the old local balance and delivering the pending server grant could duplicate the finale reward.
+
+Therefore:
+- Do not apply the grant trigger to Production until an old-client compatibility design is tested.
+- Do not assume all installed clients update before the database.
+- Prove how a pre-wallet client claim, a new-client claim, a partially delivered grant, and first-device legacy import reconcile without either losing or duplicating coins.
+- Do not run `issue_finale_correction` or release committed grants as a workaround; these are privileged recovery operations and require account-level proof.
+
+### Approved rollout sequence (gated; not yet authorized)
+
+**Gate 0 — Freeze the release candidate**
+- Pin the exact client commit and migration source files.
+- Produce a file-by-file equivalence matrix: repository migration filename/hash; Testing migration version/name; objects/functions/triggers/grants changed; Production equivalent or absent; prerequisites; verification query; rollback/recovery action.
+- Explain all history-only differences. Never use `db push`, hand-edit migration history, or replay a baseline just to align timestamps.
+
+**Gate 1 — Resolve policy and compatibility**
+- Resolve the Season 1 grace boundary discrepancy.
+- Prove old-client Season finale claim compatibility and first-device wallet import cannot duplicate the 5,000-coin grant.
+- Include the missing `award_focus_points(integer)` revoke in the verified-Focus cutover.
+- Confirm the new client preserves Wellbeing, Challenges, daily rewards, and leaderboard-exchange earning/debit paths.
+
+**Gate 2 — Security preparation**
+- Prepare a narrow hardening migration for anonymous/PUBLIC execution on `ensure_profile(text)`, `set_profile_online_status(boolean)`, and trigger-only `handle_new_user()`; preserve the auth/trigger flows that genuinely need them.
+- Coordinate revocation of `award_focus_points` and both client-asserted offline Focus RPCs with the verified-Focus client rollout. Do not revoke them ahead of the compatible client.
+- Review each remaining SECURITY DEFINER RPC by caller, ownership check, input validation, search_path, grants, and side effects. No blanket revokes.
+- Re-run advisors and explicitly document accepted findings. Leaked-password protection and performance findings remain open; they are not silently waived.
+
+**Gate 3 — Apply schema in dependency order, only after approval**
+1. Season grant table/trigger and delivery RPCs, after the legacy-client compatibility gate passes.
+2. Verified Focus session schema/functions and the coordinated legacy Focus RPC revokes.
+3. Activity reward claims, target snapshots, retry/notification semantics, and their grants.
+4. Wallet foundation, device registration, one-time legacy import, offline allowance/credit/spend, activity/Season grant delivery, leaderboard exchange, purchase validation, and receipt reconciliation.
+5. Any remaining compatible hardening/index changes after dependency review.
+
+For every migration: capture pre-state; apply one reviewed unit; verify schema, function definitions, triggers, RLS, grants, and advisor output; run authenticated app smoke tests before continuing. The exact order within each group must follow the dependency matrix, not timestamps copied from Testing.
+
+**Gate 4 — Client rollout and verification**
+- Ship only the client build that uses verified Focus and server wallet flows.
+- Verify sign-in/bootstrap, Focus start/heartbeat/pause/resume/complete, forced close/restart, stale-session recovery, duplicate completion, offline/reconnect, and the Season boundary.
+- Verify wallet opening-balance import on the first registered device, offline spend/credit replay, reward delivery retries, purchase receipts, and a real second-device enrollment.
+- Verify separate non-Focus earning paths: Wellbeing, Challenges/daily rewards, and leaderboard exchange.
+- Reconcile server ledger, wallet balance/version, reward-grant state, and client display. No manual balance edits to make tests pass.
+
+### Rollback and recovery principles
+
+- Before any Production DDL: take/verify a recoverable database backup or provider restore point; export migration history; capture relevant schema/function/grant/RLS definitions; record wallet/reward table row counts (once created) and key invariants.
+- Prefer forward-compatible additive schema changes. If a client rollout fails, pause/roll back the client distribution while leaving additive tables/functions in place; do not drop tables or reverse migrations after live data has been written.
+- Never re-enable client-asserted Focus award RPCs as a rollback shortcut. Restore service with a verified server-side fix or a compatible client.
+- Treat wallet ledger entries and committed reward grants as financial records: no delete/replay/blanket re-credit. Use idempotent recovery paths and account-level reconciliation only.
+- Stop the rollout on any mismatch in balances, duplicate grants, unexpected RPC grants, RLS bypass, migration dependency, or unexplained advisor finding. Do not continue to the next migration.
+- Production deployment, migration execution, reward issuance/correction, and release remain separate approval gates.
+
+**Current status:** read-only planning only. No Production schema, data, grants, balances, reward claims, or migration history were changed by this review.
