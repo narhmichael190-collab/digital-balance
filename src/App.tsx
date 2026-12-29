@@ -61,6 +61,7 @@ import {
   importLegacyWalletBalance,
   registerWalletDevice,
   getServerWalletState,
+  getWalletPurchaseInventory,
   reserveOfflineWalletAllowance,
   applyOfflineWalletSpend,
   applyOfflineWalletCredit,
@@ -79,6 +80,7 @@ import {
   claimWalletOwner,
   setWalletDeviceBlocked,
   applyServerWalletSnapshot,
+  syncServerWalletInventory,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -2216,6 +2218,18 @@ function App() {
     return userId ?? null;
   }
 
+  async function syncWalletPurchaseInventory() {
+    if (!user || !supabase || !isOnline) return;
+    const inventory = await getWalletPurchaseInventory();
+    const rewardIds = inventory
+      .filter(item => item.source_type === 'reward_purchase' && item.purchase_scope === 'account')
+      .map(item => item.source_id)
+      .filter(id => ['theme:', 'frame:', 'effect:', 'focus-alarm:'].some(prefix => id.startsWith(prefix)));
+    const next = await syncServerWalletInventory(user.id, rewardIds);
+    setData(next);
+    dataRef.current = next;
+  }
+
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
     if (walletAccountBlockedUsersRef.current.has(user.id)) return false;
@@ -2312,6 +2326,14 @@ function App() {
         }
         setNotice('This device has pending local wallet transactions. They must be reconciled before it can join the shared wallet. Nothing was overwritten.');
         return false;
+      }
+
+      if (dataRef.current?.wallet_server_version != null) {
+        try {
+          await syncWalletPurchaseInventory();
+        } catch (inventoryError) {
+          console.warn('Could not refresh purchased reward ownership yet:', inventoryError);
+        }
       }
 
       if (dataRef.current?.wallet_device_blocked_user_id) {
@@ -2510,6 +2532,11 @@ function App() {
         );
         setData(reconciledData);
         dataRef.current = reconciledData;
+        try {
+          await syncWalletPurchaseInventory();
+        } catch (inventoryError) {
+          console.warn('Could not refresh purchased reward ownership yet:', inventoryError);
+        }
       }
     } catch (error) {
       syncFailed = true;
