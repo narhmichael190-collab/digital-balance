@@ -100,7 +100,14 @@ Latest advisor results observed 2026-12-29:
 - Performance: 1 unindexed foreign key, 7 RLS auth-initplan findings, and 2 unused indexes.
 - Health advisor returned no findings.
 
-The four anonymous EXECUTE grants should be reviewed in the release hardening migration. In particular, `sync_offline_focus_points_v2` is a legacy client-asserted Focus points endpoint; remove its client access only when the verified Focus client is shipped so the current production app is not broken prematurely. The function bodies for the other anonymous-callable functions check `auth.uid()`, but they should still not be exposed to anonymous callers. Trigger-only functions such as `handle_new_user()` should not be directly callable by API roles.
+The existing verified-Focus migration chain (`20261228000100_disable_unverified_focus_sync_and_recover_sessions.sql` and `20261228000300_revoke_client_asserted_focus_point_rpcs.sql`) revokes the legacy `sync_offline_focus_points_v2` endpoint from client roles. Apply that only alongside the verified Focus client so the current production app is not broken prematurely.
+
+The other three anonymous EXECUTE grants need a separate hardening migration:
+- Revoke `anon`/PUBLIC execution on `ensure_profile(text)`, then grant it to `authenticated` only.
+- Revoke `anon`/PUBLIC execution on `set_profile_online_status(boolean)`, then grant it to `authenticated` only.
+- Revoke direct API-role execution on trigger-only `handle_new_user()`; the trigger can continue invoking its trigger function.
+
+The function bodies for `ensure_profile` and `set_profile_online_status` check `auth.uid()`, but they should still not be exposed to anonymous callers.
 
 ### Testing
 
