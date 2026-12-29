@@ -1433,7 +1433,6 @@ function App() {
   const activityCheckinInFlightRef = useRef(false);
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
-  const walletBootstrapInFlightRef = useRef(false);
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletBootstrapUserRef = useRef<string | null>(null);
   const activityRewardDeliveryRequestedRef = useRef(false);
