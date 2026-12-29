@@ -132,6 +132,37 @@ function queuePendingFocusRewardAction(userId: string, action: PendingFocusRewar
   savePendingFocusRewardClaims(userId, [...pending, { action, periodKey: focusRewardPeriodKey(action) }]);
 }
 
+const PENDING_DAILY_FOCUS_TARGET_KEY = 'liba-bilancia:pending-explicit-daily-focus-target:v1';
+type PendingDailyFocusTarget = { target: number; timezone: string; localDate: string };
+function pendingDailyFocusTargetStorageKey(userId: string) {
+  return `${PENDING_DAILY_FOCUS_TARGET_KEY}:${userId}`;
+}
+function readPendingDailyFocusTarget(userId: string): PendingDailyFocusTarget | null {
+  try {
+    const raw = localStorage.getItem(pendingDailyFocusTargetStorageKey(userId));
+    if (!raw) return null;
+    const value = JSON.parse(raw) as Partial<PendingDailyFocusTarget>;
+    if (typeof value.target !== 'number' || !Number.isFinite(value.target) ||
+        value.target < 5 || value.target > 600 ||
+        typeof value.timezone !== 'string' || !value.timezone ||
+        typeof value.localDate !== 'string') return null;
+    return value as PendingDailyFocusTarget;
+  } catch {
+    return null;
+  }
+}
+function queuePendingDailyFocusTarget(userId: string, target: number, timezone: string) {
+  const key = pendingDailyFocusTargetStorageKey(userId);
+  // Preserve the first explicit change of the day if multiple edits happen offline.
+  if (localStorage.getItem(key)) return;
+  const now = new Date();
+  const localDate = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+  localStorage.setItem(key, JSON.stringify({ target, timezone, localDate } satisfies PendingDailyFocusTarget));
+}
+function clearPendingDailyFocusTarget(userId: string) {
+  try { localStorage.removeItem(pendingDailyFocusTargetStorageKey(userId)); } catch {}
+}
+
 const ACTIVITY_REWARD_DEVICE_KEY = 'liba-bilancia:activity-reward-device:v1';
 function getActivityRewardDeviceId() {
   const existing = localStorage.getItem(ACTIVITY_REWARD_DEVICE_KEY);
@@ -2067,6 +2098,22 @@ function App() {
     void syncActivityRewardSettingsInOrder(data.settings.dailyFocusTargetMinutes, timezone)
       .catch(error => console.warn('Activity reward settings sync will retry:', error));
   }, [data?.settings.dailyFocusTargetMinutes, user?.id, isOnline]);
+
+  useEffect(() => {
+    if (!user || !isOnline) return;
+    const pending = readPendingDailyFocusTarget(user.id);
+    if (!pending) return;
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+    if (pending.localDate !== todayKey) {
+      clearPendingDailyFocusTarget(user.id);
+      return;
+    }
+    void setDailyFocusRewardTarget(pending.target, pending.timezone || timezone)
+      .then(() => clearPendingDailyFocusTarget(user.id))
+      .catch(error => console.warn('Pending explicit daily Focus target will retry:', error));
+  }, [user?.id, isOnline]);
 
   useEffect(() => {
     if (!data || !user || !supabase || !isOnline) return;
@@ -5294,14 +5341,22 @@ function SettingsPage({
       const next = await saveSettings({...data.settings,...patch});
       setData(next);
       if (patch.dailyFocusTargetMinutes !== undefined && user) {
+        const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
         try {
-          await setDailyFocusRewardTarget(
-            patch.dailyFocusTargetMinutes,
-            Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'
-          );
+          const pending = readPendingDailyFocusTarget(user.id);
+          if (pending) {
+            const now = new Date();
+            const todayKey = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
+            if (pending.localDate === todayKey) {
+              // Deliver the first offline edit before later edits so the first
+              // explicit target change remains the day's locked threshold.
+              await setDailyFocusRewardTarget(pending.target, pending.timezone);
+            }
+            clearPendingDailyFocusTarget(user.id);
+          }
+          await setDailyFocusRewardTarget(patch.dailyFocusTargetMinutes, timezone);
         } catch (error) {
-          // The ordinary settings sync will retry the preference. The server
-          // will snapshot that value on the first eligible daily-goal check.
+          queuePendingDailyFocusTarget(user.id, patch.dailyFocusTargetMinutes, timezone);
           console.warn('Explicit daily Focus reward target could not sync yet:', error);
         }
       }
