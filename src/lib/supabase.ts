@@ -159,6 +159,33 @@ export async function reserveOfflineWalletAllowance(amount: number): Promise<Ser
   };
 }
 
+export async function applyOfflineWalletCredit(input: {
+  transactionId: string;
+  amount: number;
+  sourceType: 'focus_session' | 'wellbeing_completion';
+  sourceId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ applied: boolean } & ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_apply_offline_credit', {
+    p_device_id: getWalletDeviceId(),
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the offline credit result.');
+  return {
+    applied: Boolean(row.applied),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
 export async function applyOfflineWalletSpend(input: {
   transactionId: string;
   amount: number;
