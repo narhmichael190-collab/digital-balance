@@ -14,6 +14,7 @@ export async function acknowledgeWalletOutboxTransactions(transactionIds: string
 export async function setWalletDeviceBlocked(userId: string | null) { return invoke<TrackerData>('set_wallet_device_blocked', { userId }); }
 export async function claimWalletOwner(userId: string) { return invoke<TrackerData>('claim_wallet_owner', { userId }); }
 export async function applyServerWalletSnapshot(userId: string, balance: number, version: number, allowLegacyImport: boolean) { return invoke<TrackerData>('apply_server_wallet_snapshot', { userId, balance, version, allowLegacyImport }); }
+export async function syncServerWalletInventory(userId: string, rewardIds: string[]) { return invoke<TrackerData>('sync_server_wallet_inventory', { userId, rewardIds }); }
 export async function setWalletOfflineAllowance(amount: number) { return invoke<TrackerData>('set_wallet_offline_allowance', { amount }); }
 export async function spendBalanceCoinsOffline(amount: number, transactionId: string, sourceType: string, sourceId: string, metadata: Record<string, unknown> = {}) { return invoke<TrackerData>('spend_balance_coins_offline', { amount, transactionId, sourceType, sourceId, metadata }); }
 export async function saveCategory(exe: string, category: string) { return invoke<TrackerData>('save_category', { exe, category }); }
