@@ -139,3 +139,24 @@ The SQL Editor tests simulate an authenticated user claim inside a transaction a
 - A full Windows build, Rust test run and authenticated app-level wallet test still need to be run after the branch is pulled locally. No current local build or CI pass is claimed.
 - The latest Testing project advisor run reported 14 RLS-enabled tables with no direct policies, 33 authenticated-callable SECURITY DEFINER functions, and leaked-password protection disabled. Performance findings were 2 unindexed foreign keys, 3 RLS auth-initplan warnings and 1 unused index. The wallet tables are deliberately RPC-only (RLS enabled and no direct authenticated/anon table privileges). The new wallet RPCs are authenticated-only, use an empty search_path and validate the caller/device; the reward-import serialization trigger and leaderboard-exchange debit trigger are not directly executable by authenticated or anon. These advisor findings still need deliberate review before production cutover; do not treat the wallet-specific grants as a clean overall security audit.
 - The wallet migrations depend on the Activity reward claim/delivery schema and the Season 01 reward-grant schema being present first; production currently lacks at least the Season 01 reward-grant migration in its recorded history. Production remains untouched. Do not apply these migrations to production, merge the branch, deploy or release until migration ordering is reconciled, the local build/tests and authenticated app-level testing pass, the multi-device limitation is resolved or explicitly accepted, and the final security review is complete.
+
+### Local Windows and end-to-end verification (2026-12-29)
+
+After the wallet branch was pulled locally:
+
+- `npm.cmd run build` passed, including TypeScript checking and Vite bundling (155 modules). Vite reported the existing large-main-chunk advisory; it was non-fatal.
+- Rust tests passed: 5 passed, 0 failed.
+- A signed-in Windows app completed a Vault purchase of **Nebula Core Common** (`theme:theme-011`, 250 Balance Coins) while offline. The user equipped it before reconnecting.
+- After reconnect and a full app restart, the item remained owned/equipped, the local Balance Coin total remained stable, and Leaderboard Points were unchanged.
+- The Testing database recorded exactly one `offline_spend` ledger row for `reward_purchase` / `theme:theme-011`, with a -250 coin delta. The opening import was 1,208, leaving the server wallet at 958. The device escrow showed 302 reserved, 250 spent and 52 remaining. No duplicate debit was present.
+
+This is a successful end-to-end test of one Vault purchase on one Windows device. It does not validate every purchase category, all reward credits, cross-device behavior, or production readiness.
+
+### Additional audit findings (2026-12-29)
+
+- **Paid purchase validation is not yet server-authoritative.** The current `wallet_apply_offline_spend` and `wallet_spend_online` RPCs accept a client-provided amount and source reference. They enforce wallet/escrow accounting and idempotency, but do not independently check the catalogue price or atomically create a server-owned item ownership receipt. The current Vault/Focus-alarm purchase path writes ownership locally and later syncs only the debit ledger entry. This must be corrected before production cutover.
+- Journal cosmetics also use the generic offline debit path and keep ownership in per-device localStorage. Their current UI explicitly describes cosmetics as device-local; they are not cross-device inventory.
+- The legacy local-only `spend_balance_coins` and `refund_balance_coins` Tauri commands remain registered, although the current App.tsx does not call their TypeScript wrappers. Remove or hard-disable these unused mutation paths before release so future UI code cannot bypass the wallet outbox.
+- Offline Focus, Wellbeing and Challenge credits are formula-checked and capped server-side, but the underlying offline activity evidence remains client-reported rather than independently verifiable.
+- Cross-device wallet reconciliation and server-owned inventory synchronization remain incomplete. The first registered device is currently the only device allowed to import/reconcile this legacy wallet.
+
