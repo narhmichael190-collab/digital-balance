@@ -408,4 +408,17 @@ The important distinction is the timestamp supplied by the caller:
 
 Therefore a verified Focus session started before the season deadline and completed during the grace window is accepted for Season 1, even though the freeze migration comment says sessions must be finished by the deadline. A session started after the deadline is not accepted for Season 1. The completion RPC separately adds lifetime leaderboard points before calling the Season helper, so a completion outside the Season 1 window still advances lifetime points while not advancing Season 1 points.
 
-The exact policy decision remains open. If the intended policy is “completed by the deadline; grace is only for delayed synchronization,” the server must validate a trusted server-recorded completion timestamp at/before `ends_at`. If the intended policy is “started by the deadline; completion may occur during the 72-hour grace,” update the migration comment and user-facing explanation to say that clearly. Do not use client-supplied timestamps to prove completion.
+The product owner approved Option 2: sessions started by the deadline may complete during the 72-hour sync grace period. The current server behaviour matches that decision. If the intended policy is “completed by the deadline; grace is only for delayed synchronization,” the server must validate a trusted server-recorded completion timestamp at/before `ends_at`. If the intended policy is “started by the deadline; completion may occur during the 72-hour grace,” update the migration comment and user-facing explanation to say that clearly. Do not use client-supplied timestamps to prove completion.
+
+
+### Season 1 grace policy decision — approved by product owner (2026-12-29)
+
+**Decision: Option 2.** A verified Focus session that starts at or before the Season 1 deadline may complete during the 72-hour sync grace period and still earn Season 1 points. Sessions started after the Season 1 deadline do not earn Season 1 points. Lifetime leaderboard points continue to be awarded for otherwise-valid completed sessions regardless of the Season 1 window.
+
+The server already behaves this way because verified Focus completion passes the server-recorded `started_at` timestamp to `add_season_points`; this decision confirms the intended product policy rather than changing database behaviour.
+
+Required follow-up:
+- Update the Season 1 freeze migration comment and user-facing explanation so they explicitly say **started by the deadline; may complete during the 72-hour sync grace**.
+- Add/retain Testing boundary cases: started just before deadline + completed within grace = Season 1 points; started just after deadline = no Season 1 points; completion after grace cutoff = no Season 1 points. Confirm lifetime points remain correct in each valid completion case.
+- Keep server-generated start/completion records authoritative; never accept a client-provided timestamp as proof.
+- No Production changes are authorized by this policy decision.
