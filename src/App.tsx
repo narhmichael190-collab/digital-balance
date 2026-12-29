@@ -2679,6 +2679,7 @@ function App() {
           await syncActivityRewardSettingsInOrder(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
           const reward = await claimActivityReward(action);
           if (reward.claimed) {
+            if (reward.points > 0) applyLeaderboardPointsDelta(reward.points);
             pointsClaimed = pointsClaimed || reward.points > 0;
           }
         } catch (error) {
@@ -2690,6 +2691,7 @@ function App() {
       savePendingFocusRewardClaims(user.id, remaining);
       await syncPendingActivityRewardGrants();
       if (pointsClaimed) {
+        void refreshLeaderboard();
         void refreshSeasonProgress();
       }
     })().finally(() => {
@@ -2929,6 +2931,19 @@ function App() {
   const score = data ? scoreFor(data) : 0;
   const displayName = profileDisplayName || data?.settings.displayName || user?.user_metadata?.name || user?.user_metadata?.full_name || user?.email?.split('@')[0] || 'Liba Bilancia';
 
+  function applyLeaderboardPointsDelta(delta: number) {
+    const points = Math.max(0, Math.round(delta));
+    if (!user || points === 0) return;
+
+    // Reflect server-confirmed awards immediately; the following leaderboard
+    // refresh reconciles this display with the authoritative total.
+    setProfilePoints(current => current + points);
+    setLeaderboard(current => current.map(row => row.user_id === user.id
+      ? { ...row, total_points: Number(row.total_points ?? 0) + points }
+      : row
+    ));
+  }
+
   async function refreshLeaderboard() {
     if (!supabase || !user || !isOnline) return;
 
@@ -2939,7 +2954,9 @@ function App() {
 
       const me = nextLeaderboard.find(row => row.user_id === user.id);
       if (me) {
-        notifyProfileMilestone(me.user_id, Number(me.total_points ?? 0), setNotice);
+        const points = Number(me.total_points ?? 0);
+        setProfilePoints(points);
+        notifyProfileMilestone(me.user_id, points, setNotice);
       }
     } catch (error) {
       console.error('Leaderboard refresh failed:', error);
@@ -3148,6 +3165,7 @@ function App() {
       try {
         const reward = await claimActivityReward(action);
         if (reward.claimed) {
+          if (reward.points > 0) applyLeaderboardPointsDelta(reward.points);
           void syncPendingActivityRewardGrants();
         }
       } catch (error) {
@@ -3175,7 +3193,9 @@ function App() {
       const reward = await claimActivityReward('daily_checkin');
       if (reward.claimed || reward.alreadyClaimed) activityCheckinClaimedRef.current = true;
       if (reward.claimed) {
+        if (reward.points > 0) applyLeaderboardPointsDelta(reward.points);
         void syncPendingActivityRewardGrants();
+        void refreshLeaderboard();
         void refreshSeasonProgress();
       }
     } catch (error) {
@@ -3254,8 +3274,10 @@ function App() {
         try {
           const awardedPoints = await completeVerifiedFocusSession(verifiedSessionId);
           if (awardedPoints > 0) {
+            applyLeaderboardPointsDelta(awardedPoints);
             nextData = await claimProgressRewards(nextData);
             await refreshSeasonProgress();
+            void refreshLeaderboard();
             cloudMessage = `${coinMessage} and +${awardedPoints} verified leaderboard points secured.`;
           } else {
             cloudMessage = `${coinMessage}. This session could not be verified for leaderboard points.`;
@@ -3818,7 +3840,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
           </div>
 
           <div className="mode-switch">{modes.map(mode=><button key={mode} disabled={Boolean(activitySession)||focusRunning} className={data.settings.mode===mode?'selected':''} onClick={()=>void changeMode(mode)}>{mode}</button>)}</div>
-          <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Vault" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(Number(leaderboard.find(row=>row.user_id===user?.id)?.total_points??0))}</strong><small>Leaderboard pts</small></span></div>
+          <button type="button" className="balance-pill" data-onboarding-target="balance-coins" title="Open Vault" onClick={()=>go('Rewards')}><span className="balance-pill-icon" aria-hidden="true"><Icon name="sparkles" size={13}/></span><span className="balance-pill-copy"><strong>{formatPoints(data.settings.coins)}</strong><small>Balance Coins</small></span></button><div className="leaderboard-points-pill" title="Your leaderboard points" aria-label={`Leaderboard points: ${formatPoints(profilePoints)}`}><span className="leaderboard-points-icon" aria-hidden="true"><Icon name="trophy" size={12}/></span><span className="leaderboard-points-copy"><strong>{formatPoints(profilePoints)}</strong><small>Leaderboard pts</small></span></div>
           <span className={`connection-pill ${isOnline?'online':'offline'}`} role="status" title={isOnline?'Cloud features available':'Tracking continues locally; cloud features need internet'}><i aria-hidden="true"/>{isOnline?'Online':'Offline'}</span>
           <div className="profile-chip"><button type="button" className="profile-main" title="Open Profile" aria-label={`Open ${displayName}'s profile`} data-onboarding-target="profile-entry" onClick={openProfile}><AvatarWithFrame row={{user_id:user?.id??'local-user',display_name:displayName,total_points:profilePoints,created_at:user?.created_at??'',avatar_url:profileAvatarUrl||null,equipped_frame:data.settings.equippedFrame,is_verified:profileVerified,show_online_status:profileShowOnlineStatus}} size="row"/><strong>{displayName}</strong>{profileVerified&&<VerifiedBadge size="sm"/>}</button><button className="signout" disabled={Boolean(activitySession)} onClick={()=>void supabase?.auth.signOut()}>Sign out</button></div>
         </div>
