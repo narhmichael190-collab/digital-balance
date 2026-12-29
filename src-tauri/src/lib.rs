@@ -3392,6 +3392,23 @@ mod tracker_persistence_tests {
     }
 
     #[test]
+    fn wallet_owner_binding_and_device_block_are_enforced() {
+        let mut data = TrackerData::default();
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let other = "11111111-2222-4333-8444-555555555555";
+
+        assert!(wallet_owner_matches_user(&mut data, Some(owner)).unwrap());
+        assert_eq!(data.wallet_owner_user_id.as_deref(), Some(owner));
+        assert!(!wallet_owner_matches_user(&mut data, Some(other)).unwrap());
+        assert!(!wallet_owner_matches_user(&mut data, None).unwrap());
+
+        data.wallet_device_blocked_user_id = Some(owner.to_string());
+        assert!(!wallet_owner_matches_user(&mut data, Some(owner)).unwrap());
+        assert!(!wallet_owner_matches_user(&mut data, None).unwrap());
+        assert!(wallet_owner_matches_user(&mut data, Some(other)).unwrap() == false);
+    }
+
+    #[test]
     fn wallet_outbox_survives_atomic_tracker_persistence() {
         let directory = std::env::temp_dir().join(format!(
             "liba-bilancia-wallet-outbox-test-{}-{}",
