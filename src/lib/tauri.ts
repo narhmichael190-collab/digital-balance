@@ -14,8 +14,6 @@ export async function setWalletDeviceBlocked(userId: string | null) { return inv
 export async function claimWalletOwner(userId: string) { return invoke<TrackerData>('claim_wallet_owner', { userId }); }
 export async function setWalletOfflineAllowance(amount: number) { return invoke<TrackerData>('set_wallet_offline_allowance', { amount }); }
 export async function spendBalanceCoinsOffline(amount: number, transactionId: string, sourceType: string, sourceId: string, metadata: Record<string, unknown> = {}) { return invoke<TrackerData>('spend_balance_coins_offline', { amount, transactionId, sourceType, sourceId, metadata }); }
-export async function spendBalanceCoins(amount: number) { return invoke<TrackerData>('spend_balance_coins', { amount }); }
-export async function refundBalanceCoins(amount: number) { return invoke<TrackerData>('refund_balance_coins', { amount }); }
 export async function saveCategory(exe: string, category: string) { return invoke<TrackerData>('save_category', { exe, category }); }
 export async function setTrackingPaused(paused: boolean) { return invoke<TrackerData>('set_tracking_paused', { paused }); }
 export async function completeFocusSession(minutes: number, mode: string, transactionId: string, walletUserId: string | null) { return invoke<{ points: number; coins: number; data: TrackerData }>('complete_focus_session', { minutes, mode, transactionId, walletUserId }); }
