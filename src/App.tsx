@@ -2330,6 +2330,29 @@ function App() {
           continue;
         }
 
+        if (item.transaction_type === 'pending_debit'
+            && item.source_type === 'journal_cosmetic_purchase' && user?.id) {
+          const cosmetic = JOURNAL_COSMETICS.find(entry => entry.id === item.source_id);
+          if (!cosmetic) {
+            throw new Error('A purchased Journal cosmetic is no longer in the local catalogue; its transaction remains queued.');
+          }
+          const currentCosmetics = readJournalCosmetics(user.id);
+          if (!currentCosmetics.owned.includes(cosmetic.id)) {
+            const nextCosmetics: JournalCosmeticsState = {
+              ...currentCosmetics,
+              owned: [...currentCosmetics.owned, cosmetic.id],
+            };
+            if (cosmetic.kind === 'cover') nextCosmetics.cover = cosmetic.id;
+            if (cosmetic.kind === 'background') nextCosmetics.background = cosmetic.id;
+            if (cosmetic.kind === 'font') nextCosmetics.font = cosmetic.id;
+            localStorage.setItem(journalCosmeticsStorageKey(user.id), JSON.stringify(nextCosmetics));
+            if (!readJournalCosmetics(user.id).owned.includes(cosmetic.id)) {
+              throw new Error('The purchased Journal cosmetic could not be saved locally yet.');
+            }
+            window.dispatchEvent(new CustomEvent('journal-cosmetics-updated', { detail: { userId: user.id } }));
+          }
+        }
+
         const acknowledged = await acknowledgeWalletOutboxTransactions([item.transaction_id]);
         const remainingPendingDebits = acknowledged.wallet_outbox
           .filter(entry => entry.transaction_type === 'pending_debit')
@@ -6020,6 +6043,14 @@ function JournalPage({ userId, data, setData, onSpend }: { userId:string; data:T
   const [cosmeticPreviewId,setCosmeticPreviewId]=useState<string|null>(null);
   const [cosmeticBusy,setCosmeticBusy]=useState(false);
   useEffect(()=>{setCosmetics(readJournalCosmetics(userId));setCosmeticPreviewId(null);},[userId]);
+  useEffect(()=>{
+    const handleCosmeticsUpdated=(event:Event)=>{
+      const detail=(event as CustomEvent<{userId?:string}>).detail;
+      if(detail?.userId===userId){setCosmetics(readJournalCosmetics(userId));setCosmeticPreviewId(null);}
+    };
+    window.addEventListener('journal-cosmetics-updated',handleCosmeticsUpdated);
+    return()=>window.removeEventListener('journal-cosmetics-updated',handleCosmeticsUpdated);
+  },[userId]);
   useEffect(()=>{if(!unlockGuard.lockedUntil)return;const timer=window.setInterval(()=>{const now=Date.now();setLockoutClock(now);if(now>=unlockGuard.lockedUntil)window.clearInterval(timer);},1000);return()=>window.clearInterval(timer);},[unlockGuard.lockedUntil]);
 
 
