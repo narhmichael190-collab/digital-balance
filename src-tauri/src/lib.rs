@@ -490,13 +490,31 @@ impl Tracker {
         }
     }
 
-    fn persist(&self) {
+    fn persist_checked(&self) -> Result<(), String> {
         if let Some(parent) = self.path.parent() {
-            let _ = fs::create_dir_all(parent);
+            fs::create_dir_all(parent)
+                .map_err(|error| format!("Could not create app data directory: {}", error))?;
         }
-        if let Ok(raw) = serde_json::to_string_pretty(&self.data) {
-            let _ = fs::write(&self.path, raw);
-        }
+
+        let raw = serde_json::to_string_pretty(&self.data)
+            .map_err(|error| format!("Could not serialize app data: {}", error))?;
+        let mut file = fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .truncate(true)
+            .open(&self.path)
+            .map_err(|error| format!("Could not open app data file: {}", error))?;
+
+        use std::io::Write;
+        file.write_all(raw.as_bytes())
+            .map_err(|error| format!("Could not write app data file: {}", error))?;
+        file.sync_all()
+            .map_err(|error| format!("Could not flush app data file: {}", error))?;
+        Ok(())
+    }
+
+    fn persist(&self) {
+        let _ = self.persist_checked();
     }
 
     fn normalize_day(&mut self) {
@@ -2068,12 +2086,16 @@ fn apply_activity_reward_grant(
 
     let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
     if tracker.data.applied_activity_reward_grants.iter().any(|id| id == &grant_id) {
+        // A previous attempt may have updated memory but failed to persist.
+        // Retry the durable save before allowing the server to confirm delivery.
+        tracker.persist_checked()?;
         return Ok(tracker.current_data());
     }
 
     tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(coins);
     tracker.data.applied_activity_reward_grants.push(grant_id);
-    tracker.persist();
+    // The caller confirms the server-side grant only after this durable save succeeds.
+    tracker.persist_checked()?;
     Ok(tracker.current_data())
 }
 
