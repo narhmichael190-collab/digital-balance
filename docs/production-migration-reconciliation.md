@@ -375,3 +375,18 @@ Required before wallet cutover:
 - Test the chosen old-client compatibility behaviour before installing the wallet receipt trigger in Production.
 
 This is an additional wallet rollout blocker. No database state was changed.
+
+
+### Production anonymous-function hardening: call-path verification
+
+A fresh read-only Production ACL/function inspection confirms the following SECURITY DEFINER functions are directly executable by `anon` (and authenticated):
+
+- `ensure_profile(text)`: function checks `auth.uid()` and raises when absent. No reference was found in the current `src/lib/supabase.ts` or `src/App.tsx` client path during this review. Preserve authenticated access only if a supported released client still needs it; revoke `PUBLIC` and `anon` after compatibility review.
+- `set_profile_online_status(boolean)`: current client explicitly calls this RPC from `setProfileOnlineStatus`. Preserve authenticated execution; revoke `PUBLIC` and `anon`.
+- `handle_new_user()`: trigger function attached to `auth.users` via trigger `on_auth_user_created`. Keep the trigger intact; revoke direct `PUBLIC`/`anon`/`authenticated` API execution. Validate that new-user signup still creates a profile after the privilege change in Testing first.
+
+The trigger is on `auth.users`, not a `public` table; the trigger lookup must include non-public schemas.
+
+Testing did not return these three functions in its `public` schema, so this hardening is specifically a Production baseline issue. Do not blindly apply a migration that assumes all three functions exist in every project; make the migration explicit and fail-safe, and verify Production function signatures before scheduling it.
+
+The previously identified anonymous-executable `sync_offline_focus_points_v2` is a separate legacy Focus RPC. Its revocation belongs in the verified-Focus cutover, not in an early standalone hardening change that could break currently deployed clients.
