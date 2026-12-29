@@ -2214,10 +2214,11 @@ fn wallet_owner_matches_user(
     data: &mut TrackerData,
     wallet_user_id: Option<&str>,
 ) -> Result<bool, String> {
-    if let (Some(blocked_user), Some(current_user)) =
-        (data.wallet_device_blocked_user_id.as_deref(), wallet_user_id) {
-        if blocked_user == current_user {
-            return Ok(false);
+    if let Some(blocked_user) = data.wallet_device_blocked_user_id.as_deref() {
+        match wallet_user_id {
+            Some(current_user) if blocked_user == current_user => return Ok(false),
+            None => return Ok(false),
+            _ => {}
         }
     }
     match (data.wallet_owner_user_id.as_deref(), wallet_user_id) {
