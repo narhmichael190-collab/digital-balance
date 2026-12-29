@@ -1451,6 +1451,8 @@ function App() {
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
   const seasonRewardDeliveryInFlightRef = useRef(false);
+  const activityRewardDeliveryFailedRef = useRef(false);
+  const seasonRewardDeliveryFailedRef = useRef(false);
   const seasonRewardDeliveryRequestedRef = useRef(false);
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletSpendSyncInFlightRef = useRef(false);
@@ -2523,6 +2525,8 @@ function App() {
           && (dataRef.current?.wallet_outbox ?? []).length === 0
           && !activityRewardDeliveryInFlightRef.current
           && !seasonRewardDeliveryInFlightRef.current
+          && !activityRewardDeliveryFailedRef.current
+          && !seasonRewardDeliveryFailedRef.current
           && !activityRewardDeliveryRequestedRef.current
           && !seasonRewardDeliveryRequestedRef.current) {
         let rewardCreditsSynced = true;
@@ -2542,6 +2546,8 @@ function App() {
         if (rewardCreditsSynced
             && !activityRewardDeliveryInFlightRef.current
             && !seasonRewardDeliveryInFlightRef.current
+            && !activityRewardDeliveryFailedRef.current
+            && !seasonRewardDeliveryFailedRef.current
             && !activityRewardDeliveryRequestedRef.current
             && !seasonRewardDeliveryRequestedRef.current
             && (dataRef.current?.wallet_outbox ?? []).length === 0) {
@@ -2636,7 +2642,11 @@ function App() {
   useEffect(() => {
     if (!user?.id || !supabase || !isOnline) return;
     const refreshWalletWhenVisible = () => {
-      if (document.visibilityState === 'visible') void syncPendingWalletSpends();
+      if (document.visibilityState === 'visible') {
+        void syncPendingActivityRewardGrants();
+        void syncPendingSeasonWalletRewardGrants();
+        void syncPendingWalletSpends();
+      }
     };
     window.addEventListener('focus', refreshWalletWhenVisible);
     document.addEventListener('visibilitychange', refreshWalletWhenVisible);
@@ -2994,6 +3004,8 @@ function App() {
     }
     activityRewardDeliveryInFlightRef.current = true;
     const deviceId = getActivityRewardDeviceId();
+    let deliveryCompleted = false;
+    let walletSyncSucceeded = true;
     const rewardDetails: Record<string, string> = {
       daily_checkin: 'Daily check-in complete!',
       daily_focus_goal: 'Daily Focus goal reached!',
@@ -3019,12 +3031,14 @@ function App() {
       try {
         await syncDeliveredActivityRewardCredits();
       } catch (walletError) {
+        walletSyncSucceeded = false;
         console.warn('Activity reward wallet ledger sync will retry:', walletError);
       }
 
       try {
         await syncDeliveredSeasonRewardGrants();
       } catch (walletError) {
+        walletSyncSucceeded = false;
         console.warn('Season reward wallet ledger sync will retry:', walletError);
       }
 
@@ -3055,15 +3069,17 @@ function App() {
         await markActivityRewardNotificationSent(reward.grant_id, deviceId);
         void refreshSeasonProgress();
       }
+      deliveryCompleted = walletSyncSucceeded;
     } catch (error) {
       // Keep unconfirmed grants on the server; the same device can safely retry.
       console.warn('Activity reward coin delivery will retry:', error);
     } finally {
       activityRewardDeliveryInFlightRef.current = false;
+      activityRewardDeliveryFailedRef.current = !deliveryCompleted;
       if (activityRewardDeliveryRequestedRef.current) {
         activityRewardDeliveryRequestedRef.current = false;
         void syncPendingActivityRewardGrants();
-      } else if (user && supabase && isOnline) {
+      } else if (deliveryCompleted && user && supabase && isOnline) {
         void syncPendingWalletSpends();
       }
     }
@@ -3078,6 +3094,7 @@ function App() {
     }
     seasonRewardDeliveryInFlightRef.current = true;
     const deviceId = getWalletDeviceId();
+    let deliveryCompleted = false;
     try {
       if (!await ensureServerWalletBootstrap()) return;
       const grants = await reserveSeasonWalletRewardGrants(deviceId);
@@ -3091,19 +3108,17 @@ function App() {
         if (!confirmed) throw new Error('A season reward could not be confirmed after local delivery.');
       }
 
-      try {
-        await syncDeliveredSeasonRewardGrants();
-      } catch (walletError) {
-        console.warn('Delivered season reward wallet sync will retry:', walletError);
-      }
+      await syncDeliveredSeasonRewardGrants();
+      deliveryCompleted = true;
     } catch (error) {
       console.warn('Season reward grant delivery will retry:', error);
     } finally {
       seasonRewardDeliveryInFlightRef.current = false;
+      seasonRewardDeliveryFailedRef.current = !deliveryCompleted;
       if (seasonRewardDeliveryRequestedRef.current) {
         seasonRewardDeliveryRequestedRef.current = false;
         void syncPendingSeasonWalletRewardGrants();
-      } else if (user && supabase && isOnline) {
+      } else if (deliveryCompleted && user && supabase && isOnline) {
         void syncPendingWalletSpends();
       }
     }
