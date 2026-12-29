@@ -3099,7 +3099,6 @@ function App() {
     focusEndAtRef.current = null;
     await setFocusProtection(false, focusApps, data?.settings.mode ?? 'Smart').catch(()=>undefined);
     try {
-      if (user && supabase && isOnline) await ensureServerWalletBootstrap();
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
       const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart', crypto.randomUUID(), walletUserIdForLocalReward());
       let nextData = result.data;
@@ -3384,7 +3383,6 @@ function App() {
     const required = activity.minutes * 60;
     if (activitySession.elapsed < required || activityBackendStepRef.current < 3) { setNotice('Stay with the guided activity until the timer is complete.'); return; }
     try {
-      if (user && supabase && isOnline) await ensureServerWalletBootstrap();
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
       const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletUserId: walletUserIdForLocalReward() });
       const records = await invoke<ActivityRecord[]>('get_wellbeing_records');
