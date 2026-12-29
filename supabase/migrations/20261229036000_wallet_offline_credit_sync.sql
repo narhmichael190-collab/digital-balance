@@ -74,7 +74,7 @@ begin
     end if;
     v_expected := v_points * 2 + v_recent * 5;
     v_daily_cap := 20000;
-  else
+  elsif p_source_type = 'wellbeing_completion' then
     v_activity := p_metadata->>'activity_id';
     v_duration := (p_metadata->>'duration_secs')::integer;
     v_expected := case v_activity
