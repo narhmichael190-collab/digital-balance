@@ -78,6 +78,7 @@ import {
   refundPendingWalletPurchase,
   claimWalletOwner,
   setWalletDeviceBlocked,
+  applyServerWalletSnapshot,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -2270,7 +2271,37 @@ function App() {
         throw new Error('The server did not confirm the opening Balance Coin import.');
       }
 
-      if (status.imported_device_id !== getWalletDeviceId()) {
+      const isLegacyImportDevice = status.imported_device_id === getWalletDeviceId();
+      const hasPendingWalletTransactions = (dataRef.current?.wallet_outbox ?? []).length > 0;
+      const hasEnrolledServerWallet = dataRef.current?.wallet_server_version != null;
+
+      if (!hasPendingWalletTransactions && (isLegacyImportDevice || hasEnrolledServerWallet || !hasEnrolledServerWallet)) {
+        const snapshot = await getServerWalletState();
+        try {
+          const reconciledData = await applyServerWalletSnapshot(
+            user.id,
+            snapshot.account_balance,
+            snapshot.wallet_version,
+            isLegacyImportDevice,
+          );
+          setData(reconciledData);
+          dataRef.current = reconciledData;
+        } catch (snapshotError) {
+          if (!isLegacyImportDevice && !hasEnrolledServerWallet) {
+            walletDeviceBlockedUsersRef.current.add(user.id);
+            try {
+              const blockedData = await setWalletDeviceBlocked(user.id);
+              setData(blockedData);
+              dataRef.current = blockedData;
+            } catch (blockError) {
+              console.warn('Could not persist the wallet device block:', blockError);
+            }
+            setNotice('This device has an older local Balance Coin balance or unsynced progress. Nothing was overwritten. Open the original device and sync it first; this device needs a safe reconciliation before it can use the shared wallet.');
+            return false;
+          }
+          throw snapshotError;
+        }
+      } else if (!isLegacyImportDevice && !hasEnrolledServerWallet) {
         walletDeviceBlockedUsersRef.current.add(user.id);
         try {
           const blockedData = await setWalletDeviceBlocked(user.id);
@@ -2279,7 +2310,7 @@ function App() {
         } catch (blockError) {
           console.warn('Could not persist the wallet device block:', blockError);
         }
-        setNotice('Your Balance Coin wallet was first imported on another device. This device has not changed your balance; multi-device reconciliation is still being prepared.');
+        setNotice('This device has pending local wallet transactions. They must be reconciled before it can join the shared wallet. Nothing was overwritten.');
         return false;
       }
 
@@ -2465,6 +2496,21 @@ function App() {
           void refreshSeasonProgress();
         }
       }
+
+      if (!syncFailed && (dataRef.current?.wallet_outbox ?? []).length === 0) {
+        const [snapshot, importStatus] = await Promise.all([
+          getServerWalletState(),
+          getLegacyWalletImportStatus(),
+        ]);
+        const reconciledData = await applyServerWalletSnapshot(
+          user.id,
+          snapshot.account_balance,
+          snapshot.wallet_version,
+          importStatus?.imported_device_id === getWalletDeviceId(),
+        );
+        setData(reconciledData);
+        dataRef.current = reconciledData;
+      }
     } catch (error) {
       syncFailed = true;
       console.warn('Pending offline wallet transactions will retry:', error);
@@ -2531,10 +2577,21 @@ function App() {
 
   useEffect(() => {
     if (!data || !user || !supabase || !isOnline) return;
-    if (data.wallet_outbox.length > 0) {
-      void syncPendingWalletSpends();
-    }
+    void syncPendingWalletSpends();
   }, [data?.wallet_outbox.length, user?.id, isOnline]);
+
+  useEffect(() => {
+    if (!user?.id || !supabase || !isOnline) return;
+    const refreshWalletWhenVisible = () => {
+      if (document.visibilityState === 'visible') void syncPendingWalletSpends();
+    };
+    window.addEventListener('focus', refreshWalletWhenVisible);
+    document.addEventListener('visibilitychange', refreshWalletWhenVisible);
+    return () => {
+      window.removeEventListener('focus', refreshWalletWhenVisible);
+      document.removeEventListener('visibilitychange', refreshWalletWhenVisible);
+    };
+  }, [user?.id, isOnline]);
 
 
   useEffect(() => {
