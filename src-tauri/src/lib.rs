@@ -168,6 +168,8 @@ pub struct SessionRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FocusSession {
+    #[serde(default)]
+    pub id: String,
     pub minutes: u32,
     pub points: u32,
     pub coins: u32,
@@ -176,9 +178,21 @@ pub struct FocusSession {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WalletOutboxItem {
+    pub transaction_id: String,
+    pub transaction_type: String,
+    pub source_type: String,
+    pub source_id: String,
+    pub amount: u32,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackerData {
     pub sessions: Vec<SessionRecord>,
     pub focus_sessions: Vec<FocusSession>,
+    #[serde(default)]
+    pub wallet_outbox: Vec<WalletOutboxItem>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
     pub current_category: Option<Category>,
@@ -194,6 +208,7 @@ impl Default for TrackerData {
         Self {
             sessions: Vec::new(),
             focus_sessions: Vec::new(),
+            wallet_outbox: Vec::new(),
             current_app: None,
             current_exe: None,
             current_category: None,
@@ -2186,11 +2201,18 @@ fn complete_focus_session(
     state: State<AppState>,
     minutes: u32,
     mode: String,
+    transaction_id: String,
 ) -> Result<serde_json::Value, String> {
     let mut tracker = state
         .0
         .lock()
         .map_err(|_| "tracker lock failed")?;
+
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid Focus reward transaction ID.".into());
+    }
 
     let safe_minutes = minutes.clamp(5, 480);
     let recent_streak =
@@ -2213,7 +2235,9 @@ fn complete_focus_session(
         _ => AppMode::Smart,
     };
 
+    let previous_data = tracker.data.clone();
     tracker.data.focus_sessions.push(FocusSession {
+        id: transaction_id.clone(),
         minutes: safe_minutes,
         points,
         coins,
@@ -2223,13 +2247,26 @@ fn complete_focus_session(
 
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
+    if coins > 0 {
+        tracker.data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: transaction_id.clone(),
+            transaction_type: "pending_credit".into(),
+            source_type: "focus_session".into(),
+            source_id: transaction_id,
+            amount: coins,
+            created_at: Utc::now().to_rfc3339(),
+        });
+    }
 
     if tracker.data.focus_sessions.len() > 1000 {
         let drain = tracker.data.focus_sessions.len() - 1000;
         tracker.data.focus_sessions.drain(0..drain);
     }
 
-    tracker.persist();
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
 
     let data = tracker.current_data();
 
@@ -2676,11 +2713,18 @@ fn cancel_wellbeing_activity(
 #[tauri::command]
 fn complete_wellbeing_activity(
     state: State<AppState>,
+    transaction_id: String,
 ) -> Result<serde_json::Value, String> {
     let mut tracker = state
         .0
         .lock()
         .map_err(|_| "tracker lock failed")?;
+
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid wellbeing reward transaction ID.".into());
+    }
 
     let Some(active) = tracker.wellbeing_active.clone() else {
         return Err(
@@ -2730,8 +2774,19 @@ fn complete_wellbeing_activity(
     };
 
     tracker.wellbeing_records.push(record.clone());
+    let previous_data = tracker.data.clone();
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
+    if coins > 0 {
+        tracker.data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: transaction_id.clone(),
+            transaction_type: "pending_credit".into(),
+            source_type: "wellbeing_completion".into(),
+            source_id: format!("{}:{}", active.id, transaction_id),
+            amount: coins,
+            created_at: record.completed_at.clone(),
+        });
+    }
     tracker.wellbeing_active = None;
 
     if tracker.wellbeing_records.len() > 1000 {
