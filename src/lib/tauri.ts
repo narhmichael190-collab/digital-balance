@@ -7,6 +7,8 @@ export async function getProtectionApps() { return invoke<RunningApp[]>('get_pro
 export async function saveSettings(settings: AppSettings) { return invoke<TrackerData>('save_settings', { settings }); }
 export async function applyActivityRewardGrant(grantId: string, coins: number) { return invoke<TrackerData>('apply_activity_reward_grant', { grantId, coins }); }
 export async function acknowledgeWalletOutboxTransactions(transactionIds: string[]) { return invoke<TrackerData>('acknowledge_wallet_outbox_transactions', { transactionIds }); }
+export async function setWalletOfflineAllowance(amount: number) { return invoke<TrackerData>('set_wallet_offline_allowance', { amount }); }
+export async function spendBalanceCoinsOffline(amount: number, transactionId: string, sourceType: string, sourceId: string, metadata: Record<string, unknown> = {}) { return invoke<TrackerData>('spend_balance_coins_offline', { amount, transactionId, sourceType, sourceId, metadata }); }
 export async function spendBalanceCoins(amount: number) { return invoke<TrackerData>('spend_balance_coins', { amount }); }
 export async function refundBalanceCoins(amount: number) { return invoke<TrackerData>('refund_balance_coins', { amount }); }
 export async function saveCategory(exe: string, category: string) { return invoke<TrackerData>('save_category', { exe, category }); }
@@ -15,7 +17,7 @@ export async function completeFocusSession(minutes: number, mode: string, transa
 export async function setFocusProtection(active: boolean, blockedApps: string[], mode: string) { return invoke<TrackerData>('set_focus_protection', { active, blockedApps, mode }); }
 export async function saveAppLimit(exe: string, limit: AppLimit) { return invoke<TrackerData>('save_app_limit', { exe, limit }); }
 export async function removeAppLimit(exe: string) { return invoke<TrackerData>('remove_app_limit', { exe }); }
-export async function purchaseReward(rewardId: string) { return invoke<TrackerData>('purchase_reward', { rewardId }); }
+export async function purchaseReward(rewardId: string, transactionId = crypto.randomUUID()) { return invoke<TrackerData>('purchase_reward', { rewardId, transactionId }); }
 export async function forceClosePolicyTarget(pid: number, exe: string) { return invoke<void>('force_close_policy_target', { pid, exe }); }
 export async function closePolicyOverlay() { return invoke<void>('close_policy_overlay'); }
 export async function equipReward(rewardId: string) { return invoke<TrackerData>('equip_reward', { rewardId }); }
