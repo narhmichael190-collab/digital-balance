@@ -59,3 +59,9 @@ This provides strong accounting and replay protection, but a compromised client 
 - The first-device-only legacy import restriction still blocks safe multi-device wallet reconciliation. There is no server-owned inventory sync to make a second device's Vault ownership match the first device.
 - Offline Focus, Wellbeing and Challenge credits are formula-checked by the server but still rely on client-reported activity evidence; preserve the documented trust limitation.
 - A Windows end-to-end Vault purchase test passed for Nebula Core Common (`theme:theme-011`, 250 coins): one offline debit was recorded, the server balance moved from 1,208 to 958, and the item remained owned/equipped after reconnect and app restart. This single test does not replace testing other purchase/reward sources.
+
+### Native catalogue and local mutation cleanup (2026-12-29)
+
+- Native Rust purchase validation now recognises every current UI-listed profile frame, Focus effect, and Focus alarm at the displayed price. Added Rust unit tests for all 44 paid/free non-theme catalogue entries and theme price boundaries.
+- Removed unused generic local spend/refund Tauri commands and wrappers. The current React app had no call sites for them.
+- Server-side price validation and atomic purchase receipts remain unimplemented; the database still accepts a client-supplied amount for wallet debits. Do not treat this cleanup as closing the purchase security blocker.
