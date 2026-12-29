@@ -3119,6 +3119,43 @@ fn cancel_pending_wallet_exchange(
 }
 
 #[tauri::command]
+fn refund_pending_wallet_purchase(
+    state: State<AppState>,
+    transaction_id: String,
+) -> Result<TrackerData, String> {
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid wallet purchase transaction ID.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let Some(index) = tracker.data.wallet_outbox.iter().position(|item| {
+        item.transaction_id == transaction_id && item.transaction_type == "pending_debit"
+    }) else {
+        // Idempotent local retry: a previously resolved transaction is a no-op.
+        return Ok(tracker.current_data());
+    };
+
+    let item = tracker.data.wallet_outbox[index].clone();
+    if item.source_type != "reward_purchase" && item.source_type != "journal_cosmetic_purchase" {
+        return Err("Only a pending catalogue purchase can be refunded this way.".into());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_outbox.remove(index);
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(item.amount);
+    tracker.data.wallet_offline_allowance =
+        tracker.data.wallet_offline_allowance.saturating_add(item.amount);
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn spend_balance_coins_offline(
     state: State<AppState>,
     amount: u32,
@@ -3747,6 +3784,7 @@ pub fn run() {
             set_wallet_offline_allowance,
             queue_balance_coin_exchange,
             cancel_pending_wallet_exchange,
+            refund_pending_wallet_purchase,
             spend_balance_coins_offline,
             delete_local_data,
             export_local_data,
