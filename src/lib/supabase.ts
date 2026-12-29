@@ -32,6 +32,15 @@ export type ServerWalletState = {
   device_reserved_remaining: number;
 };
 
+export type LegacyWalletImportStatus = {
+  imported: boolean;
+  imported_at: string | null;
+  imported_device_id: string | null;
+  imported_amount: number | null;
+  account_balance: number;
+  wallet_version: number;
+};
+
 export type LegacyWalletImportResult = {
   applied: boolean;
   account_balance: number;
@@ -75,6 +84,24 @@ export async function getServerWalletState(): Promise<ServerWalletState> {
     account_balance: Number(row.account_balance),
     wallet_version: Number(row.wallet_version),
     device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function getLegacyWalletImportStatus(): Promise<LegacyWalletImportStatus | null> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_get_legacy_import_status', {
+    p_device_id: getWalletDeviceId(),
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return {
+    imported: Boolean(row.imported),
+    imported_at: row.imported_at ? String(row.imported_at) : null,
+    imported_device_id: row.imported_device_id ? String(row.imported_device_id) : null,
+    imported_amount: row.imported_amount == null ? null : Number(row.imported_amount),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
   };
 }
 
