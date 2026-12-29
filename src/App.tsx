@@ -68,6 +68,7 @@ import {
   completeFocusSession,
   applyActivityRewardGrant,
   acknowledgeWalletOutboxTransactions,
+  applyChallengeReward,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -3422,7 +3423,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>}
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity} onTogglePause={()=>void toggleActivityPause()}/>}
-      {view==='Challenges'&&<ChallengesPage data={data} setData={setData} streak={streak}/>}
+      {view==='Challenges'&&<ChallengesPage userId={user?.id ?? offlineProfile?.id ?? 'local-user'} data={data} setData={setData} streak={streak}/>}
       {view==='Season'&&<SeasonPage progress={seasonProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
       {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
@@ -4475,7 +4476,7 @@ function RewardsPage({
   </div>;
 }
 
-function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:TrackerData|null)=>void;streak:number}){
+function ChallengesPage({userId,data,setData,streak}:{userId:string;data:TrackerData;setData:(value:TrackerData|null)=>void;streak:number}){
   const todayKey=new Date().toDateString();
   const focusToday=data.focus_sessions.filter(item=>new Date(item.completed_at).toDateString()===todayKey);
   const completedThirty=focusToday.filter(item=>item.minutes>=30).length;
@@ -4750,11 +4751,19 @@ function ChallengesPage({data,setData,streak}:{data:TrackerData;setData:(value:T
     setClaimingId(id);
 
     try {
-      const currentCoins = Math.max(0, Number(data.settings.coins) || 0);
-      const nextData = await saveSettings({
-        ...data.settings,
-        coins: currentCoins + reward
-      });
+      const transactionKey = `liba-bilancia:challenge-wallet-credit:v1:${userId}:${id}`;
+      let transactionId = localStorage.getItem(transactionKey);
+      if (!transactionId) {
+        transactionId = crypto.randomUUID();
+        localStorage.setItem(transactionKey, transactionId);
+      }
+      const nextData = await applyChallengeReward(
+        transactionId,
+        id,
+        currentChallenge.type,
+        reward,
+      );
+      setData(nextData);
 
       const currentTypes = challengeRotation.slots.map(
         slot => slot.type
