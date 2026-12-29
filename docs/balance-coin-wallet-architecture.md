@@ -108,7 +108,7 @@ Leaderboard points remain a separate balance. The coin-to-points exchange must d
 
 - Testing-only SQL foundation exists for server wallet state, device registration, escrow allowances, offline debits and atomic online debits.
 - `wallet_spend_online` is applied to Digital Balance Testing and passed a rollback-only test covering escrow protection, successful debit, same-ID retry and overspend rejection.
-- The Tauri tracker now has a backward-compatible durable `wallet_outbox`. Focus and Wellbeing reward completion writes a stable transaction ID and source metadata in the same atomic local file write as the local coin credit.
+- The Tauri tracker now has a backward-compatible durable `wallet_outbox` and persisted Wellbeing completion history. Focus and Wellbeing reward completion writes a stable transaction ID and source metadata in the same atomic local file write as the local coin credit.
 - Failed local persistence rolls back the in-memory wallet change and reports an error; outbox entries are only removable through an explicit acknowledgement command intended to be called after server acceptance.
 - Legacy tracker JSON defaults the new outbox to empty and legacy Focus session IDs to empty strings. Rust unit tests cover legacy deserialization and outbox persistence.
 - The client has not yet synced these outbox entries to Supabase. No spending, reward, or ownership UI path has been switched to the server wallet yet. Existing local wallet behavior remains active until the complete sync and reconciliation flow is implemented and tested.
