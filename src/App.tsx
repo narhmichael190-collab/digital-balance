@@ -1450,7 +1450,8 @@ function App() {
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletSpendSyncInFlightRef = useRef(false);
   const walletBootstrapUserRef = useRef<string | null>(null);
-  const walletBootstrapBlockedUserRef = useRef<string | null>(null);
+  const walletAccountBlockedUsersRef = useRef<Set<string>>(new Set());
+  const walletDeviceBlockedUsersRef = useRef<Set<string>>(new Set());
   const activityRewardDeliveryRequestedRef = useRef(false);
   const activityRewardSettingsSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
@@ -1485,6 +1486,7 @@ function App() {
     let active = true;
     void claimWalletOwner(user.id).then(ownedData => {
       if (!active) return;
+      walletAccountBlockedUsersRef.current.delete(user.id);
       setData(ownedData);
       dataRef.current = ownedData;
     }).catch(ownershipError => {
@@ -1493,7 +1495,7 @@ function App() {
         ? ownershipError.message
         : String(ownershipError);
       if (message.includes('belongs to another signed-in account')) {
-        walletBootstrapBlockedUserRef.current = user.id;
+        walletAccountBlockedUsersRef.current.add(user.id);
       }
       setNotice(message);
     });
@@ -2189,14 +2191,14 @@ function App() {
   }
 
   function walletOwnerMatchesCurrentUser(): boolean {
-    if (user?.id && walletBootstrapBlockedUserRef.current === user.id) return false;
+    if (user?.id && (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id))) return false;
     const owner = dataRef.current?.wallet_owner_user_id ?? data?.wallet_owner_user_id ?? null;
     return !owner || (!!user?.id && owner === user.id);
   }
 
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
-    if (walletBootstrapBlockedUserRef.current === user.id) return false;
+    if (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id)) return false;
     if (walletBootstrapUserRef.current === user.id) return true;
     if (walletBootstrapPromiseRef.current) return walletBootstrapPromiseRef.current;
 
@@ -2210,7 +2212,7 @@ function App() {
           ? ownershipError.message
           : String(ownershipError);
         if (message.includes('belongs to another signed-in account')) {
-          walletBootstrapBlockedUserRef.current = user.id;
+          walletDeviceBlockedUsersRef.current.add(user.id);
         }
         setNotice(message || 'This local wallet could not be claimed by the signed-in account.');
         return false;
@@ -2283,7 +2285,8 @@ function App() {
       setData(allowanceData);
       dataRef.current = allowanceData;
 
-      walletBootstrapBlockedUserRef.current = null;
+      walletAccountBlockedUsersRef.current.delete(user.id);
+      walletDeviceBlockedUsersRef.current.delete(user.id);
       walletBootstrapUserRef.current = user.id;
       return true;
     })();
