@@ -44,6 +44,7 @@ export type SessionRecord = {
 };
 
 export type FocusSession = {
+  id: string;
   minutes: number;
   points: number;
   coins: number;
@@ -51,9 +52,19 @@ export type FocusSession = {
   mode: AppMode;
 };
 
+export type WalletOutboxItem = {
+  transaction_id: string;
+  transaction_type: 'pending_credit' | 'pending_debit';
+  source_type: string;
+  source_id: string;
+  amount: number;
+  created_at: string;
+};
+
 export type TrackerData = {
   sessions: SessionRecord[];
   focus_sessions: FocusSession[];
+  wallet_outbox: WalletOutboxItem[];
   current_app: string | null;
   current_exe: string | null;
   current_category: Category | null;
