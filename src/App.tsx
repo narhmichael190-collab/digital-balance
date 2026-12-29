@@ -60,6 +60,7 @@ import {
   getServerWalletState,
   reserveOfflineWalletAllowance,
   applyOfflineWalletSpend,
+  applyOfflineWalletCredit,
   syncDeliveredActivityRewardCredits,
   updateProfileEquippedFrame,
 } from './lib/supabase';
@@ -2213,28 +2214,36 @@ function App() {
     walletSpendSyncInFlightRef.current = true;
     try {
       if (!await ensureServerWalletBootstrap()) return;
-      const pending = (dataRef.current?.wallet_outbox ?? [])
-        .filter(item => item.transaction_type === 'pending_debit');
+      const pending = [...(dataRef.current?.wallet_outbox ?? [])];
       for (const item of pending) {
-        const result = await applyOfflineWalletSpend({
-          transactionId: item.transaction_id,
-          amount: item.amount,
-          sourceType: item.source_type,
-          sourceId: item.source_id,
-          metadata: item.metadata,
-        });
+        const result = item.transaction_type === 'pending_debit'
+          ? await applyOfflineWalletSpend({
+              transactionId: item.transaction_id,
+              amount: item.amount,
+              sourceType: item.source_type,
+              sourceId: item.source_id,
+              metadata: item.metadata,
+            })
+          : await applyOfflineWalletCredit({
+              transactionId: item.transaction_id,
+              amount: item.amount,
+              sourceType: item.source_type as 'focus_session' | 'wellbeing_completion',
+              sourceId: item.source_id,
+              metadata: item.metadata,
+            });
+
         const acknowledged = await acknowledgeWalletOutboxTransactions([item.transaction_id]);
-        const remainingPending = acknowledged.wallet_outbox
+        const remainingPendingDebits = acknowledged.wallet_outbox
           .filter(entry => entry.transaction_type === 'pending_debit')
           .reduce((sum, entry) => sum + entry.amount, 0);
         const next = await setWalletOfflineAllowance(
-          Math.max(0, result.device_reserved_remaining - remainingPending),
+          Math.max(0, result.device_reserved_remaining - remainingPendingDebits),
         );
         setData(next);
         dataRef.current = next;
       }
     } catch (error) {
-      console.warn('Pending offline wallet purchases will retry:', error);
+      console.warn('Pending offline wallet transactions will retry:', error);
     } finally {
       walletSpendSyncInFlightRef.current = false;
     }
@@ -2285,7 +2294,7 @@ function App() {
 
   useEffect(() => {
     if (!data || !user || !supabase || !isOnline) return;
-    if (data.wallet_outbox.some(item => item.transaction_type === 'pending_debit')) {
+    if (data.wallet_outbox.length > 0) {
       void syncPendingWalletSpends();
     }
   }, [data?.wallet_outbox.length, user?.id, isOnline]);
