@@ -5968,3 +5968,29 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 @media(max-width:480px){.settings-nav-groups{grid-template-columns:1fr}.settings-section-stack>.panel{padding:15px}}
 :root[data-appearance="light"] .settings-navigation{background:linear-gradient(160deg,#fff,#f7f9fd);border-color:#dce4ee}
 :root[data-appearance="light"] .settings-feature-panel{background:linear-gradient(145deg,#fff,#f5f8ff)}
+
+/* Keep sidebar actions visible on shorter windows; navigation scrolls independently. */
+.sidebar{
+  height:100vh!important;
+  height:100dvh!important;
+  min-height:0!important;
+  overflow:hidden!important;
+}
+.sidebar>.brand-row{
+  flex:0 0 auto!important;
+}
+.sidebar>.sidebar-nav-scroll{
+  flex:1 1 auto!important;
+  min-height:0!important;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  scrollbar-width:thin;
+}
+.sidebar>.sidebar-progress{
+  flex:0 0 auto!important;
+  margin-top:12px!important;
+}
+.sidebar>.sidebar-bottom{
+  flex:0 0 auto!important;
+}
