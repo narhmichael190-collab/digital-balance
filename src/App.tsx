@@ -1434,6 +1434,7 @@ function App() {
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
   const walletBootstrapInFlightRef = useRef(false);
+  const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletBootstrapUserRef = useRef<string | null>(null);
   const activityRewardDeliveryRequestedRef = useRef(false);
   const activityRewardSettingsSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
@@ -2121,23 +2122,25 @@ function App() {
     void syncPendingActivityRewardGrants();
   }, [data, user?.id, isOnline]);
 
-  useEffect(() => {
-    if (!data || !user || !supabase || !isOnline ||
-        walletBootstrapInFlightRef.current || walletBootstrapUserRef.current === user.id) return;
+  async function ensureServerWalletBootstrap(): Promise<boolean> {
+    if (!dataRef.current || !user || !supabase || !isOnline) return false;
+    if (walletBootstrapUserRef.current === user.id) return true;
+    if (walletBootstrapPromiseRef.current) return walletBootstrapPromiseRef.current;
 
-    walletBootstrapInFlightRef.current = true;
-    void (async () => {
+    const task = (async () => {
       await registerWalletDevice();
       let status = await getLegacyWalletImportStatus();
 
       if (!status?.imported) {
+        const localData = dataRef.current;
+        if (!localData) return false;
         const importKey = `liba-bilancia:wallet-legacy-import:v1:${user.id}`;
         let importId = localStorage.getItem(importKey);
         if (!importId) {
           importId = crypto.randomUUID();
           localStorage.setItem(importKey, importId);
         }
-        await importLegacyWalletBalance(data.settings.coins, importId);
+        await importLegacyWalletBalance(localData.settings.coins, importId);
         status = await getLegacyWalletImportStatus();
       }
 
@@ -2148,23 +2151,34 @@ function App() {
       if (status.imported_device_id !== getWalletDeviceId()) {
         walletBootstrapUserRef.current = user.id;
         setNotice('Your Balance Coin wallet was first imported on another device. This device has not changed your balance; multi-device reconciliation is still being prepared.');
-        return;
+        return false;
       }
 
       const serverState = await getServerWalletState();
-      const localCoins = dataRef.current?.settings.coins ?? data.settings.coins;
-      if (serverState.account_balance !== localCoins) {
-        // Never overwrite local coins while there are unposted local transactions.
-        // The next wallet-sync stage will reconcile these through the ledger.
-        setNotice('Your Balance Coin wallet is registered, but local and server balances differ. Your local balance has been kept safe while the pending transactions are reconciled.');
-        return;
+      const localCoins = dataRef.current?.settings.coins;
+      if (localCoins != null && serverState.account_balance !== localCoins) {
+        // Never overwrite local coins while older transaction paths are still
+        // being migrated to the central ledger.
+        setNotice('Your Balance Coin wallet is registered, but local and server balances differ. Your local balance has been kept safe while pending transactions are reconciled.');
       }
 
       walletBootstrapUserRef.current = user.id;
-    })().catch(error => {
+      return true;
+    })();
+
+    walletBootstrapPromiseRef.current = task;
+    try {
+      return await task;
+    } finally {
+      if (walletBootstrapPromiseRef.current === task) walletBootstrapPromiseRef.current = null;
+    }
+  }
+
+  useEffect(() => {
+    if (!data || !user || !supabase || !isOnline ||
+        walletBootstrapUserRef.current === user.id) return;
+    void ensureServerWalletBootstrap().catch(error => {
       console.warn('Server wallet bootstrap will retry:', error);
-    }).finally(() => {
-      walletBootstrapInFlightRef.current = false;
     });
   }, [data?.settings.coins, user?.id, isOnline]);
 
@@ -2502,6 +2516,7 @@ function App() {
 
   async function syncPendingActivityRewardGrants() {
     if (!user || !supabase || !isOnline) return;
+    if (!await ensureServerWalletBootstrap()) return;
     if (activityRewardDeliveryInFlightRef.current) {
       activityRewardDeliveryRequestedRef.current = true;
       return;
