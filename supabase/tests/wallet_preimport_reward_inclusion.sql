@@ -20,10 +20,10 @@ insert into public.balance_reward_grants(
   'season-01-first-light','season_finale',5000,now()-interval '2 minutes'
 );
 
-do $
+do $$
 declare g record; v_ok boolean; r record;
 begin
-  select * into g from public.reserve_reward_grants(  begin
+  begin
     perform * from public.wallet_import_legacy_balance(
       '88888888-8888-4888-8888-888888888888'::uuid,
       1000,
@@ -33,7 +33,7 @@ begin
   exception when sqlstate '55000' then null;
   end;
 
-
+  select * into g from public.reserve_reward_grants(
     '88888888-8888-4888-8888-888888888888'::uuid
   ) where grant_id='44444444-dddd-4444-8444-444444444444';
   if g.grant_id is null then raise exception 'Pre-import season grant was not reserved'; end if;
@@ -70,5 +70,5 @@ begin
   end if;
 end $$;
 
-select 'PASS: pre-import delivered reward is included once in opening balance' as result;
+select 'PASS: pending grant blocks import; delivered pre-import grant is included once' as result;
 rollback;
