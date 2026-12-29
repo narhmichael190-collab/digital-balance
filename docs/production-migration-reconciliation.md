@@ -357,3 +357,21 @@ Current client source review:
 - In Production, coordinate the final revoke with the verified-Focus client rollout; never revoke early while an older released client might still depend on the legacy RPC.
 
 This resolves the cause of the Testing permission discrepancy, but does not authorize a Production change. No database state was modified.
+
+
+### Additional legacy leaderboard-exchange overload found in both projects
+
+A read-only signature/ACL inspection found two authenticated overloads in **both Production and Testing**:
+
+- `exchange_balance_coins_for_points(integer, uuid)`: idempotent when the caller reuses the same exchange UUID. The current app uses this two-argument form and retries with the same ID.
+- `exchange_balance_coins_for_points(integer)`: wrapper that calls the two-argument form with a newly generated UUID on every invocation.
+
+The one-argument overload is SECURITY DEFINER and executable by authenticated users in both projects. Because it generates a fresh receipt ID on every call, repeated invocations are not idempotent. The current app source does not use it, but older client compatibility must be checked before wallet rollout. Once the wallet debit trigger is installed, each newly inserted receipt can also debit an imported server wallet; repeated one-argument calls can therefore create repeated wallet debits.
+
+Required before wallet cutover:
+- Confirm whether any supported released client still calls the one-argument overload.
+- If no longer needed, revoke it as part of the coordinated compatibility cutover; if it must remain for a transition window, replace it with a safely idempotent compatibility contract rather than generating a fresh ID per retry.
+- Test the two-argument current-client flow, including same-ID retry, and verify exactly one leaderboard receipt and one wallet ledger debit.
+- Test the chosen old-client compatibility behaviour before installing the wallet receipt trigger in Production.
+
+This is an additional wallet rollout blocker. No database state was changed.
