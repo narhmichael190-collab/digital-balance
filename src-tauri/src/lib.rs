@@ -2949,6 +2949,51 @@ fn set_wallet_offline_allowance(
 }
 
 #[tauri::command]
+fn queue_balance_coin_exchange(
+    state: State<AppState>,
+    amount: u32,
+    transaction_id: String,
+) -> Result<TrackerData, String> {
+    if amount < 10 || amount > 3000 || amount % 10 != 0
+        || transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Choose a valid Balance Coin exchange.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if let Some(existing) = tracker.data.wallet_outbox.iter().find(|item| item.transaction_id == transaction_id) {
+        if existing.transaction_type == "pending_exchange"
+            && existing.amount == amount
+            && existing.source_type == "leaderboard_exchange" {
+            return Ok(tracker.current_data());
+        }
+        return Err("This wallet transaction ID is already in use.".into());
+    }
+    if tracker.data.settings.coins < amount {
+        return Err("You do not have enough Balance Coins.".into());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins -= amount;
+    tracker.data.wallet_outbox.push(WalletOutboxItem {
+        transaction_id: transaction_id.clone(),
+        transaction_type: "pending_exchange".into(),
+        source_type: "leaderboard_exchange".into(),
+        source_id: transaction_id,
+        amount,
+        created_at: Utc::now().to_rfc3339(),
+        metadata: serde_json::json!({ "points": amount / 10 }),
+    });
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn spend_balance_coins_offline(
     state: State<AppState>,
     amount: u32,
@@ -3504,6 +3549,7 @@ pub fn run() {
             acknowledge_wallet_outbox_transactions,
             apply_challenge_reward,
             set_wallet_offline_allowance,
+            queue_balance_coin_exchange,
             spend_balance_coins_offline,
             delete_local_data,
             export_local_data,
