@@ -793,6 +793,21 @@ impl Tracker {
             return;
         }
 
+        // Avoid enumerating every Windows process and window when there is
+        // nothing to enforce. Foreground usage tracking continues separately.
+        let has_enabled_limits = self
+            .data
+            .settings
+            .appLimits
+            .values()
+            .any(|rule| rule.enabled);
+        if !self.focus_active
+            && !has_enabled_limits
+            && self.warning_active.is_none()
+        {
+            return;
+        }
+
         let processes = enumerate_processes();
         let visible_pids = enumerate_visible_process_ids();
 
@@ -4048,19 +4063,25 @@ pub fn run() {
                 thread::spawn(start_windows_hook);
             }
 
-            thread::spawn(|| loop {
-                thread::sleep(Duration::from_millis(1000));
+            thread::spawn(|| {
+                let mut last_enforcement = Instant::now();
 
-                if let Some(shared) =
-                    GLOBAL_TRACKER.get()
-                {
-                    // Never wait behind a UI command or another tracker task.
-                    // If the lock is busy, the next one-second pass will catch up.
-                    if let Ok(mut tracker) =
-                        shared.try_lock()
-                    {
-                        tracker.refresh_foreground();
-                        tracker.enforce_active();
+                loop {
+                    thread::sleep(Duration::from_millis(1000));
+
+                    if let Some(shared) = GLOBAL_TRACKER.get() {
+                        // Keep foreground usage responsive every second, but run
+                        // process/window enforcement less frequently. The scan
+                        // performs multiple Windows API calls while holding the
+                        // tracker lock, so doing it every second can starve UI work.
+                        if let Ok(mut tracker) = shared.try_lock() {
+                            tracker.refresh_foreground();
+
+                            if last_enforcement.elapsed() >= Duration::from_secs(3) {
+                                tracker.enforce_active();
+                                last_enforcement = Instant::now();
+                            }
+                        }
                     }
                 }
             });
