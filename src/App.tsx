@@ -5064,9 +5064,11 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
     } catch (error) {
       console.error('Challenge reward claim failed:', error);
       setNoticeForChallenge(
-        error instanceof Error
-          ? error.message
-          : 'Could not claim this challenge reward. Your challenge is still available.'
+        typeof error === 'string'
+          ? error
+          : error instanceof Error
+            ? error.message
+            : 'Could not claim this challenge reward. Your challenge is still available.'
       );
     } finally {
       setClaimingId(null);
