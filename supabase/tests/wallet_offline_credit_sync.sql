@@ -53,6 +53,19 @@ begin
     raise exception 'Wellbeing offline credit failed';
   end if;
 
+  select * into r from public.wallet_apply_offline_credit(
+    '44444444-4444-4444-8444-444444444444'::uuid,
+    'ffffffff-ffff-4fff-8fff-ffffffffffff'::uuid,
+    80,'challenge_reward','slot0:two-strong-sessions:0',
+    jsonb_build_object(
+      'challenge_type','two-strong-sessions',
+      'challenge_id','slot0:two-strong-sessions:0'
+    )
+  );
+  if not r.applied or r.account_balance<>1186 then
+    raise exception 'Challenge offline credit failed';
+  end if;
+
   begin
     perform * from public.wallet_apply_offline_credit(
       '44444444-4444-4444-8444-444444444444'::uuid,
@@ -75,10 +88,10 @@ begin
   end;
 
   if (select count(*) from public.wallet_ledger
-      where user_id=auth.uid() and idempotency_key like 'offline-credit:%')<>2 then
+      where user_id=auth.uid() and idempotency_key like 'offline-credit:%')<>3 then
     raise exception 'Expected exactly two offline credit ledger rows';
   end if;
 end $$;
 
-select 'PASS: Focus/Wellbeing reward formulas validated, credits idempotent, invalid amount rejected' as result;
+select 'PASS: Focus/Wellbeing/Challenge formulas validated, credits idempotent, invalid amount rejected' as result;
 rollback;
