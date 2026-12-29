@@ -2988,7 +2988,6 @@ function App() {
 
   async function syncPendingActivityRewardGrants() {
     if (!user || !supabase || !isOnline) return;
-    if (!await ensureServerWalletBootstrap()) return;
     if (activityRewardDeliveryInFlightRef.current) {
       activityRewardDeliveryRequestedRef.current = true;
       return;
@@ -3002,6 +3001,7 @@ function App() {
       weekly_consistency: 'Weekly consistency achieved!',
     };
     try {
+      if (!await ensureServerWalletBootstrap()) return;
       const grants = await reserveActivityRewardGrants(deviceId);
       for (const grant of grants) {
         const committed = await commitActivityRewardDelivery(grant.grant_id, deviceId);
@@ -3076,14 +3076,10 @@ function App() {
       seasonRewardDeliveryRequestedRef.current = true;
       return;
     }
-    if (!await ensureServerWalletBootstrap()) return;
-    if (seasonRewardDeliveryInFlightRef.current) {
-      seasonRewardDeliveryRequestedRef.current = true;
-      return;
-    }
     seasonRewardDeliveryInFlightRef.current = true;
     const deviceId = getWalletDeviceId();
     try {
+      if (!await ensureServerWalletBootstrap()) return;
       const grants = await reserveSeasonWalletRewardGrants(deviceId);
       for (const grant of grants) {
         const committed = await commitSeasonWalletRewardDelivery(grant.grant_id, deviceId);
