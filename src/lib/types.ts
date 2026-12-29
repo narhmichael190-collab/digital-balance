@@ -81,6 +81,7 @@ export type TrackerData = {
   current_session_secs: number;
   tracking_paused: boolean;
   applied_activity_reward_grants: string[];
+  applied_wallet_credit_transactions: string[];
   settings: AppSettings;
 };
 
