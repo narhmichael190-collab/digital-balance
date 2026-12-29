@@ -73,6 +73,7 @@ export type TrackerData = {
   sessions: SessionRecord[];
   focus_sessions: FocusSession[];
   wallet_outbox: WalletOutboxItem[];
+  wallet_offline_allowance: number;
   wellbeing_records: WellbeingRecord[];
   current_app: string | null;
   current_exe: string | null;
