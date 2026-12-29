@@ -822,3 +822,27 @@ export async function submitFeedback(category: FeedbackCategory, message: string
   if (!data?.ok) throw new Error('Feedback could not be submitted.');
   return data;
 }
+
+export type WalletPurchaseInventoryItem = {
+  source_type: string;
+  source_id: string;
+  purchase_scope: string;
+  price: number;
+  purchased_at: string;
+};
+
+export async function getWalletPurchaseInventory(): Promise<WalletPurchaseInventoryItem[]> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_get_purchase_inventory', {
+    p_device_id: getWalletDeviceId(),
+  });
+  if (error) throw error;
+  if (!Array.isArray(data)) return [];
+  return data.map((row: Record<string, unknown>) => ({
+    source_type: String(row.source_type ?? ''),
+    source_id: String(row.source_id ?? ''),
+    purchase_scope: String(row.purchase_scope ?? ''),
+    price: Number(row.price ?? 0),
+    purchased_at: String(row.purchased_at ?? ''),
+  }));
+}
