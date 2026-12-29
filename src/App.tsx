@@ -2897,12 +2897,12 @@ function App() {
 
 
   async function claimProgressRewards(current: TrackerData) {
-    if (!user || !supabase || !isOnline) return current;
+    if (!user || !supabase) return current;
     // The server owns the locked daily target snapshot and all reward eligibility.
     // Ask it to evaluate each Focus milestone after every completed session.
     const eligibleActions = ['daily_focus_goal', 'three_focus_sessions', 'weekly_consistency'] as const;
 
-    if (!await ensureServerWalletBootstrap()) {
+    if (!isOnline || !await ensureServerWalletBootstrap()) {
       for (const action of eligibleActions) queuePendingFocusRewardAction(user.id, action);
       return current;
     }
@@ -2930,7 +2930,11 @@ function App() {
   }
 
   async function claimDailyCheckin() {
-    if (activityCheckinClaimedRef.current || activityCheckinInFlightRef.current || !user || !supabase || !isOnline) return;
+    if (activityCheckinClaimedRef.current || activityCheckinInFlightRef.current || !user || !supabase) return;
+    if (!isOnline) {
+      queuePendingFocusRewardAction(user.id, 'daily_checkin');
+      return;
+    }
     activityCheckinInFlightRef.current = true;
     try {
       if (!await ensureServerWalletBootstrap()) {
