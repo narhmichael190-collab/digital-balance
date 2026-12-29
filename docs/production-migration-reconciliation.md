@@ -131,3 +131,63 @@ Production rollout remains blocked until:
 - Production preflight, backup, and rollback/recovery plans are approved.
 
 No production migration or data operation has been run as part of this audit.
+
+
+## Read-only audit addendum — 2026-12-29 (later review)
+
+This addendum supersedes earlier approximate Testing migration counts in this document.
+
+### Live migration-history comparison
+
+- Production has **13** migration-history entries.
+- Testing has **39** migration-history entries.
+- The Testing migration versions differ from repository filenames. Examples:
+  - Testing `20261228010521 season1_freeze_baseline` and Production `20261225230408 season1_freeze`.
+  - Testing `20261228010529 season1_wrapped_data` and Production `20261226152325 season1_wrapped_data`.
+  - Testing `20261228010537 season1_reward_grants` has no Production counterpart.
+  - Testing verified Focus, activity reward, and wallet entries use distinct migration versions from the current repository filenames.
+- The live Production `seasons`, `season_progress`, `season_results`, `profiles`, and `leaderboard_exchange_receipts` columns needed by the initial migration chain are present. Production Season 1 is `season-01-first-light`, goal 6,000, ending 2026-12-28 23:59:59 UTC with 72 hours of sync grace.
+- The nine checked wallet/activity/verified-Focus tables remain absent in Production and present in Testing.
+
+**Required:** produce an explicit equivalence matrix from each repository migration to the live Production schema and Testing-applied version. Do not insert migration-history rows or replay baseline migrations solely to align timestamps.
+
+### Live Production security verification
+
+The current Production advisor reports four anonymous-executable SECURITY DEFINER functions:
+
+- `ensure_profile(text)`
+- `handle_new_user()`
+- `set_profile_online_status(boolean)`
+- `sync_offline_focus_points_v2(text, integer, text, timestamptz)`
+
+The first three should have anonymous/PUBLIC execution revoked; retain authenticated execution only where required. `handle_new_user()` is trigger-only and should not be directly callable by API roles; preserve its trigger operation.
+
+Production also still allows authenticated execution of client-asserted Focus point functions:
+
+- `award_focus_points(integer)`
+- `sync_offline_focus_points(text, integer, timestamptz)`
+- `sync_offline_focus_points_v2(text, integer, text, timestamptz)`
+
+Revoke these in the same coordinated rollout that ships the verified Focus client and server-session schema. Do not revoke them ahead of the client rollout if that would break the currently deployed app.
+
+The remaining authenticated SECURITY DEFINER warnings include expected application RPCs. Review their authorization and ownership checks individually; do not blanket-revoke authenticated access.
+
+Production currently has 7 RLS auth-initplan performance findings, plus leaked-password protection disabled. Testing has no critical advisor findings; its authenticated SECURITY DEFINER warnings are expected to include its application RPCs and still require function-level review.
+
+### Additional rollout compatibility gate — legacy Season 1 clients
+
+The new client on `feature/offline-server-wallet` bootstraps the server wallet before claiming the Season 1 finale and then synchronizes the server reward grant. However, older deployed clients may still call the existing `claim_season_reward` RPC without the new wallet bootstrap/grant-delivery flow.
+
+Before applying the Season 1 grant trigger in Production, test and explicitly plan for the old-client window: an older client could claim while the new trigger creates an undelivered server grant. Do not assume every user updates immediately. Ensure the cutover cannot duplicate the 5,000-coin finale reward when that account later upgrades and imports its local opening balance.
+
+Pre-migration claims do not fire the new trigger; the manual correction function must remain service-role-only and must not be used without independently confirming non-delivery.
+
+### Current release blockers confirmed
+
+- Production migration equivalence/dependency matrix is not complete.
+- Production still exposes the three legacy Focus point-award RPCs to authenticated users; one is also anonymous-executable.
+- The three other anonymous-executable functions need hardening.
+- Legacy-client compatibility for Season 1 reward grant delivery must be proven.
+- Real second-device enrollment is not verified; wallet multi-device behavior is currently code/unit-tested and primary-device tested, not end-to-end verified on a second device.
+- Leaked-password protection and performance advisor findings remain open for review.
+- No Production changes were made during this review.
