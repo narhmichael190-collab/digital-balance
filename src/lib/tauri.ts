@@ -10,7 +10,7 @@ export async function spendBalanceCoins(amount: number) { return invoke<TrackerD
 export async function refundBalanceCoins(amount: number) { return invoke<TrackerData>('refund_balance_coins', { amount }); }
 export async function saveCategory(exe: string, category: string) { return invoke<TrackerData>('save_category', { exe, category }); }
 export async function setTrackingPaused(paused: boolean) { return invoke<TrackerData>('set_tracking_paused', { paused }); }
-export async function completeFocusSession(minutes: number, mode: string) { return invoke<{ points: number; coins: number; data: TrackerData }>('complete_focus_session', { minutes, mode }); }
+export async function completeFocusSession(minutes: number, mode: string, transactionId: string) { return invoke<{ points: number; coins: number; data: TrackerData }>('complete_focus_session', { minutes, mode, transactionId }); }
 export async function setFocusProtection(active: boolean, blockedApps: string[], mode: string) { return invoke<TrackerData>('set_focus_protection', { active, blockedApps, mode }); }
 export async function saveAppLimit(exe: string, limit: AppLimit) { return invoke<TrackerData>('save_app_limit', { exe, limit }); }
 export async function removeAppLimit(exe: string) { return invoke<TrackerData>('remove_app_limit', { exe }); }
