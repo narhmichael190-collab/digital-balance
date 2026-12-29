@@ -61,7 +61,7 @@ export type WellbeingRecord = {
 
 export type WalletOutboxItem = {
   transaction_id: string;
-  transaction_type: 'pending_credit' | 'pending_debit';
+  transaction_type: 'pending_credit' | 'pending_debit' | 'pending_exchange';
   source_type: string;
   source_id: string;
   amount: number;
