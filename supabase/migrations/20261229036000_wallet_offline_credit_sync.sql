@@ -48,7 +48,8 @@ begin
     raise exception 'Invalid offline wallet credit' using errcode = '22023';
   end if;
 
-  if p_source_type not in ('focus_session','wellbeing_completion') then
+  if p_source_type is null or char_length(p_source_type) not between 1 and 60
+    or p_source_type not in ('focus_session','wellbeing_completion') then
     raise exception 'Unsupported offline credit source' using errcode = '22023';
   end if;
 
@@ -57,7 +58,8 @@ begin
     v_points := (p_metadata->>'points')::integer;
     v_recent := (p_metadata->>'recent_streak')::integer;
     v_mode := p_metadata->>'mode';
-    if v_minutes not between 5 and 480 or v_recent not between 0 and 7
+    if v_minutes is null or v_points is null or v_recent is null or v_mode is null
+      or v_minutes not between 5 and 480 or v_recent not between 0 and 7
       or v_mode not in ('Casual','Smart','Deep Focus') then
       raise exception 'Invalid Focus reward details' using errcode = '22023';
     end if;
@@ -85,7 +87,8 @@ begin
       when 'desk-reset' then 6
       else null
     end;
-    if v_expected is null or v_duration <> (case v_activity
+    if v_activity is null or v_duration is null or v_expected is null
+      or v_duration <> (case v_activity
       when 'box-breathing' then 180
       when 'grounding-5' then 240
       when 'desk-stretch' then 360
