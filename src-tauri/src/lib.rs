@@ -3386,6 +3386,7 @@ mod tracker_persistence_tests {
         assert!(parsed.wellbeing_records.is_empty());
         assert_eq!(parsed.wallet_offline_allowance, 0);
         assert_eq!(parsed.wallet_owner_user_id, None);
+        assert_eq!(parsed.wallet_device_blocked_user_id, None);
         assert_eq!(parsed.focus_sessions[0].id, "");
     }
 
