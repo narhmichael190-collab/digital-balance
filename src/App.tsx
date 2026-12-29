@@ -3428,7 +3428,10 @@ function App() {
       try {
         if (verifiedFocusSessionIdRef.current) {
           const resumed = await resumeVerifiedFocusSession(verifiedFocusSessionIdRef.current);
-          if (!resumed) verifiedFocusSessionIdRef.current = null;
+          if (!resumed) {
+            verifiedFocusSessionIdRef.current = null;
+            setNotice('Your previous verified Focus session expired or could not be recovered. You can continue focusing, but this resumed session will not earn leaderboard points.');
+          }
         }
         if (!verifiedFocusSessionIdRef.current && nextRemaining === focusMinutes * 60) {
           verifiedFocusSessionIdRef.current = await startVerifiedFocusSession(data.settings.mode, focusMinutes);
