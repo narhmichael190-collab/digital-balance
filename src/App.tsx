@@ -2874,6 +2874,10 @@ function App() {
     if (data.settings.ownedRewards.includes(alarm.id)) { equipFocusAlarm(alarm.id); return; }
     if (data.settings.coins < alarm.price) { setNotice(`You need ${formatPoints(alarm.price - data.settings.coins)} more Balance Coins.`); return; }
     try {
+      if (!await ensureOfflineWalletAllowance(alarm.price)) {
+        setNotice('Connect to the internet once to reserve enough coins for this purchase.');
+        return;
+      }
       const next = await purchaseReward(alarm.id);
       setData(next);
       const ownerId = focusAlarmOwnerId();
@@ -3094,7 +3098,20 @@ function App() {
   }
   async function saveLimit(exe:string, limit:AppLimit) { if(!data)return; try{setData(await saveAppLimit(exe,limit));setNotice(`${friendlyAppName(exe,exe)} protection saved.`);}catch(error){console.error(error);setNotice(error instanceof Error?error.message:'Could not save that app protection.');} }
   async function removeLimit(exe:string){ if(!data)return; setData(await removeAppLimit(exe)); setNotice(`${friendlyAppName(exe,exe)} protection removed.`); }
-  async function buyReward(reward:Reward){ if(!data)return; try{setData(await purchaseReward(reward.id));setNotice(`${reward.name} unlocked.`);}catch(error){setNotice(error instanceof Error?error.message:'You need more Balance Coins.');} }
+  async function buyReward(reward:Reward){
+    if(!data)return;
+    try{
+      if(!await ensureOfflineWalletAllowance(reward.price)){
+        setNotice('Connect to the internet once to reserve enough coins for this purchase.');
+        return;
+      }
+      const next=await purchaseReward(reward.id);
+      setData(next);
+      dataRef.current=next;
+      setNotice(`${reward.name} unlocked.`);
+      if(user&&supabase&&isOnline)void syncPendingWalletSpends();
+    }catch(error){setNotice(error instanceof Error?error.message:'You need more Balance Coins.');}
+  }
   async function equip(reward:Reward){
     if(!data)return;
     try{
@@ -3395,7 +3412,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Season'&&<SeasonPage progress={seasonProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
       {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
-      {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData}/>}
+      {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData} onSpend={spendCoinsForOfflinePurchase}/>}
       {view==='Profile'&&<ProfilePage
         user={user}
         data={data}
@@ -5814,7 +5831,7 @@ function readJournalCosmetics(userId:string):JournalCosmeticsState{
 }
 function saveJournalCosmetics(userId:string,value:JournalCosmeticsState){try{localStorage.setItem(journalCosmeticsStorageKey(userId),JSON.stringify(value));}catch{}}
 
-function JournalPage({ userId, data, setData }: { userId:string; data:TrackerData; setData:(value:TrackerData|null)=>void }) {
+function JournalPage({ userId, data, setData, onSpend }: { userId:string; data:TrackerData; setData:(value:TrackerData|null)=>void; onSpend:(amount:number,sourceType:string,sourceId:string)=>Promise<TrackerData> }) {
   const storageKey = `liba-bilancia-journal-v1:${userId}`;
   const [initialLoad] = useState<JournalLoadResult>(() => readJournalEnvelope(storageKey));
   const [vault, setVault] = useState<JournalEnvelope | null>(initialLoad.vault);
@@ -5857,7 +5874,7 @@ function JournalPage({ userId, data, setData }: { userId:string; data:TrackerDat
     if(cosmeticBusy)return;
     setCosmeticBusy(true);setError('');setNotice('');
     try{
-      const nextData=await spendBalanceCoins(item.price);
+      const nextData=await onSpend(item.price,'journal_cosmetic_purchase',item.id);
       const nextCosmetics={...cosmetics,owned:Array.from(new Set([...cosmetics.owned,item.id]))};
       if(item.kind==='cover')nextCosmetics.cover=item.id;if(item.kind==='background')nextCosmetics.background=item.id;if(item.kind==='font')nextCosmetics.font=item.id;
       setData(nextData);persistCosmetics(nextCosmetics);setCosmeticPreviewId(null);setNotice(`${item.name} unlocked for ${item.price.toLocaleString()} Balance Coins.`);
