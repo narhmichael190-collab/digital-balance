@@ -33,6 +33,15 @@ begin
     raise exception 'Identical retry was not idempotent';
   end if;
 
+  select * into r from public.wallet_get_legacy_import_status(
+    '11111111-1111-4111-8111-111111111111'::uuid
+  );
+  if not r.imported or r.imported_amount <> 1234
+    or r.imported_device_id <> '11111111-1111-4111-8111-111111111111'::uuid
+    or r.account_balance <> 1234 then
+    raise exception 'Legacy import status did not match the completed import';
+  end if;
+
   begin
     perform * from public.wallet_import_legacy_balance(
       '22222222-2222-4222-8222-222222222222'::uuid,
