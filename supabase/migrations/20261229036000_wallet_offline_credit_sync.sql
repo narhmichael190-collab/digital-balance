@@ -34,6 +34,7 @@ declare
   v_duration integer;
   v_activity text;
   v_mode text;
+  v_challenge_type text;
   v_recent_total bigint;
   v_daily_cap bigint;
 begin
@@ -49,7 +50,7 @@ begin
   end if;
 
   if p_source_type is null or char_length(p_source_type) not between 1 and 60
-    or p_source_type not in ('focus_session','wellbeing_completion') then
+    or p_source_type not in ('focus_session','wellbeing_completion','challenge_reward') then
     raise exception 'Unsupported offline credit source' using errcode = '22023';
   end if;
 
@@ -102,6 +103,28 @@ begin
       raise exception 'Invalid Wellbeing activity details' using errcode = '22023';
     end if;
     v_daily_cap := 500;
+  elsif p_source_type = 'challenge_reward' then
+    v_challenge_type := p_metadata->>'challenge_type';
+    v_expected := case v_challenge_type
+      when 'two-strong-sessions' then 80
+      when 'three-sessions-today' then 90
+      when 'ninety-minutes-today' then 110
+      when 'sixty-minutes-today' then 75
+      when 'streak-builder' then 120
+      when 'five-day-streak' then 180
+      when 'five-days-week' then 200
+      when 'three-sessions-week' then 100
+      when 'five-sessions-week' then 130
+      when 'one-eighty-minutes-week' then 160
+      when 'ten-sessions-week' then 220
+      when 'two-hours-today' then 150
+      else null
+    end;
+    if v_challenge_type is null or v_expected is null
+      or p_metadata->>'challenge_id' is distinct from p_source_id then
+      raise exception 'Invalid challenge reward details' using errcode = '22023';
+    end if;
+    v_daily_cap := 600;
   end if;
 
   if p_amount <> v_expected then
