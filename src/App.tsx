@@ -2787,7 +2787,8 @@ function App() {
         const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
         setData(next);
         dataRef.current = next;
-        await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+        const confirmed = await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+        if (!confirmed) throw new Error('An activity reward could not be confirmed after local delivery.');
       }
 
       // Once the legacy opening balance exists, credit newly confirmed
@@ -2858,7 +2859,8 @@ function App() {
         const next = await applyActivityRewardGrant(grant.grant_id, grant.amount);
         setData(next);
         dataRef.current = next;
-        await confirmSeasonWalletRewardDelivery(grant.grant_id, deviceId);
+        const confirmed = await confirmSeasonWalletRewardDelivery(grant.grant_id, deviceId);
+        if (!confirmed) throw new Error('A season reward could not be confirmed after local delivery.');
       }
 
       try {
