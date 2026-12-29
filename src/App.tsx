@@ -1480,6 +1480,27 @@ function App() {
   }, [user?.id, offlineProfile?.id]);
 
   useEffect(() => { dataRef.current = data; }, [data]);
+  useEffect(() => {
+    if (!data || !user?.id) return;
+    let active = true;
+    void claimWalletOwner(user.id).then(ownedData => {
+      if (!active) return;
+      walletBootstrapBlockedUserRef.current = null;
+      setData(ownedData);
+      dataRef.current = ownedData;
+    }).catch(ownershipError => {
+      if (!active) return;
+      const message = ownershipError instanceof Error
+        ? ownershipError.message
+        : String(ownershipError);
+      if (message.includes('belongs to another signed-in account')) {
+        walletBootstrapBlockedUserRef.current = user.id;
+      }
+      setNotice(message);
+    });
+    return () => { active = false; };
+  }, [data?.wallet_owner_user_id, user?.id]);
+
   const notificationOwnerId = user?.id ?? 'local-device';
 
   useEffect(() => {
@@ -2168,6 +2189,11 @@ function App() {
     }
   }
 
+  function walletOwnerMatchesCurrentUser(): boolean {
+    const owner = dataRef.current?.wallet_owner_user_id ?? data?.wallet_owner_user_id ?? null;
+    return !owner || (!!user?.id && owner === user.id);
+  }
+
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
     if (walletBootstrapBlockedUserRef.current === user.id) return false;
@@ -2180,10 +2206,13 @@ function App() {
         setData(ownedData);
         dataRef.current = ownedData;
       } catch (ownershipError) {
-        walletBootstrapBlockedUserRef.current = user.id;
-        setNotice(ownershipError instanceof Error
+        const message = ownershipError instanceof Error
           ? ownershipError.message
-          : 'This local wallet is linked to a different account.');
+          : String(ownershipError);
+        if (message.includes('belongs to another signed-in account')) {
+          walletBootstrapBlockedUserRef.current = user.id;
+        }
+        setNotice(message || 'This local wallet could not be claimed by the signed-in account.');
         return false;
       }
       await registerWalletDevice();
