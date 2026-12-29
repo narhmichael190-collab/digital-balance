@@ -195,6 +195,8 @@ pub struct TrackerData {
     pub focus_sessions: Vec<FocusSession>,
     #[serde(default)]
     pub wallet_outbox: Vec<WalletOutboxItem>,
+    #[serde(default)]
+    pub wellbeing_records: Vec<WellbeingRecord>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
     pub current_category: Option<Category>,
@@ -211,6 +213,7 @@ impl Default for TrackerData {
             sessions: Vec::new(),
             focus_sessions: Vec::new(),
             wallet_outbox: Vec::new(),
+            wellbeing_records: Vec::new(),
             current_app: None,
             current_exe: None,
             current_category: None,
@@ -269,7 +272,6 @@ struct Tracker {
     warn_reopen_counts: HashMap<String, u8>,
     warning_active: Option<(String, u32)>,
     close_triggered: HashSet<String>,
-    wellbeing_records: Vec<WellbeingRecord>,
     wellbeing_active: Option<ActiveWellbeing>,
     closed_date: String,
 }
@@ -542,7 +544,6 @@ impl Tracker {
             warn_reopen_counts: HashMap::new(),
             warning_active: None,
             close_triggered: HashSet::new(),
-            wellbeing_records: Vec::new(),
             wellbeing_active: None,
             closed_date: local_day(),
         }
@@ -2606,7 +2607,7 @@ fn start_wellbeing_activity(
         .map_err(|_| "tracker lock failed")?;
     record_wellbeing_start_stage(&app, &id, "lock_acquired");
 
-    let today = wellbeing_day_records(&tracker.wellbeing_records);
+    let today = wellbeing_day_records(&tracker.data.wellbeing_records);
     record_wellbeing_start_stage(&app, &id, "records_checked");
 
     if today.len() >= 3 {
@@ -2764,7 +2765,7 @@ fn complete_wellbeing_activity(
     }
 
     let today =
-        wellbeing_day_records(&tracker.wellbeing_records);
+        wellbeing_day_records(&tracker.data.wellbeing_records);
 
     if today.len() >= 3 {
         tracker.wellbeing_active = None;
@@ -2790,8 +2791,8 @@ fn complete_wellbeing_activity(
         coins,
     };
 
-    tracker.wellbeing_records.push(record.clone());
     let previous_data = tracker.data.clone();
+    tracker.data.wellbeing_records.push(record.clone());
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
     if coins > 0 {
@@ -2810,18 +2811,15 @@ fn complete_wellbeing_activity(
     }
     tracker.wellbeing_active = None;
 
-    if tracker.wellbeing_records.len() > 1000 {
+    if tracker.data.wellbeing_records.len() > 1000 {
         let drain =
-            tracker.wellbeing_records.len() - 1000;
-        tracker.wellbeing_records.drain(0..drain);
+            tracker.data.wellbeing_records.len() - 1000;
+        tracker.data.wellbeing_records.drain(0..drain);
     }
 
     if let Err(error) = tracker.persist_checked() {
         tracker.data = previous_data;
         tracker.wellbeing_active = Some(active);
-        if let Some(index) = tracker.wellbeing_records.iter().rposition(|r| r.completed_at == record.completed_at && r.id == record.id) {
-            tracker.wellbeing_records.remove(index);
-        }
         return Err(error);
     }
 
@@ -2871,7 +2869,7 @@ fn delete_local_data(
     tracker.data.sessions.clear();
     tracker.data.focus_sessions.clear();
     tracker.data.settings.appLimits.clear();
-    tracker.wellbeing_records.clear();
+    tracker.data.wellbeing_records.clear();
     tracker.wellbeing_active = None;
     tracker.close_triggered.clear();
     tracker.warn_observed.clear();
