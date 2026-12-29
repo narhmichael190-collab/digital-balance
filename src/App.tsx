@@ -75,6 +75,7 @@ import {
   applyChallengeReward,
   queueBalanceCoinExchange,
   cancelPendingWalletExchange,
+  refundPendingWalletPurchase,
   claimWalletOwner,
   setWalletDeviceBlocked,
   setWalletOfflineAllowance,
@@ -2366,6 +2367,22 @@ function App() {
             metadata: item.metadata,
           });
           reservedRemaining = result.device_reserved_remaining;
+          if (result.already_owned) {
+            const refunded = await refundPendingWalletPurchase(item.transaction_id);
+            setData(refunded);
+            dataRef.current = refunded;
+            const remainingPendingDebits = refunded.wallet_outbox
+              .filter(entry => entry.transaction_type === 'pending_debit')
+              .reduce((sum, entry) => sum + entry.amount, 0);
+            const reconciled = await setWalletOfflineAllowance(
+              Math.max(0, reservedRemaining - remainingPendingDebits),
+            );
+            setData(reconciled);
+            dataRef.current = reconciled;
+            processedIds.add(item.transaction_id);
+            setNotice('This item was already unlocked. Your Balance Coins have been restored.');
+            continue;
+          }
         } else if (item.transaction_type === 'pending_credit') {
           const result = await applyOfflineWalletCredit({
             transactionId: item.transaction_id,
