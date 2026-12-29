@@ -177,3 +177,16 @@ This is a successful end-to-end test of one Vault purchase on one Windows device
 - Testing migration `20261229123540_wallet_purchase_catalog_validation.sql` and follow-up `20261229124652_wallet_purchase_receipt_reconciliation.sql` are applied only to Digital Balance Testing. A rollback-only SQL test passed for first purchase, same-transaction retry, cross-device duplicate Vault handling without escrow mutation, device-scoped Journal purchases, wrong-price/unknown-item rejection, and inventory visibility. All test mutations rolled back.
 - The follow-up correction was necessary because the first test exposed an incorrect attempt to add a duplicate purchase back into server escrow. The corrected function leaves server escrow unchanged; local refund plus authoritative allowance refresh is the recovery path.
 - Current status after the latest follow-up: Windows build passed and Rust tests passed 10/10 on `e1aa8fe`; the branch head `eecd1e3` adds the already-owned SQL regression test, which passed. Three purchase types (Vault theme, Focus alarm, and Focus alarm bought while offline) were completed on one Windows device, synced, and remained owned after restart. The duplicate already-owned path has a rollback-only SQL regression test, but has not yet been exercised through the Windows app on a second device. Cross-device wallet bootstrap/reconciliation remains incomplete. Security-advisor findings have been reviewed at the permission level for wallet tables/RPCs, but the overall project advisor still reports existing warnings. Production remains untouched; this branch is not ready to merge/release.
+
+## Multi-device snapshot reconciliation
+
+The server wallet can be shared by multiple registered devices without allowing each device to import its own local opening balance.
+
+- The first registered device remains the only device allowed to perform the one-time legacy opening-balance import. That value is still marked as client-reported and unverified.
+- A secondary device with a pristine local wallet (zero local coins, no pending wallet outbox, no local allowance, no prior reward-credit markers, no Focus/Wellbeing coin records, and only default free rewards) can adopt the server balance and version.
+- Each enrolled device keeps its own server-reserved offline allowance. The sum of remaining allowances is reserved against the account balance, so one device cannot reserve coins already reserved by another.
+- After pending wallet transactions have been acknowledged, the app replaces its local coin total with the server balance/version. It also refreshes this snapshot when the app regains focus or becomes visible.
+- A secondary device with a pre-existing local balance, purchases, activity coin records, or pending transactions is deliberately not auto-merged. The app preserves its local data and blocks wallet use until that legacy state can be reconciled. This avoids silently discarding coins or importing the same legacy balance twice.
+- Local snapshot application is atomic and rejects pending outbox entries, wrong account ownership, and balances outside the wallet's supported range.
+
+This is a guarded multi-device path, not proof that every historical second-device state can be migrated automatically. Existing secondary devices with non-pristine local data still require an explicit recovery path.
