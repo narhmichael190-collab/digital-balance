@@ -196,6 +196,8 @@ pub struct TrackerData {
     #[serde(default)]
     pub wallet_outbox: Vec<WalletOutboxItem>,
     #[serde(default)]
+    pub wallet_offline_allowance: u32,
+    #[serde(default)]
     pub wellbeing_records: Vec<WellbeingRecord>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
@@ -213,6 +215,7 @@ impl Default for TrackerData {
             sessions: Vec::new(),
             focus_sessions: Vec::new(),
             wallet_outbox: Vec::new(),
+            wallet_offline_allowance: 0,
             wellbeing_records: Vec::new(),
             current_app: None,
             current_exe: None,
@@ -2491,39 +2494,54 @@ async fn remove_app_limit(
 #[tauri::command]
 fn purchase_reward(
     state: State<AppState>,
-    rewardId: String,
+    reward_id: String,
+    transaction_id: String,
 ) -> Result<TrackerData, String> {
-    let price = reward_price(&rewardId)
+    let price = reward_price(&reward_id)
         .ok_or_else(|| "Unknown reward.".to_string())?;
-
-    let mut tracker = state.0.lock().unwrap();
-
-    if tracker
-        .data
-        .settings
-        .ownedRewards
-        .iter()
-        .any(|x| x == &rewardId)
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     {
-        return Ok(tracker.current_data());
+        return Err("Invalid wallet purchase transaction ID.".into());
     }
 
+    let mut tracker = state.0.lock().unwrap();
+    if tracker.data.settings.ownedRewards.iter().any(|x| x == &reward_id) {
+        return Ok(tracker.current_data());
+    }
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Err("This wallet purchase transaction has already been recorded.".into());
+    }
     if tracker.data.settings.coins < price {
         return Err("You need more Balance Coins.".into());
     }
-
-    tracker.data.settings.coins -= price;
-    tracker.data.settings.ownedRewards.push(rewardId.clone());
-
-    if rewardId.starts_with("theme:") {
-        tracker
-            .data
-            .settings
-            .purchasedThemes
-            .push(rewardId.clone());
+    if price > 0 && tracker.data.wallet_offline_allowance < price {
+        return Err("Not enough offline spending allowance. Connect to the internet to reserve coins, or try a smaller purchase.".into());
     }
 
-    tracker.persist();
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins -= price;
+    tracker.data.settings.ownedRewards.push(reward_id.clone());
+    if reward_id.starts_with("theme:") {
+        tracker.data.settings.purchasedThemes.push(reward_id.clone());
+    }
+    if price > 0 {
+        tracker.data.wallet_offline_allowance -= price;
+        tracker.data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id,
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: reward_id.clone(),
+            amount: price,
+            created_at: Utc::now().to_rfc3339(),
+            metadata: serde_json::json!({ "reward_id": reward_id }),
+        });
+    }
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
     Ok(tracker.current_data())
 }
 
@@ -2829,6 +2847,74 @@ fn complete_wellbeing_activity(
         "coins": coins,
         "data": tracker.current_data()
     }))
+}
+
+#[tauri::command]
+fn set_wallet_offline_allowance(
+    state: State<AppState>,
+    amount: u32,
+) -> Result<TrackerData, String> {
+    if amount > 50_000 {
+        return Err("Invalid offline spending allowance.".into());
+    }
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_offline_allowance = amount;
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn spend_balance_coins_offline(
+    state: State<AppState>,
+    amount: u32,
+    transaction_id: String,
+    source_type: String,
+    source_id: String,
+    metadata: serde_json::Value,
+) -> Result<TrackerData, String> {
+    if amount == 0 || amount > 50_000
+        || transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || source_type.is_empty() || source_type.len() > 60
+        || source_id.is_empty() || source_id.len() > 160
+        || !metadata.is_object() || metadata.to_string().len() > 4096
+    {
+        return Err("Invalid offline Balance Coin purchase.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Err("This wallet transaction has already been recorded.".into());
+    }
+    if tracker.data.settings.coins < amount {
+        return Err("You do not have enough Balance Coins.".into());
+    }
+    if tracker.data.wallet_offline_allowance < amount {
+        return Err("Not enough offline spending allowance. Connect to the internet to reserve coins.".into());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins -= amount;
+    tracker.data.wallet_offline_allowance -= amount;
+    tracker.data.wallet_outbox.push(WalletOutboxItem {
+        transaction_id,
+        transaction_type: "pending_debit".into(),
+        source_type,
+        source_id,
+        amount,
+        created_at: Utc::now().to_rfc3339(),
+        metadata,
+    });
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
 }
 
 #[tauri::command]
@@ -3322,6 +3408,8 @@ pub fn run() {
             cancel_wellbeing_activity,
             complete_wellbeing_activity,
             acknowledge_wallet_outbox_transactions,
+            set_wallet_offline_allowance,
+            spend_balance_coins_offline,
             delete_local_data,
             export_local_data,
             hide_to_tray,
