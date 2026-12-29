@@ -119,7 +119,7 @@ export async function spendServerWalletOnline(input: {
   sourceType: string;
   sourceId: string;
   metadata?: Record<string, unknown>;
-}): Promise<{ applied: boolean } & ServerWalletState> {
+}): Promise<{ applied: boolean; account_balance: number; wallet_version: number; unreserved_balance: number }> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase.rpc('wallet_spend_online', {
     p_device_id: getWalletDeviceId(),
@@ -136,7 +136,7 @@ export async function spendServerWalletOnline(input: {
     applied: Boolean(row.applied),
     account_balance: Number(row.account_balance),
     wallet_version: Number(row.wallet_version),
-    device_reserved_remaining: Number(row.unreserved_balance ?? row.device_reserved_remaining ?? 0),
+    unreserved_balance: Number(row.unreserved_balance ?? 0),
   };
 }
 
