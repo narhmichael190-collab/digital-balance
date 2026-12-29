@@ -78,6 +78,7 @@ This provides strong accounting and replay protection, but a compromised client 
 - These migrations are applied only to Digital Balance Testing, never production. Local Windows validation passed on commit `e1aa8fe` (`npm.cmd run build`; Rust 10/10). Three purchases (Vault theme, Focus alarm, and an alarm purchased while offline) synced successfully and remained owned after app restart. The already-owned duplicate path passed its rollback-only SQL regression test, but has not yet been exercised through the Windows app on a second device. No CI run is recorded for the current branch head. Cross-device wallet bootstrap/reconciliation, full activity-credit trust, production migration-history reconciliation, and final security review remain outstanding.
 
 ## Multi-device reconciliation status
+- Account-scoped `reward_purchase` receipts are fetched after wallet snapshot reconciliation and merged into local reward ownership (Vault items and Focus alarms). Journal cosmetic receipts remain device-scoped and are not copied to other devices.
 
 - A clean secondary device can now adopt the existing server wallet balance/version without attempting a second legacy import.
 - Enrolled devices refresh from the server only after their pending wallet outbox is empty; pending debits, credits, and exchanges are replayed first.
