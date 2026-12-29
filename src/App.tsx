@@ -2619,7 +2619,7 @@ function App() {
     focusEndAtRef.current = null;
     await setFocusProtection(false, focusApps, data?.settings.mode ?? 'Smart').catch(()=>undefined);
     try {
-      const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart');
+      const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart', crypto.randomUUID());
       let nextData = result.data;
       let cloudMessage = `+${result.coins} Balance Coins.`;
       const verifiedSessionId = verifiedFocusSessionIdRef.current;
@@ -2893,7 +2893,7 @@ function App() {
     const required = activity.minutes * 60;
     if (activitySession.elapsed < required || activityBackendStepRef.current < 3) { setNotice('Stay with the guided activity until the timer is complete.'); return; }
     try {
-      const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity');
+      const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID() });
       const records = await invoke<ActivityRecord[]>('get_wellbeing_records');
       const nextData = await getTrackerData();
       setActivityRecords(records);
