@@ -1446,6 +1446,7 @@ function App() {
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
   const seasonRewardDeliveryInFlightRef = useRef(false);
+  const seasonRewardDeliveryRequestedRef = useRef(false);
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletSpendSyncInFlightRef = useRef(false);
   const walletBootstrapUserRef = useRef<string | null>(null);
@@ -2873,8 +2874,16 @@ function App() {
 
 
   async function syncPendingSeasonWalletRewardGrants() {
-    if (!user || !supabase || !isOnline || seasonRewardDeliveryInFlightRef.current) return;
+    if (!user || !supabase || !isOnline) return;
+    if (seasonRewardDeliveryInFlightRef.current) {
+      seasonRewardDeliveryRequestedRef.current = true;
+      return;
+    }
     if (!await ensureServerWalletBootstrap()) return;
+    if (seasonRewardDeliveryInFlightRef.current) {
+      seasonRewardDeliveryRequestedRef.current = true;
+      return;
+    }
     seasonRewardDeliveryInFlightRef.current = true;
     const deviceId = getWalletDeviceId();
     try {
@@ -2898,6 +2907,10 @@ function App() {
       console.warn('Season reward grant delivery will retry:', error);
     } finally {
       seasonRewardDeliveryInFlightRef.current = false;
+      if (seasonRewardDeliveryRequestedRef.current) {
+        seasonRewardDeliveryRequestedRef.current = false;
+        void syncPendingSeasonWalletRewardGrants();
+      }
     }
   }
 
