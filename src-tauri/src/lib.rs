@@ -436,6 +436,47 @@ fn reward_price(id: &str) -> Option<u32> {
     })
 }
 
+fn persist_tracker_data_atomically(path: &std::path::Path, data: &TrackerData) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Could not create app data directory: {}", error))?;
+    }
+
+    let raw = serde_json::to_vec_pretty(data)
+        .map_err(|error| format!("Could not serialize app data: {}", error))?;
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "tracker-data".to_string());
+    let temp_path = path.with_file_name(format!(
+        ".{}.{}.{}.tmp",
+        file_name,
+        std::process::id(),
+        Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temp_path)
+        .map_err(|error| format!("Could not create temporary app data file: {}", error))?;
+
+    use std::io::Write;
+    if let Err(error) = file.write_all(&raw).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!("Could not write temporary app data file: {}", error));
+    }
+    drop(file);
+
+    if let Err(error) = fs::rename(&temp_path, path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!("Could not replace app data file: {}", error));
+    }
+
+    Ok(())
+}
+
 impl Tracker {
     fn load(path: PathBuf) -> Self {
         let mut data = fs::read_to_string(&path)
@@ -491,26 +532,7 @@ impl Tracker {
     }
 
     fn persist_checked(&self) -> Result<(), String> {
-        if let Some(parent) = self.path.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|error| format!("Could not create app data directory: {}", error))?;
-        }
-
-        let raw = serde_json::to_string_pretty(&self.data)
-            .map_err(|error| format!("Could not serialize app data: {}", error))?;
-        let mut file = fs::OpenOptions::new()
-            .create(true)
-            .write(true)
-            .truncate(true)
-            .open(&self.path)
-            .map_err(|error| format!("Could not open app data file: {}", error))?;
-
-        use std::io::Write;
-        file.write_all(raw.as_bytes())
-            .map_err(|error| format!("Could not write app data file: {}", error))?;
-        file.sync_all()
-            .map_err(|error| format!("Could not flush app data file: {}", error))?;
-        Ok(())
+        persist_tracker_data_atomically(&self.path, &self.data)
     }
 
     fn persist(&self) {
@@ -2891,6 +2913,41 @@ mod diagnostics_persistence_tests {
     }
 }
 
+
+
+#[cfg(test)]
+mod tracker_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn atomic_tracker_persist_replaces_existing_file_with_valid_json() {
+        let directory = std::env::temp_dir().join(format!(
+            "liba-bilancia-atomic-persist-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_millis()
+        ));
+        fs::create_dir_all(&directory).expect("test directory should be created");
+        let path = directory.join("digital-balance.json");
+        fs::write(&path, b"{previous file content").expect("existing file should be created");
+
+        let mut data = TrackerData::default();
+        data.settings.coins = 1234;
+        persist_tracker_data_atomically(&path, &data)
+            .expect("atomic persistence should replace the existing file");
+
+        let saved = fs::read_to_string(&path).expect("saved file should be readable");
+        let reopened: TrackerData =
+            serde_json::from_str(&saved).expect("saved file should contain valid tracker JSON");
+        assert_eq!(reopened.settings.coins, 1234);
+
+        let entries = fs::read_dir(&directory)
+            .expect("test directory should be readable")
+            .count();
+        assert_eq!(entries, 1, "temporary file should be renamed away");
+
+        let _ = fs::remove_dir_all(directory);
+    }
+}
 
 
 pub fn run() {
