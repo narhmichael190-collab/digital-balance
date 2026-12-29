@@ -123,7 +123,7 @@ The following work is on `feature/offline-server-wallet` and has been applied on
 
 Rollback-only SQL tests passed for:
 - Wallet foundation, online spending, escrow preservation, duplicate retries and overspend rejection.
-- First-device legacy import, identical retry, and rejection of another device or a changed import amount.
+- First-registered-device legacy import, identical retry, rejection of a later device or changed import amount, and pre-import Activity/Season reward inclusion without double credit.
 - Delivered activity reward credit sync.
 - Offline Focus, Wellbeing and Challenge credit formulas, duplicate retries, invalid amounts and missing metadata.
 - Offline purchase debit sync, escrow deduction, duplicate retry and overspend rejection.
@@ -137,5 +137,5 @@ The SQL Editor tests simulate an authenticated user claim inside a transaction a
 - Cross-device wallet reconciliation is not implemented. The first device can import and use its own escrow; another device must not overwrite its local wallet or assume it owns the imported balance.
 - The legacy opening amount and offline Focus/Wellbeing/Challenge completions cannot be independently authenticated. The former is a one-time compatibility import; the latter use server-side formula checks and rolling caps.
 - A full Windows build, Rust test run and authenticated app-level wallet test still need to be run after the branch is pulled locally. No current local build or CI pass is claimed.
-- The Testing project security advisor still reports intentional RLS-enabled tables with no direct policies (wallet tables are RPC-only) and callable SECURITY DEFINER RPCs. Those functions must continue to validate the authenticated user, device ownership and inputs. Performance advisor findings also remain and need review before production cutover.
+- The latest Testing project advisor run reported 14 RLS-enabled tables with no direct policies, 33 callable SECURITY DEFINER functions, and 3 performance findings. The wallet tables are deliberately RPC-only (RLS enabled and no direct authenticated/anon table privileges). The new wallet RPCs are authenticated-only, use an empty search_path and validate the caller/device; the exchange trigger function is not directly executable by authenticated or anon. The remaining advisor findings still need a deliberate review before production cutover.
 - Production remains untouched. Do not apply these migrations to production, merge the branch, deploy or release until the local build/tests, authenticated app-level testing, multi-device decision and final security review are complete.
