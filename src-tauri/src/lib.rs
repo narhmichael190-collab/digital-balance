@@ -206,6 +206,8 @@ pub struct TrackerData {
     pub tracking_paused: bool,
     #[serde(default)]
     pub applied_activity_reward_grants: Vec<String>,
+    #[serde(default)]
+    pub applied_wallet_credit_transactions: Vec<String>,
     pub settings: AppSettings,
 }
 
@@ -223,6 +225,7 @@ impl Default for TrackerData {
             current_session_secs: 0,
             tracking_paused: false,
             applied_activity_reward_grants: Vec::new(),
+            applied_wallet_credit_transactions: Vec::new(),
             settings: AppSettings::default(),
         }
     }
@@ -2220,7 +2223,8 @@ fn complete_focus_session(
         return Err("Invalid Focus reward transaction ID.".into());
     }
 
-    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id)
+    if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id)
+        || tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id)
         || tracker.data.focus_sessions.iter().any(|item| item.id == transaction_id)
     {
         return Err("This Focus reward transaction has already been recorded.".into());
@@ -2259,6 +2263,11 @@ fn complete_focus_session(
 
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
+    tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
+    if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
+        let drain = tracker.data.applied_wallet_credit_transactions.len() - 5000;
+        tracker.data.applied_wallet_credit_transactions.drain(0..drain);
+    }
     if coins > 0 {
         tracker.data.wallet_outbox.push(WalletOutboxItem {
             transaction_id: transaction_id.clone(),
@@ -2759,7 +2768,8 @@ fn complete_wellbeing_activity(
         return Err("Invalid wellbeing reward transaction ID.".into());
     }
 
-    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+    if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id)
+        || tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
         return Err("This wellbeing reward transaction has already been recorded.".into());
     }
 
@@ -2814,6 +2824,11 @@ fn complete_wellbeing_activity(
     tracker.data.wellbeing_records.push(record.clone());
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
+    tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
+    if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
+        let drain = tracker.data.applied_wallet_credit_transactions.len() - 5000;
+        tracker.data.applied_wallet_credit_transactions.drain(0..drain);
+    }
     if coins > 0 {
         tracker.data.wallet_outbox.push(WalletOutboxItem {
             transaction_id: transaction_id.clone(),
