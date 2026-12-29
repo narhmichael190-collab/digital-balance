@@ -2196,6 +2196,11 @@ function App() {
     return !owner || (!!user?.id && owner === user.id);
   }
 
+  function walletUserIdForLocalReward(): string | null {
+    if (user?.id && (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id))) return null;
+    return user?.id ?? null;
+  }
+
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
     if (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id)) return false;
@@ -3067,7 +3072,7 @@ function App() {
     await setFocusProtection(false, focusApps, data?.settings.mode ?? 'Smart').catch(()=>undefined);
     try {
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
-      const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart', crypto.randomUUID(), walletOwnerMatches);
+      const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart', crypto.randomUUID(), walletUserIdForLocalReward());
       let nextData = result.data;
       const coinMessage = result.coins > 0
         ? `+${result.coins} Balance Coins`
@@ -3351,7 +3356,7 @@ function App() {
     if (activitySession.elapsed < required || activityBackendStepRef.current < 3) { setNotice('Stay with the guided activity until the timer is complete.'); return; }
     try {
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
-      const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletOwnerMatches });
+      const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletUserId: walletUserIdForLocalReward() });
       const records = await invoke<ActivityRecord[]>('get_wellbeing_records');
       const nextData = await getTrackerData();
       setActivityRecords(records);
@@ -5018,7 +5023,7 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
         id,
         currentChallenge.type,
         reward,
-        walletOwnerMatchesCurrentUser(),
+        walletUserIdForLocalReward(),
       );
       setData(nextData);
 
