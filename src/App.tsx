@@ -62,6 +62,7 @@ import {
   applyOfflineWalletSpend,
   applyOfflineWalletCredit,
   syncDeliveredActivityRewardCredits,
+  syncDeliveredSeasonRewardGrants,
   updateProfileEquippedFrame,
 } from './lib/supabase';
 import {
@@ -2627,8 +2628,7 @@ function App() {
         setNotice(result.alreadyClaimed ? 'The First Light cache has already been claimed on this account.' : `Reach ${CURRENT_SEASON_GOAL.toLocaleString()} Season Points before opening the cache.`);
         return;
       }
-      const next = await saveSettings({ ...data.settings, coins: data.settings.coins + result.coins });
-      setData(next);
+      await syncPendingActivityRewardGrants();
       await refreshSeasonProgress();
       setNotice(`Season finale unlocked — ${result.coins.toLocaleString()} Balance Coins added.`);
     } catch (error) {
@@ -2671,6 +2671,12 @@ function App() {
         await syncDeliveredActivityRewardCredits();
       } catch (walletError) {
         console.warn('Activity reward wallet ledger sync will retry:', walletError);
+      }
+
+      try {
+        await syncDeliveredSeasonRewardGrants();
+      } catch (walletError) {
+        console.warn('Season reward wallet ledger sync will retry:', walletError);
       }
 
       // Notifications are separately acknowledged on the server. If the app
