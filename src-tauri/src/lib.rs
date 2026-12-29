@@ -3098,6 +3098,67 @@ fn apply_server_wallet_snapshot(
     Ok(tracker.current_data())
 }
 
+fn merge_server_reward_inventory_data(
+    data: &mut TrackerData,
+    user_id: &str,
+    reward_ids: &[String],
+) -> Result<bool, String> {
+    if data.wallet_owner_user_id.as_deref() != Some(user_id)
+        || data.wallet_server_version.is_none()
+        || data.wallet_device_blocked_user_id.as_deref() == Some(user_id) {
+        return Err("The server wallet must be enrolled before syncing reward ownership.".into());
+    }
+    if reward_ids.len() > 500 {
+        return Err("The server returned too many purchased rewards.".into());
+    }
+
+    let mut changed = false;
+    for reward_id in reward_ids {
+        let valid_prefix = ["theme:", "frame:", "effect:", "focus-alarm:"]
+            .iter()
+            .any(|prefix| reward_id.starts_with(prefix) && reward_id.len() > prefix.len());
+        if reward_id.len() > 160 || !valid_prefix {
+            return Err("The server returned an invalid reward identifier.".into());
+        }
+        if !data.settings.ownedRewards.contains(reward_id) {
+            data.settings.ownedRewards.push(reward_id.clone());
+            changed = true;
+        }
+        if reward_id.starts_with("theme:")
+            && !data.settings.purchasedThemes.contains(reward_id) {
+            data.settings.purchasedThemes.push(reward_id.clone());
+            changed = true;
+        }
+    }
+    Ok(changed)
+}
+
+#[tauri::command]
+fn sync_server_wallet_inventory(
+    state: State<AppState>,
+    user_id: String,
+    reward_ids: Vec<String>,
+) -> Result<TrackerData, String> {
+    if user_id.len() != 36
+        || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("Invalid wallet account identifier.".into());
+    }
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    let changed = merge_server_reward_inventory_data(
+        &mut tracker.data,
+        &user_id,
+        &reward_ids,
+    )?;
+    if changed {
+        if let Err(error) = tracker.persist_checked() {
+            tracker.data = previous_data;
+            return Err(error);
+        }
+    }
+    Ok(tracker.current_data())
+}
+
 #[tauri::command]
 fn set_wallet_offline_allowance(
     state: State<AppState>,
@@ -3568,6 +3629,46 @@ mod tracker_persistence_tests {
     }
 
     #[test]
+    fn server_reward_inventory_merges_account_purchases_idempotently() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut data = TrackerData::default();
+        data.wallet_owner_user_id = Some(owner.to_string());
+        data.wallet_server_version = Some(4);
+        let ids = vec![
+            "theme:theme-011".to_string(),
+            "frame:frame-gold".to_string(),
+            "focus-alarm:soft-bell".to_string(),
+        ];
+
+        assert!(merge_server_reward_inventory_data(&mut data, owner, &ids).unwrap());
+        assert!(data.settings.ownedRewards.contains(&"theme:theme-011".to_string()));
+        assert!(data.settings.purchasedThemes.contains(&"theme:theme-011".to_string()));
+        assert!(data.settings.ownedRewards.contains(&"focus-alarm:soft-bell".to_string()));
+        assert!(!merge_server_reward_inventory_data(&mut data, owner, &ids).unwrap());
+    }
+
+    #[test]
+    fn server_reward_inventory_requires_enrollment_and_valid_catalogue_ids() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut unregistered = TrackerData::default();
+        unregistered.wallet_owner_user_id = Some(owner.to_string());
+        assert!(merge_server_reward_inventory_data(
+            &mut unregistered,
+            owner,
+            &["theme:theme-011".to_string()],
+        ).is_err());
+
+        let mut enrolled = TrackerData::default();
+        enrolled.wallet_owner_user_id = Some(owner.to_string());
+        enrolled.wallet_server_version = Some(1);
+        assert!(merge_server_reward_inventory_data(
+            &mut enrolled,
+            owner,
+            &["untrusted:reward".to_string()],
+        ).is_err());
+    }
+
+    #[test]
     fn wallet_owner_binding_and_device_block_are_enforced() {
         let mut data = TrackerData::default();
         let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
@@ -3996,6 +4097,7 @@ pub fn run() {
             claim_wallet_owner,
             set_wallet_device_blocked,
             apply_server_wallet_snapshot,
+            sync_server_wallet_inventory,
             set_wallet_offline_allowance,
             queue_balance_coin_exchange,
             cancel_pending_wallet_exchange,
