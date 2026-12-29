@@ -2571,7 +2571,7 @@ fn wellbeing_progress(
 fn get_wellbeing_records(
     state: State<AppState>,
 ) -> Vec<WellbeingRecord> {
-    state.0.lock().unwrap().wellbeing_records.clone()
+    state.0.lock().unwrap().data.wellbeing_records.clone()
 }
 
 fn record_wellbeing_start_stage(app: &AppHandle, id: &str, stage: &str) {
@@ -3052,6 +3052,7 @@ mod tracker_persistence_tests {
         let parsed: TrackerData = serde_json::from_value(legacy)
             .expect("legacy tracker data should remain readable");
         assert!(parsed.wallet_outbox.is_empty());
+        assert!(parsed.wellbeing_records.is_empty());
         assert_eq!(parsed.focus_sessions[0].id, "");
     }
 
