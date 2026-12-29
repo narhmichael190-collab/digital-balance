@@ -1,0 +1,52 @@
+# Balance Coin transaction inventory
+
+Reviewed against `feature/offline-server-wallet` at the time of this inventory.
+
+## Current mutation paths
+
+| Source / operation | Current code path | Current behavior | Required wallet treatment |
+|---|---|---|---|
+| Focus completion | `src-tauri/src/lib.rs::complete_focus_session` | Calculates points/coins from minutes, mode and recent streak; appends a local FocusSession and increments `settings.coins`. | Create a stable local session UUID and pending credit in the same durable write. On reconnect submit the source record once. Server must validate permitted mode/minutes/reward formula and apply a bounded credit. |
+| Wellbeing completion | `src-tauri/src/lib.rs::complete_wellbeing_activity` | Checks 3 rewarded activities/day and max 2 per activity/day, creates a local record, increments local coins. | Stable completion UUID, durable pending credit, and server-side duplicate/limit enforcement. Preserve the activity allowlist and duration/coin formula. |
+| Daily check-in / daily Focus goal / three Focus sessions / weekly consistency | `claim_activity_reward` and `activity_reward_claims` RPCs plus client delivery queue | Server calculates eligibility and stores points/coins, then a device-bound grant flow adds coins to local JSON. | Credit the account ledger in the same transaction as the successful claim. Remove the local coin grant step only after new ledger path is proven. Keep notifications separate from money movement. |
+| Challenge claim | `ChallengesPage.claim` in `src/App.tsx` | Computes progress from local Focus history; calls `saveSettings({...settings, coins: current + reward})`; Rust `save_settings` deliberately preserves the existing coin balance, so the attempted increment is discarded. Challenge rotation is persisted locally. | Server-issued claim receipt with stable challenge instance ID; persist pending claim offline. Server must verify the underlying eligible activity or apply an explicitly documented bounded offline-trust policy. Rotate challenge only after durable claim receipt exists. |
+| Season 1 finale | `claimSeasonFinale` in `src/App.tsx`, `claim_season_reward` RPC | RPC claims the season reward, then client attempts to add coins through `saveSettings`; Rust preserves the existing balance. | Atomically create a wallet credit in the season claim RPC. The same claim ID must be the ledger idempotency key. |
+| Season 1 transition gift | `balance_reward_grants` and reserve/commit/confirm grant RPCs | Device-leased grant delivery is separate from the local wallet. | Migrate to a direct ledger credit after frozen-point eligibility is confirmed. Keep notification receipt independent. |
+| Vault themes / frames / effects | `src-tauri/src/lib.rs::purchase_reward` | Validates local price, deducts local coins and adds local owned reward. | One server RPC locks wallet, checks price/catalog, deducts and records ownership atomically. Offline purchase uses escrow and local pending ownership state. |
+| Focus alarms | `buyFocusAlarm` -> `purchaseReward` | Uses the same local purchase function and ownedRewards list. | Same purchase RPC; ensure alarm IDs and prices are in the server catalog. |
+| Journal cosmetics | Journal `unlockJournalCosmetic` | Calls local `spendBalanceCoins`, then persists ownership in localStorage. | Server debit and ownership receipt must be one operation; local journal cosmetics sync only after receipt. |
+| Leaderboard exchange | `exchangeCoinsForLeaderboardPoints` in `src/App.tsx` | Deducts coins locally, then separately calls `exchange_balance_coins_for_points`; on failure it locally refunds. | Single RPC must debit wallet and award leaderboard points atomically, with one exchange UUID. Remove client-side debit/refund split. |
+| Refund | `src-tauri/src/lib.rs::refund_balance_coins` | Unconditional local increment. | No general client-callable refund. Use compensating ledger transaction tied to the original debit and protected by unique idempotency key. |
+| Activity reward grant delivery | `apply_activity_reward_grant` in Rust and grant reservation/commit/confirm RPCs | Adds local coins once per grant UUID; committed grants remain device-bound. | Retire only after all activity rewards credit the server wallet directly and old pending grants are reconciled. |
+| Settings save | `save_settings` in Rust | Explicitly preserves existing local coins and ownedRewards; callers cannot use it to mint or replace wallet value. | Keep wallet and ownership fields out of generic settings mutation. |
+
+## Current local wallet data
+
+- `AppSettings.coins: u32` is stored in `digital-balance.json`.
+- `TrackerData.applied_activity_reward_grants` stores local receipt UUIDs for activity reward grants.
+- Focus session records currently contain minutes, points, coins, completed_at and mode, but no stable unique session ID.
+- Wellbeing records contain activity ID, completed_at, duration_secs and coins, but no stable unique completion ID.
+- Vault ownership is in `AppSettings.ownedRewards`; purchased themes are also mirrored in `purchasedThemes`.
+- Journal cosmetic ownership is stored separately in localStorage, not in the Tauri wallet file.
+- Focus alarm selection is stored separately in localStorage.
+
+## Offline trust boundary
+
+Offline work cannot be independently observed by Supabase while the device is disconnected. A client-generated transaction UUID prevents accidental replay but does not prove that the activity occurred. In particular, offline Focus/Wellbeing/challenge credits must not be described as cryptographically verified.
+
+For the first wallet implementation:
+- validate source type, stable source ID, maximum duration, allowed mode/activity, deterministic reward formula, daily caps and per-device rate limits on the server;
+- reject malformed, duplicate, future-dated and over-limit source records;
+- keep online verified Focus rewards on the existing server-verified session path where possible;
+- distinguish server-verified credits from bounded offline-synced credits in ledger metadata;
+- never let a client submit an arbitrary coin amount or choose its own reward rate.
+
+This provides strong accounting and replay protection, but a compromised client could still fabricate plausible offline activity. Eliminating that risk entirely would require trusted hardware attestation or requiring the activity to be online-verified, which would undermine offline operation.
+
+## Cutover blockers
+
+- The local wallet's existing balance needs an explicit, user-visible migration/reconciliation path. A local JSON number alone is not sufficient proof of a server balance.
+- Existing Focus and Wellbeing history needs stable IDs before it can safely backfill credits.
+- Existing Challenge and Season claims must be audited so the new ledger does not duplicate or lose any previously delivered value.
+- The current Testing project is not a full replay of production migration history; schema work must be based on repository migrations and verified against Testing incrementally.
+- Old app versions can still write local wallet values. A rollout must define minimum supported version / legacy behavior before production cutover.
