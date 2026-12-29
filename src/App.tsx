@@ -54,6 +54,10 @@ import {
   claimCurrentSeasonReward,
   exchangeBalanceCoinsForPoints,
   getWalletDeviceId,
+  getLegacyWalletImportStatus,
+  importLegacyWalletBalance,
+  registerWalletDevice,
+  getServerWalletState,
   syncDeliveredActivityRewardCredits,
   updateProfileEquippedFrame,
 } from './lib/supabase';
@@ -1429,6 +1433,8 @@ function App() {
   const activityCheckinInFlightRef = useRef(false);
   const pendingFocusRewardSyncRef = useRef(false);
   const activityRewardDeliveryInFlightRef = useRef(false);
+  const walletBootstrapInFlightRef = useRef(false);
+  const walletBootstrapUserRef = useRef<string | null>(null);
   const activityRewardDeliveryRequestedRef = useRef(false);
   const activityRewardSettingsSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
@@ -2114,6 +2120,54 @@ function App() {
     if (!data || !user || !supabase || !isOnline) return;
     void syncPendingActivityRewardGrants();
   }, [data, user?.id, isOnline]);
+
+  useEffect(() => {
+    if (!data || !user || !supabase || !isOnline ||
+        walletBootstrapInFlightRef.current || walletBootstrapUserRef.current === user.id) return;
+
+    walletBootstrapInFlightRef.current = true;
+    void (async () => {
+      await registerWalletDevice();
+      let status = await getLegacyWalletImportStatus();
+
+      if (!status?.imported) {
+        const importKey = `liba-bilancia:wallet-legacy-import:v1:${user.id}`;
+        let importId = localStorage.getItem(importKey);
+        if (!importId) {
+          importId = crypto.randomUUID();
+          localStorage.setItem(importKey, importId);
+        }
+        await importLegacyWalletBalance(data.settings.coins, importId);
+        status = await getLegacyWalletImportStatus();
+      }
+
+      if (!status?.imported) {
+        throw new Error('The server did not confirm the opening Balance Coin import.');
+      }
+
+      if (status.imported_device_id !== getWalletDeviceId()) {
+        walletBootstrapUserRef.current = user.id;
+        setNotice('Your Balance Coin wallet was first imported on another device. This device has not changed your balance; multi-device reconciliation is still being prepared.');
+        return;
+      }
+
+      const serverState = await getServerWalletState();
+      const localCoins = dataRef.current?.settings.coins ?? data.settings.coins;
+      if (serverState.account_balance !== localCoins) {
+        // Never overwrite local coins while there are unposted local transactions.
+        // The next wallet-sync stage will reconcile these through the ledger.
+        setNotice('Your Balance Coin wallet is registered, but local and server balances differ. Your local balance has been kept safe while the pending transactions are reconciled.');
+        return;
+      }
+
+      walletBootstrapUserRef.current = user.id;
+    })().catch(error => {
+      console.warn('Server wallet bootstrap will retry:', error);
+    }).finally(() => {
+      walletBootstrapInFlightRef.current = false;
+    });
+  }, [data?.settings.coins, user?.id, isOnline]);
+
 
   useEffect(() => {
     if (!data || !user || !supabase || !isOnline || pendingFocusRewardSyncRef.current) return;
