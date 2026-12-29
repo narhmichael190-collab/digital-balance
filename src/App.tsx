@@ -72,6 +72,7 @@ import {
   applyChallengeReward,
   queueBalanceCoinExchange,
   cancelPendingWalletExchange,
+  claimWalletOwner,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -2136,6 +2137,17 @@ function App() {
     if (walletBootstrapPromiseRef.current) return walletBootstrapPromiseRef.current;
 
     const task = (async () => {
+      try {
+        const ownedData = await claimWalletOwner(user.id);
+        setData(ownedData);
+        dataRef.current = ownedData;
+      } catch (ownershipError) {
+        walletBootstrapUserRef.current = user.id;
+        setNotice(ownershipError instanceof Error
+          ? ownershipError.message
+          : 'This local wallet is linked to a different account.');
+        return false;
+      }
       await registerWalletDevice();
       let status = await getLegacyWalletImportStatus();
 
@@ -2301,7 +2313,14 @@ function App() {
 
   async function ensureOfflineWalletAllowance(amount: number): Promise<boolean> {
     if (!data || amount <= 0) return true;
-    if ((dataRef.current?.wallet_offline_allowance ?? data.wallet_offline_allowance) >= amount) return true;
+    const currentOwner = dataRef.current?.wallet_owner_user_id ?? data.wallet_owner_user_id;
+    if (currentOwner && (!user || currentOwner !== user.id)) return false;
+    if (user && supabase && currentOwner !== user.id) {
+      if (!isOnline || !await ensureServerWalletBootstrap()) return false;
+    }
+
+    const currentAllowance = dataRef.current?.wallet_offline_allowance ?? data.wallet_offline_allowance;
+    if (currentAllowance >= amount) return true;
     if (!user || !supabase || !isOnline) return false;
     if (!await ensureServerWalletBootstrap()) return false;
 
