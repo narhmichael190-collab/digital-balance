@@ -211,7 +211,7 @@ export async function applyOfflineWalletSpend(input: {
   sourceType: string;
   sourceId: string;
   metadata?: Record<string, unknown>;
-}): Promise<{ applied: boolean } & ServerWalletState> {
+}): Promise<{ applied: boolean; already_owned: boolean } & ServerWalletState> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase.rpc('wallet_apply_offline_spend', {
     p_device_id: getWalletDeviceId(),
@@ -226,6 +226,7 @@ export async function applyOfflineWalletSpend(input: {
   if (!row) throw new Error('The server did not return the offline spend result.');
   return {
     applied: Boolean(row.applied),
+    already_owned: Boolean(row.already_owned),
     account_balance: Number(row.account_balance),
     wallet_version: Number(row.wallet_version),
     device_reserved_remaining: Number(row.device_reserved_remaining),
@@ -238,7 +239,7 @@ export async function spendServerWalletOnline(input: {
   sourceType: string;
   sourceId: string;
   metadata?: Record<string, unknown>;
-}): Promise<{ applied: boolean; account_balance: number; wallet_version: number; unreserved_balance: number }> {
+}): Promise<{ applied: boolean; already_owned: boolean; account_balance: number; wallet_version: number; unreserved_balance: number }> {
   if (!supabase) throw new Error('Supabase is not configured.');
   const { data, error } = await supabase.rpc('wallet_spend_online', {
     p_device_id: getWalletDeviceId(),
@@ -253,6 +254,7 @@ export async function spendServerWalletOnline(input: {
   if (!row) throw new Error('The server did not return the online spend result.');
   return {
     applied: Boolean(row.applied),
+    already_owned: Boolean(row.already_owned),
     account_balance: Number(row.account_balance),
     wallet_version: Number(row.wallet_version),
     unreserved_balance: Number(row.unreserved_balance ?? 0),
