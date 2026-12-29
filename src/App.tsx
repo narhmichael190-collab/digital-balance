@@ -5343,7 +5343,7 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
       <div className="season-cache-side"><span>FINALE REWARD</span><strong>{progress.rewardClaimed?'REVEALED':points>=goal?'READY':'???'}</strong><small>{progress.rewardClaimed?'Added to your Balance Coins':points>=goal?'Your signal has been decoded':`Locked until ${goal.toLocaleString()} points`}</small></div>
     </section>
 
-    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score.</p></section>
+    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. For Season 01, verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC could finish during the 72-hour sync grace (through 31 Dec 2026, 23:59:59 UTC) and still count. Sessions started after the deadline do not count toward Season 01; valid completed sessions still add lifetime points.</p></section>
   </div>;
 }
 
