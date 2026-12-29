@@ -2455,6 +2455,11 @@ function App() {
       const remaining: PendingFocusRewardClaim[] = [];
       let pointsClaimed = false;
 
+      if (!await ensureServerWalletBootstrap()) {
+        savePendingFocusRewardClaims(user.id, pending);
+        return;
+      }
+
       for (const claim of pending) {
         const { action } = claim;
         try {
@@ -2759,6 +2764,10 @@ function App() {
     if (!data || seasonClaimBusy || seasonProgress.points < CURRENT_SEASON_GOAL || seasonProgress.rewardClaimed) return;
     setSeasonClaimBusy(true);
     try {
+      if (!await ensureServerWalletBootstrap()) {
+        setNotice('Your Balance Coin wallet is not ready on this device yet. The season reward has not been claimed.');
+        return;
+      }
       const result = await claimCurrentSeasonReward();
       if (!result.claimed) {
         await refreshSeasonProgress();
@@ -2893,6 +2902,11 @@ function App() {
     // Ask it to evaluate each Focus milestone after every completed session.
     const eligibleActions = ['daily_focus_goal', 'three_focus_sessions', 'weekly_consistency'] as const;
 
+    if (!await ensureServerWalletBootstrap()) {
+      for (const action of eligibleActions) queuePendingFocusRewardAction(user.id, action);
+      return current;
+    }
+
     try {
       await syncActivityRewardSettingsInOrder(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
     } catch (error) {
@@ -2919,6 +2933,10 @@ function App() {
     if (activityCheckinClaimedRef.current || activityCheckinInFlightRef.current || !user || !supabase || !isOnline) return;
     activityCheckinInFlightRef.current = true;
     try {
+      if (!await ensureServerWalletBootstrap()) {
+        queuePendingFocusRewardAction(user.id, 'daily_checkin');
+        return;
+      }
       const current = dataRef.current;
       if (current) await syncActivityRewardSettingsInOrder(current.settings.dailyFocusTargetMinutes, Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC');
       const reward = await claimActivityReward('daily_checkin');
