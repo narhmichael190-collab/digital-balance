@@ -76,6 +76,7 @@ import {
   queueBalanceCoinExchange,
   cancelPendingWalletExchange,
   claimWalletOwner,
+  setWalletDeviceBlocked,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -2191,19 +2192,31 @@ function App() {
   }
 
   function walletOwnerMatchesCurrentUser(): boolean {
-    if (user?.id && (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id))) return false;
+    const userId = user?.id;
+    if (userId && (
+      walletAccountBlockedUsersRef.current.has(userId)
+      || walletDeviceBlockedUsersRef.current.has(userId)
+      || dataRef.current?.wallet_device_blocked_user_id === userId
+      || data?.wallet_device_blocked_user_id === userId
+    )) return false;
     const owner = dataRef.current?.wallet_owner_user_id ?? data?.wallet_owner_user_id ?? null;
-    return !owner || (!!user?.id && owner === user.id);
+    return !owner || (!!userId && owner === userId);
   }
 
   function walletUserIdForLocalReward(): string | null {
-    if (user?.id && (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id))) return null;
-    return user?.id ?? null;
+    const userId = user?.id;
+    if (userId && (
+      walletAccountBlockedUsersRef.current.has(userId)
+      || walletDeviceBlockedUsersRef.current.has(userId)
+      || dataRef.current?.wallet_device_blocked_user_id === userId
+      || data?.wallet_device_blocked_user_id === userId
+    )) return null;
+    return userId ?? null;
   }
 
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
-    if (walletAccountBlockedUsersRef.current.has(user.id) || walletDeviceBlockedUsersRef.current.has(user.id)) return false;
+    if (walletAccountBlockedUsersRef.current.has(user.id)) return false;
     if (walletBootstrapUserRef.current === user.id) return true;
     if (walletBootstrapPromiseRef.current) return walletBootstrapPromiseRef.current;
 
@@ -2258,9 +2271,23 @@ function App() {
 
       if (status.imported_device_id !== getWalletDeviceId()) {
         walletDeviceBlockedUsersRef.current.add(user.id);
+        try {
+          const blockedData = await setWalletDeviceBlocked(user.id);
+          setData(blockedData);
+          dataRef.current = blockedData;
+        } catch (blockError) {
+          console.warn('Could not persist the wallet device block:', blockError);
+        }
         setNotice('Your Balance Coin wallet was first imported on another device. This device has not changed your balance; multi-device reconciliation is still being prepared.');
         return false;
       }
+
+      if (dataRef.current?.wallet_device_blocked_user_id) {
+        const unblockedData = await setWalletDeviceBlocked(null);
+        setData(unblockedData);
+        dataRef.current = unblockedData;
+      }
+      walletDeviceBlockedUsersRef.current.delete(user.id);
 
       let serverState = await getServerWalletState();
       const localCoins = dataRef.current?.settings.coins;
@@ -2437,6 +2464,7 @@ function App() {
   async function ensureOfflineWalletAllowance(amount: number): Promise<boolean> {
     if (!data || amount <= 0) return true;
     const currentOwner = dataRef.current?.wallet_owner_user_id ?? data.wallet_owner_user_id;
+    if (!walletOwnerMatchesCurrentUser()) return false;
     if (currentOwner && (!user || currentOwner !== user.id)) return false;
     if (user && supabase && currentOwner !== user.id) {
       if (!isOnline || !await ensureServerWalletBootstrap()) return false;
