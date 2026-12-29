@@ -3140,6 +3140,7 @@ mod tracker_persistence_tests {
             .expect("legacy tracker data should remain readable");
         assert!(parsed.wallet_outbox.is_empty());
         assert!(parsed.wellbeing_records.is_empty());
+        assert_eq!(parsed.wallet_offline_allowance, 0);
         assert_eq!(parsed.focus_sessions[0].id, "");
     }
 
