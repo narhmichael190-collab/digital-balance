@@ -2803,7 +2803,7 @@ fn complete_wellbeing_activity(
             amount: coins,
             created_at: record.completed_at.clone(),
             metadata: serde_json::json!({
-                "activity_id": active.id,
+                "activity_id": active.id.clone(),
                 "duration_secs": duration,
             }),
         });
