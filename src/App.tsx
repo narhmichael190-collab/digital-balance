@@ -1450,6 +1450,7 @@ function App() {
   const walletBootstrapPromiseRef = useRef<Promise<boolean> | null>(null);
   const walletSpendSyncInFlightRef = useRef(false);
   const walletBootstrapUserRef = useRef<string | null>(null);
+  const walletBootstrapBlockedUserRef = useRef<string | null>(null);
   const activityRewardDeliveryRequestedRef = useRef(false);
   const activityRewardSettingsSyncQueueRef = useRef<Promise<void>>(Promise.resolve());
   const [profileReady, setProfileReady] = useState(!supabaseConfigured);
@@ -2169,6 +2170,7 @@ function App() {
 
   async function ensureServerWalletBootstrap(): Promise<boolean> {
     if (!dataRef.current || !user || !supabase || !isOnline) return false;
+    if (walletBootstrapBlockedUserRef.current === user.id) return false;
     if (walletBootstrapUserRef.current === user.id) return true;
     if (walletBootstrapPromiseRef.current) return walletBootstrapPromiseRef.current;
 
@@ -2178,7 +2180,7 @@ function App() {
         setData(ownedData);
         dataRef.current = ownedData;
       } catch (ownershipError) {
-        walletBootstrapUserRef.current = user.id;
+        walletBootstrapBlockedUserRef.current = user.id;
         setNotice(ownershipError instanceof Error
           ? ownershipError.message
           : 'This local wallet is linked to a different account.');
@@ -2219,7 +2221,7 @@ function App() {
       }
 
       if (status.imported_device_id !== getWalletDeviceId()) {
-        walletBootstrapUserRef.current = user.id;
+        walletBootstrapBlockedUserRef.current = user.id;
         setNotice('Your Balance Coin wallet was first imported on another device. This device has not changed your balance; multi-device reconciliation is still being prepared.');
         return false;
       }
@@ -2252,6 +2254,7 @@ function App() {
       setData(allowanceData);
       dataRef.current = allowanceData;
 
+      walletBootstrapBlockedUserRef.current = null;
       walletBootstrapUserRef.current = user.id;
       return true;
     })();
