@@ -1,6 +1,6 @@
 # Balance Coin transaction inventory
 
-Reviewed against `feature/offline-server-wallet` at the time of this inventory.
+Reviewed against `feature/offline-server-wallet` at the time of this inventory. **Historical baseline:** the mutation-path table and initial audit bullets below describe the pre-wallet implementation. Later sections record the changes that supersede those findings; use the latest status section rather than treating the baseline descriptions as current behavior.
 
 ## Current mutation paths
 
@@ -53,9 +53,9 @@ This provides strong accounting and replay protection, but a compromised client 
 
 ## Follow-up audit findings — 2026-12-29
 
-- The current generic wallet debit RPCs do not independently validate paid item catalogue prices or create server-owned purchase receipts. The Vault/Focus-alarm path currently syncs a debit ledger row while ownership remains in the local tracker. Add server-side catalogue validation and an atomic ownership receipt before production.
+- **Superseded by the server-validated catalogue section below:** paid Vault/Focus-alarm and Journal cosmetic purchases now validate against the database catalogue and atomically create debit ledger entries plus purchase receipts. This is deployed only to Digital Balance Testing.
 - Journal cosmetics are deliberately device-local today: the debit is queued through the wallet outbox, while ownership/equipped style is stored in per-user localStorage on that device. Do not describe these as cross-device inventory.
-- The old local-only `spend_balance_coins` and `refund_balance_coins` Tauri commands remain registered, although the current React App does not use them. Remove or hard-disable them before release.
+- **Resolved:** the unused local-only `spend_balance_coins` and `refund_balance_coins` Tauri commands and wrappers were removed.
 - The first-device-only legacy import restriction still blocks safe multi-device wallet reconciliation. There is no server-owned inventory sync to make a second device's Vault ownership match the first device.
 - Offline Focus, Wellbeing and Challenge credits are formula-checked by the server but still rely on client-reported activity evidence; preserve the documented trust limitation.
 - A Windows end-to-end Vault purchase test passed for Nebula Core Common (`theme:theme-011`, 250 coins): one offline debit was recorded, the server balance moved from 1,208 to 958, and the item remained owned/equipped after reconnect and app restart. This single test does not replace testing other purchase/reward sources.
@@ -64,7 +64,7 @@ This provides strong accounting and replay protection, but a compromised client 
 
 - Native Rust purchase validation now recognises every current UI-listed profile frame, Focus effect, and Focus alarm at the displayed price. Added Rust unit tests for all 44 paid/free non-theme catalogue entries and theme price boundaries.
 - Removed unused generic local spend/refund Tauri commands and wrappers. The current React app had no call sites for them.
-- Server-side price validation and atomic purchase receipts remain unimplemented; the database still accepts a client-supplied amount for wallet debits. Do not treat this cleanup as closing the purchase security blocker.
+- **Superseded by the server-validated catalogue section below:** the subsequent migrations now validate catalogue prices and create ownership receipts atomically in Digital Balance Testing.
 
 
 ## Server-validated catalogue purchases (2026-12-29)
@@ -75,4 +75,4 @@ This provides strong accounting and replay protection, but a compromised client 
 - Duplicate account-owned Vault purchases are acknowledged with `already_owned=true` and do not debit the server wallet or consume escrow. The client removes/refunds the corresponding local pending debit and reconciles its allowance from the server response.
 - `wallet_get_purchase_inventory(device_id)` exposes the account-owned Vault receipts and that device's Journal cosmetics. The app does not yet merge this inventory on another device because first-device-only legacy wallet bootstrap remains a separate blocker.
 - Testing-only SQL verification passed with all changes rolled back: canonical prices matched all 100 themes, 44 frame/effect/alarm entries and 36 Journal cosmetics; first purchase and idempotent retry; cross-device duplicate Vault no-double-charge; device-scoped Journal purchases; rejection of wrong prices and unknown IDs; and inventory visibility. The previous live Nebula Core Common purchase was correctly discovered by the receipt backfill.
-- These migrations are applied only to Digital Balance Testing, never production. Local Windows build/Rust tests and authenticated app-level duplicate-purchase testing are still pending.
+- These migrations are applied only to Digital Balance Testing, never production. Local Windows validation passed on commit `e1aa8fe` (`npm.cmd run build`; Rust 10/10). Three purchases (Vault theme, Focus alarm, and an alarm purchased while offline) synced successfully and remained owned after app restart. The already-owned duplicate path passed its rollback-only SQL regression test, but has not yet been exercised through the Windows app on a second device. No CI run is recorded for the current branch head. Cross-device wallet bootstrap/reconciliation, full activity-credit trust, production migration-history reconciliation, and final security review remain outstanding.
