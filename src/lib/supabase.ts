@@ -32,6 +32,14 @@ export type ServerWalletState = {
   device_reserved_remaining: number;
 };
 
+export type LegacyWalletImportResult = {
+  applied: boolean;
+  account_balance: number;
+  wallet_version: number;
+  imported_device_id: string;
+  imported_amount: number;
+};
+
 const WALLET_DEVICE_STORAGE_KEY = 'liba-bilancia:activity-reward-device:v1';
 
 export function getWalletDeviceId(): string {
@@ -67,6 +75,31 @@ export async function getServerWalletState(): Promise<ServerWalletState> {
     account_balance: Number(row.account_balance),
     wallet_version: Number(row.wallet_version),
     device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function importLegacyWalletBalance(amount: number, importId: string): Promise<LegacyWalletImportResult> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > 2_000_000_000) {
+    throw new Error('The saved Balance Coin total is invalid.');
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(importId)) {
+    throw new Error('Could not verify this wallet import. Please try again.');
+  }
+  const { data, error } = await supabase.rpc('wallet_import_legacy_balance', {
+    p_device_id: getWalletDeviceId(),
+    p_amount: amount,
+    p_import_id: importId,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the wallet import result.');
+  return {
+    applied: Boolean(row.applied),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    imported_device_id: String(row.imported_device_id),
+    imported_amount: Number(row.imported_amount),
   };
 }
 
