@@ -2880,6 +2880,8 @@ function App() {
       }
       const next = await purchaseReward(alarm.id);
       setData(next);
+      dataRef.current = next;
+      if(user&&supabase&&isOnline)void syncPendingWalletSpends();
       const ownerId = focusAlarmOwnerId();
       try { localStorage.setItem(focusAlarmStorageKey(ownerId), alarm.id); } catch {}
       setEquippedFocusAlarmId(alarm.id);
