@@ -50,3 +50,12 @@ This provides strong accounting and replay protection, but a compromised client 
 - Existing Challenge and Season claims must be audited so the new ledger does not duplicate or lose any previously delivered value.
 - The current Testing project is not a full replay of production migration history; schema work must be based on repository migrations and verified against Testing incrementally.
 - Old app versions can still write local wallet values. A rollout must define minimum supported version / legacy behavior before production cutover.
+
+## Follow-up audit findings — 2026-12-29
+
+- The current generic wallet debit RPCs do not independently validate paid item catalogue prices or create server-owned purchase receipts. The Vault/Focus-alarm path currently syncs a debit ledger row while ownership remains in the local tracker. Add server-side catalogue validation and an atomic ownership receipt before production.
+- Journal cosmetics are deliberately device-local today: the debit is queued through the wallet outbox, while ownership/equipped style is stored in per-user localStorage on that device. Do not describe these as cross-device inventory.
+- The old local-only `spend_balance_coins` and `refund_balance_coins` Tauri commands remain registered, although the current React App does not use them. Remove or hard-disable them before release.
+- The first-device-only legacy import restriction still blocks safe multi-device wallet reconciliation. There is no server-owned inventory sync to make a second device's Vault ownership match the first device.
+- Offline Focus, Wellbeing and Challenge credits are formula-checked by the server but still rely on client-reported activity evidence; preserve the documented trust limitation.
+- A Windows end-to-end Vault purchase test passed for Nebula Core Common (`theme:theme-011`, 250 coins): one offline debit was recorded, the server balance moved from 1,208 to 958, and the item remained owned/equipped after reconnect and app restart. This single test does not replace testing other purchase/reward sources.
