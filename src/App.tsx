@@ -2140,13 +2140,20 @@ function App() {
       if (!status?.imported) {
         const localData = dataRef.current;
         if (!localData) return false;
+        const pendingCredits = localData.wallet_outbox
+          .filter(item => item.transaction_type === 'pending_credit')
+          .reduce((sum, item) => sum + item.amount, 0);
+        const pendingDebits = localData.wallet_outbox
+          .filter(item => item.transaction_type === 'pending_debit')
+          .reduce((sum, item) => sum + item.amount, 0);
+        const openingBalance = Math.max(0, localData.settings.coins - pendingCredits + pendingDebits);
         const importKey = `liba-bilancia:wallet-legacy-import:v1:${user.id}`;
         let importId = localStorage.getItem(importKey);
         if (!importId) {
           importId = crypto.randomUUID();
           localStorage.setItem(importKey, importId);
         }
-        await importLegacyWalletBalance(localData.settings.coins, importId);
+        await importLegacyWalletBalance(openingBalance, importId);
         status = await getLegacyWalletImportStatus();
       }
 
@@ -2171,16 +2178,15 @@ function App() {
       const pendingLocalSpends = (dataRef.current?.wallet_outbox ?? [])
         .filter(item => item.transaction_type === 'pending_debit')
         .reduce((sum, item) => sum + item.amount, 0);
-      if (pendingLocalSpends === 0) {
-        const targetReserve = Math.min(500, Math.ceil(serverState.account_balance * 0.25));
-        if (serverState.device_reserved_remaining < targetReserve) {
-          const reserveAmount = targetReserve - serverState.device_reserved_remaining;
-          if (reserveAmount > 0) {
-            try {
-              serverState = await reserveOfflineWalletAllowance(reserveAmount);
-            } catch (reserveError) {
-              console.warn('Could not top up the offline wallet allowance yet:', reserveError);
-            }
+      const targetReserve = Math.min(500, Math.ceil(serverState.account_balance * 0.25));
+      const requiredReserve = targetReserve + pendingLocalSpends;
+      if (serverState.device_reserved_remaining < requiredReserve) {
+        const reserveAmount = requiredReserve - serverState.device_reserved_remaining;
+        if (reserveAmount > 0) {
+          try {
+            serverState = await reserveOfflineWalletAllowance(reserveAmount);
+          } catch (reserveError) {
+            console.warn('Could not top up the offline wallet allowance yet:', reserveError);
           }
         }
       }
