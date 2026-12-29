@@ -390,3 +390,22 @@ The trigger is on `auth.users`, not a `public` table; the trigger lookup must in
 Testing did not return these three functions in its `public` schema, so this hardening is specifically a Production baseline issue. Do not blindly apply a migration that assumes all three functions exist in every project; make the migration explicit and fail-safe, and verify Production function signatures before scheduling it.
 
 The previously identified anonymous-executable `sync_offline_focus_points_v2` is a separate legacy Focus RPC. Its revocation belongs in the verified-Focus cutover, not in an early standalone hardening change that could break currently deployed clients.
+
+
+### Season 1 grace-window boundary verified against live Testing config
+
+A read-only boundary evaluation on Testing at `2026-12-29 16:09 UTC` confirmed:
+
+- `ends_at = 2026-12-28 23:59:59 UTC`.
+- `sync_grace = 72 hours`.
+- Grace cutoff is `2026-12-31 23:59:59 UTC`.
+- The grace window is currently open.
+- The `add_season_points` predicate accepts an event timestamp at/before `ends_at` and rejects a timestamp after `ends_at` once the season has ended.
+
+The important distinction is the timestamp supplied by the caller:
+- Legacy offline Focus sync supplies the event's `p_created_at`.
+- Verified Focus completion supplies `verified_focus_sessions.started_at`, not `completed_at`.
+
+Therefore a verified Focus session started before the season deadline and completed during the grace window is accepted for Season 1, even though the freeze migration comment says sessions must be finished by the deadline. A session started after the deadline is not accepted for Season 1. The completion RPC separately adds lifetime leaderboard points before calling the Season helper, so a completion outside the Season 1 window still advances lifetime points while not advancing Season 1 points.
+
+The exact policy decision remains open. If the intended policy is “completed by the deadline; grace is only for delayed synchronization,” the server must validate a trusted server-recorded completion timestamp at/before `ends_at`. If the intended policy is “started by the deadline; completion may occur during the 72-hour grace,” update the migration comment and user-facing explanation to say that clearly. Do not use client-supplied timestamps to prove completion.
