@@ -54,6 +54,7 @@ import {
   claimCurrentSeasonReward,
   exchangeBalanceCoinsForPoints,
   getWalletDeviceId,
+  syncDeliveredActivityRewardCredits,
   updateProfileEquippedFrame,
 } from './lib/supabase';
 import {
@@ -2468,6 +2469,15 @@ function App() {
         setData(next);
         dataRef.current = next;
         await confirmActivityRewardDelivery(grant.grant_id, deviceId);
+      }
+
+      // Once the legacy opening balance exists, credit newly confirmed
+      // activity grants into the central ledger. Pre-import claims are
+      // excluded server-side because they are represented in the opening total.
+      try {
+        await syncDeliveredActivityRewardCredits();
+      } catch (walletError) {
+        console.warn('Activity reward wallet ledger sync will retry:', walletError);
       }
 
       // Notifications are separately acknowledged on the server. If the app
