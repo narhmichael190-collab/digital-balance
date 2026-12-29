@@ -64,6 +64,16 @@ begin
   exception when sqlstate '22023' then null;
   end;
 
+  begin
+    perform * from public.wallet_apply_offline_credit(
+      '44444444-4444-4444-8444-444444444444'::uuid,
+      'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'::uuid,
+      1,'focus_session','missing-metadata','{}'::jsonb
+    );
+    raise exception 'Missing reward metadata unexpectedly succeeded';
+  exception when sqlstate '22023' then null;
+  end;
+
   if (select count(*) from public.wallet_ledger
       where user_id=auth.uid() and idempotency_key like 'offline-credit:%')<>2 then
     raise exception 'Expected exactly two offline credit ledger rows';
