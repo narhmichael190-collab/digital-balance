@@ -2258,6 +2258,12 @@ function App() {
     walletBootstrapPromiseRef.current = task;
     try {
       return await task;
+    } catch (bootstrapError) {
+      console.warn('Server wallet bootstrap will retry:', bootstrapError);
+      setNotice(bootstrapError instanceof Error
+        ? bootstrapError.message
+        : 'The Balance Coin wallet could not be prepared yet. Your local balance has been kept unchanged.');
+      return false;
     } finally {
       if (walletBootstrapPromiseRef.current === task) walletBootstrapPromiseRef.current = null;
     }
