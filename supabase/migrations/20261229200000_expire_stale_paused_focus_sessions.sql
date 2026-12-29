@@ -57,6 +57,11 @@ begin
 
   if not found then return false; end if;
   if v_session.status = 'active' then
+    -- A still-fresh active session should not be resumed twice.
+    if v_session.last_heartbeat_at >= now() - interval '3 minutes' then
+      return false;
+    end if;
+
     -- Recover only time up to the last server heartbeat; discard the unverified gap.
     update public.verified_focus_sessions
     set accumulated_seconds = accumulated_seconds +
