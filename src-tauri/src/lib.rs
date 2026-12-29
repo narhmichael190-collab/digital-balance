@@ -200,6 +200,8 @@ pub struct TrackerData {
     #[serde(default)]
     pub wallet_owner_user_id: Option<String>,
     #[serde(default)]
+    pub wallet_device_blocked_user_id: Option<String>,
+    #[serde(default)]
     pub wellbeing_records: Vec<WellbeingRecord>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
@@ -221,6 +223,7 @@ impl Default for TrackerData {
             wallet_outbox: Vec::new(),
             wallet_offline_allowance: 0,
             wallet_owner_user_id: None,
+            wallet_device_blocked_user_id: None,
             wellbeing_records: Vec::new(),
             current_app: None,
             current_exe: None,
@@ -2211,6 +2214,12 @@ fn wallet_owner_matches_user(
     data: &mut TrackerData,
     wallet_user_id: Option<&str>,
 ) -> Result<bool, String> {
+    if let (Some(blocked_user), Some(current_user)) =
+        (data.wallet_device_blocked_user_id.as_deref(), wallet_user_id) {
+        if blocked_user == current_user {
+            return Ok(false);
+        }
+    }
     match (data.wallet_owner_user_id.as_deref(), wallet_user_id) {
         (Some(owner), Some(user_id)) => Ok(owner == user_id),
         (Some(_), None) => Ok(false),
@@ -2992,6 +3001,26 @@ fn claim_wallet_owner(
 }
 
 #[tauri::command]
+fn set_wallet_device_blocked(
+    state: State<AppState>,
+    user_id: Option<String>,
+) -> Result<TrackerData, String> {
+    if let Some(ref id) = user_id {
+        if id.len() != 36 || !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err("Invalid wallet account identifier.".into());
+        }
+    }
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_device_blocked_user_id = user_id;
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn set_wallet_offline_allowance(
     state: State<AppState>,
     amount: u32,
@@ -3651,6 +3680,7 @@ pub fn run() {
             acknowledge_wallet_outbox_transactions,
             apply_challenge_reward,
             claim_wallet_owner,
+            set_wallet_device_blocked,
             set_wallet_offline_allowance,
             queue_balance_coin_exchange,
             cancel_pending_wallet_exchange,
