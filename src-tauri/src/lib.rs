@@ -3283,6 +3283,7 @@ pub fn run() {
             set_wellbeing_paused,
             cancel_wellbeing_activity,
             complete_wellbeing_activity,
+            acknowledge_wallet_outbox_transactions,
             delete_local_data,
             export_local_data,
             hide_to_tray,
