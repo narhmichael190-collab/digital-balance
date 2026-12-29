@@ -162,7 +162,7 @@ export async function reserveOfflineWalletAllowance(amount: number): Promise<Ser
 export async function applyOfflineWalletCredit(input: {
   transactionId: string;
   amount: number;
-  sourceType: 'focus_session' | 'wellbeing_completion';
+  sourceType: 'focus_session' | 'wellbeing_completion' | 'challenge_reward';
   sourceId: string;
   metadata?: Record<string, unknown>;
 }): Promise<{ applied: boolean } & ServerWalletState> {
