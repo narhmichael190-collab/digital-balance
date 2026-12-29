@@ -71,6 +71,7 @@ import {
   acknowledgeWalletOutboxTransactions,
   applyChallengeReward,
   queueBalanceCoinExchange,
+  cancelPendingWalletExchange,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -84,8 +85,6 @@ import {
   removeAppLimit,
   saveAppLimit,
   saveSettings,
-  spendBalanceCoins,
-  refundBalanceCoins,
   setFocusProtection,
   setTrackingPaused,
 } from './lib/tauri';
@@ -2247,7 +2246,29 @@ function App() {
           });
           reservedRemaining = result.device_reserved_remaining;
         } else if (item.transaction_type === 'pending_exchange') {
-          exchangedPoints = await exchangeBalanceCoinsForPoints(item.amount, item.transaction_id);
+          try {
+            exchangedPoints = await exchangeBalanceCoinsForPoints(item.amount, item.transaction_id);
+          } catch (exchangeError) {
+            const code = exchangeError && typeof exchangeError === 'object' && 'code' in exchangeError
+              ? (exchangeError as { code?: unknown }).code
+              : null;
+            if (typeof code === 'string' && code.length > 0) {
+              try {
+                const restored = await cancelPendingWalletExchange(item.transaction_id);
+                setData(restored);
+                dataRef.current = restored;
+                const message = exchangeError && typeof exchangeError === 'object' && 'message' in exchangeError
+                  && typeof (exchangeError as { message?: unknown }).message === 'string'
+                  ? (exchangeError as { message: string }).message
+                  : 'The server rejected this exchange. Your Balance Coins were restored.';
+                setNotice(message);
+                continue;
+              } catch (rollbackError) {
+                console.error('Rejected exchange could not be restored locally:', rollbackError);
+              }
+            }
+            throw exchangeError;
+          }
           const state = await getServerWalletState();
           reservedRemaining = state.device_reserved_remaining;
         } else {
