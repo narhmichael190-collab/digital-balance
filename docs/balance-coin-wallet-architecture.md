@@ -1,0 +1,105 @@
+# Balance Coin wallet redesign
+
+Status: architecture baseline only. This document does not change runtime behavior or any database.
+
+## Goals
+
+- Preserve Liba Bilancia's offline-first experience.
+- Keep a single account-level, server-authoritative Balance Coin ledger for signed-in users.
+- Permit offline earnings and offline purchases without allowing two devices to spend the same account funds.
+- Make every credit, debit, refund, and retry idempotent.
+- Preserve guest/offline-only wallets.
+- Migrate existing balances and owned items without silently overwriting local data.
+- Keep all development and validation isolated to the Digital Balance Testing project.
+
+## Core model
+
+### Server wallet
+
+Use an account wallet row as a concurrency/locking point and an append-only transaction ledger.
+
+The wallet row stores the current authoritative balance and a monotonically increasing version. Every mutation happens in a SECURITY DEFINER RPC that:
+1. derives the user from auth.uid();
+2. validates the operation and its idempotency key;
+3. locks the wallet row;
+4. validates available funds and any device allowance;
+5. appends one immutable ledger transaction;
+6. updates the cached balance and version in the same database transaction;
+7. returns the resulting balance/version and transaction status.
+
+Clients must not write wallet rows or ledger rows directly. Ledger entries are never edited or deleted by clients. Corrections use compensating transactions.
+
+Suggested ledger fields: transaction UUID, user UUID, transaction type, signed coin delta, source type, source reference/idempotency key, device UUID when applicable, metadata with strict size limits, and server-created timestamp. Enforce a unique constraint on the user + idempotency key (or equivalent stable source identity).
+
+### Offline spending: per-device escrow
+
+A signed-in device may spend offline only from a server-issued offline allowance that was reserved while it was online.
+
+- A device registers with the account and receives a stable device ID.
+- While online, the server reserves a bounded amount from the account's unreserved balance for that device.
+- Reserved funds are unavailable to other devices and online purchases. This is escrow, not an additional credit.
+- Offline purchases create durable local pending debit records with unique transaction IDs. The device's local allowance is reduced atomically with the local purchase/ownership update.
+- On reconnect, the device uploads its pending transactions. The server validates the device, allowance, transaction IDs, ordering and cumulative spend, then records accepted debits against the escrow reservation.
+- A replay returns the original result and never charges twice.
+- The server returns the accepted balance/version and remaining allowance. The client reconciles its local wallet view from this response.
+- A device can release unused escrow only after it is online and has synced all pending operations.
+- A lost device's outstanding allowance cannot be safely reclaimed merely because a timer expired: that device may still have unsubmitted offline purchases. Device revocation therefore needs an explicit recovery flow and must explain that unsynced offline activity on the revoked device can no longer be accepted.
+
+Offline earnings are stored as pending credits and uploaded with stable source IDs. They do not increase the shared spendable balance or another device's offline allowance until validated and accepted by the server. The local UI may show confirmed balance, pending credits and pending debits separately, with a clear estimated total; it must not represent unconfirmed credits as globally spendable funds.
+
+### Online spending
+
+When online, purchases and exchanges use server RPCs directly. Each RPC atomically checks the authoritative unreserved balance, appends a ledger entry and updates any related ownership/points records. A lost response is retried with the same idempotency key.
+
+### Local-only / guest mode
+
+Accounts that are not signed in retain a local wallet. Account linking must use a deliberate reconciliation flow; never silently merge local and server balances by simply adding two displayed totals.
+
+## Transaction sources to migrate
+
+- Completed Focus session coin earnings.
+- Wellbeing completion coin earnings and daily/per-activity limits.
+- Daily check-in, daily Focus goal, three-session and weekly activity rewards.
+- Challenge reward claims.
+- Season finale reward and Season 1 transition gift grants.
+- Vault theme/frame/effect purchases.
+- Focus alarm purchases.
+- Journal cosmetics purchases.
+- Balance Coin to leaderboard point exchanges.
+- Refunds/compensations and any future admin adjustments.
+
+Leaderboard points remain a separate balance. The coin-to-points exchange must debit the wallet and credit points in one database transaction.
+
+## Existing code risks found during inventory
+
+- The Tauri tracker JSON currently stores the wallet balance in `AppSettings.coins`.
+- Focus and Wellbeing earnings increment that local balance in Rust.
+- Vault purchases decrement it in Rust.
+- The leaderboard exchange currently uses a server points RPC alongside local coin spending/refund logic.
+- Activity rewards have a server claim table but currently use a device-bound grant-delivery step to mutate local coins.
+- Challenge and Season reward paths need separate inspection: some client-side attempts to update `settings.coins` pass through `save_settings`, which intentionally preserves the existing wallet balance.
+- Wellbeing completion IDs and older Focus session records need stable source identities before safe backfill/sync.
+- Existing users' local balances are not automatically trustworthy as a migration source without a one-time reconciliation design. Do not overwrite or add them blindly.
+
+## Migration and rollout plan
+
+1. **Inventory and freeze interfaces:** enumerate every coin mutation and reward path, ownership write, offline queue and legacy data format. No behavior changes yet.
+2. **Schema and RPC foundation:** add wallet, immutable ledger, device registration, escrow allowances, pending transaction receipts and narrowly scoped authenticated RPCs. Include constraints and SQL tests. Apply only to Digital Balance Testing.
+3. **Read-only shadow validation:** initialize test wallets and compare computed ledger totals with test account local balances; do not switch app writes yet.
+4. **One source at a time:** migrate activity rewards, Focus/Wellbeing earnings, challenges and season grants to server ledger credits with stable source IDs.
+5. **Purchases and exchange:** migrate every debit and ownership mutation to atomic server RPCs; preserve offline purchases through escrow. Exchange debit and points credit must be atomic.
+6. **Client reconciliation:** add durable local transaction outbox, pending/confirmed balance presentation, crash-safe local persistence, replay protection and cross-device refresh.
+7. **Test matrix:** offline earn/spend, reconnect, duplicate upload, lost response, app crash at each stage, two devices spending concurrently, exhausted allowance, insufficient unreserved balance, revoked/lost device, timezone/day-boundary reward limits, guest wallet, sign-in/linking and old-version compatibility.
+8. **Controlled cutover:** only after test evidence and explicit approval, prepare a production migration and staged rollout. No production migration, deployment, release, reward grant or data correction is authorized by this design document.
+
+## Non-negotiable invariants
+
+- A coin is never created by client-supplied amount alone.
+- Every accepted source transaction is applied at most once.
+- Total device escrow reservations never exceed the account's unreserved funds.
+- Offline spend cannot exceed that device's remaining escrow.
+- Online spend cannot consume funds reserved for another device.
+- The exchange cannot credit leaderboard points unless its coin debit commits in the same transaction.
+- Local storage failure must not report a reward or purchase as completed.
+- The server's accepted ledger and wallet version are authoritative after sync.
+- No production data or schema is touched during this work.
