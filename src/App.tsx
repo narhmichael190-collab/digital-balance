@@ -1485,7 +1485,6 @@ function App() {
     let active = true;
     void claimWalletOwner(user.id).then(ownedData => {
       if (!active) return;
-      walletBootstrapBlockedUserRef.current = null;
       setData(ownedData);
       dataRef.current = ownedData;
     }).catch(ownershipError => {
