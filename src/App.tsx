@@ -3063,9 +3063,13 @@ function App() {
     focusEndAtRef.current = null;
     await setFocusProtection(false, focusApps, data?.settings.mode ?? 'Smart').catch(()=>undefined);
     try {
-      const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart', crypto.randomUUID(), walletOwnerMatchesCurrentUser());
+      const walletOwnerMatches = walletOwnerMatchesCurrentUser();
+      const result = await completeFocusSession(focusMinutes, data?.settings.mode ?? 'Smart', crypto.randomUUID(), walletOwnerMatches);
       let nextData = result.data;
-      let cloudMessage = `+${result.coins} Balance Coins.`;
+      const coinMessage = result.coins > 0
+        ? `+${result.coins} Balance Coins`
+        : 'No Balance Coins were added because this device wallet belongs to another account';
+      let cloudMessage = `${coinMessage}.`;
       const verifiedSessionId = verifiedFocusSessionIdRef.current;
       verifiedFocusSessionIdRef.current = null;
       if (verifiedSessionId && user && supabase) {
@@ -3074,16 +3078,16 @@ function App() {
           if (awardedPoints > 0) {
             nextData = await claimProgressRewards(nextData);
             await refreshSeasonProgress();
-            cloudMessage = `+${result.coins} Balance Coins and +${awardedPoints} verified leaderboard points secured.`;
+            cloudMessage = `${coinMessage} and +${awardedPoints} verified leaderboard points secured.`;
           } else {
-            cloudMessage = `+${result.coins} Balance Coins. This session could not be verified for leaderboard points.`;
+            cloudMessage = `${coinMessage}. This session could not be verified for leaderboard points.`;
           }
         } catch (error) {
           console.warn('Verified Focus completion failed; local Balance Coins were still saved:', error);
-          cloudMessage = `+${result.coins} Balance Coins. Leaderboard points were not verified because the server could not be reached.`;
+          cloudMessage = `${coinMessage}. Leaderboard points were not verified because the server could not be reached.`;
         }
       } else {
-        cloudMessage = `+${result.coins} Balance Coins. Offline or guest sessions do not earn leaderboard points.`;
+        cloudMessage = `${coinMessage}. Offline or guest sessions do not earn leaderboard points.`;
       }
       setNotice(`Focus complete — ${cloudMessage}`);
       void notifyFocusCompletion(completedMinutes, equippedFocusAlarmId);
@@ -3343,14 +3347,17 @@ function App() {
     const required = activity.minutes * 60;
     if (activitySession.elapsed < required || activityBackendStepRef.current < 3) { setNotice('Stay with the guided activity until the timer is complete.'); return; }
     try {
-      const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletOwnerMatches: walletOwnerMatchesCurrentUser() });
+      const walletOwnerMatches = walletOwnerMatchesCurrentUser();
+      const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletOwnerMatches });
       const records = await invoke<ActivityRecord[]>('get_wellbeing_records');
       const nextData = await getTrackerData();
       setActivityRecords(records);
       setData(nextData);
       setNotice(result.coins > 0
         ? `${activity.title} complete — +${result.coins} Balance Coins secured.`
-        : `${activity.title} complete. Today's wellbeing reward cap has been reached.`);
+        : !walletOwnerMatches
+          ? `${activity.title} complete. Balance Coins were not added because this device wallet belongs to another account.`
+          : `${activity.title} complete. Today's wellbeing reward cap has been reached.`);
       if (activityTimerRef.current) window.clearInterval(activityTimerRef.current);
       activityTimerRef.current = null;
       setActivitySession(null);
