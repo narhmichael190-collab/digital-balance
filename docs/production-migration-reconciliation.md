@@ -284,3 +284,49 @@ For every migration: capture pre-state; apply one reviewed unit; verify schema, 
 - Production deployment, migration execution, reward issuance/correction, and release remain separate approval gates.
 
 **Current status:** read-only planning only. No Production schema, data, grants, balances, reward claims, or migration history were changed by this review.
+
+
+### Migration-equivalence discrepancy: Focus revoke
+
+The repository file `20261228000300_revoke_client_asserted_focus_point_rpcs.sql` explicitly revokes `PUBLIC`, `anon`, and `authenticated` execution on all three client-asserted Focus award RPCs, including `award_focus_points(integer)`.
+
+However, the live Testing ACL for `award_focus_points(integer)` is currently `{postgres,service_role,authenticated}`; authenticated execution is still true. The two offline-sync RPCs have no authenticated grant. Therefore the Testing migration-history entry `20261228143715 revoke_all_client_asserted_focus_point_rpcs` is **not proven equivalent** to the current repository migration, despite the similar name. This is a concrete migration/schema drift item, not merely a missing Production migration.
+
+Before calling Testing a valid cutover rehearsal:
+- Compare the exact SQL applied under Testing version `20261228143715` with the repository file.
+- Identify whether a later grant/recreate restored authenticated execution, or whether the applied SQL differed.
+- Correct the Testing ACL through a reviewed migration, then verify the app no longer calls the legacy RPC and all verified Focus rewards still work.
+- Carry the same exact revocation into the Production cutover, but only with the compatible client release.
+
+### Provisional source-to-Testing mapping (name-based; not yet SQL-equivalence certified)
+
+| Repository migration | Closest Testing history entry | Status |
+|---|---|---|
+| `20261226000000_season1_freeze.sql` | `20261228010521 season1_freeze_baseline` | Live schema equivalent appears present; timestamps differ. |
+| `20261226000100_season1_wrapped_data.sql` | `20261228010529 season1_wrapped_data` | Tables/functions present; exact SQL equivalence still to certify. |
+| `20261226000200_season1_reward_grants.sql` | `20261228010537 season1_reward_grants` | Trigger/grant objects present in Testing; absent in Production. Old-client compatibility unresolved. |
+| `20261228000000_server_verified_focus_sessions.sql` | `20261228143530 server_verified_focus_sessions` | Session table and lifecycle RPCs present; exact SQL equivalence still to certify. |
+| `20261228000100_disable_unverified_focus_sync_and_recover_sessions.sql` | `20261228143553 disable_unverified_focus_sync_and_recover_sessions` | Offline v2 revoke present; exact SQL equivalence still to certify. |
+| `20261228000300_revoke_client_asserted_focus_point_rpcs.sql` | `20261228143715 revoke_all_client_asserted_focus_point_rpcs` | **Mismatch:** Testing still grants authenticated execution on `award_focus_points(integer)`. |
+| `20261228211110_activity_reward_claims.sql` | `20261228211733 activity_reward_claims` | Core table/RPC family present; exact SQL equivalence still to certify. |
+| `20261228214000_activity_reward_claim_retry_semantics.sql` | `20261228211927 activity_reward_claim_retry_semantics` | Name-based candidate only; compare SQL and resulting constraints/functions. |
+| `20261228215000_activity_reward_season_event_time.sql` | `20261228212118 activity_reward_season_event_time` | Name-based candidate only; compare SQL. |
+| `20261228230000_daily_focus_reward_target_snapshot.sql` | `20261228222700 daily_focus_reward_target_snapshot` | Snapshot table present; compare SQL. |
+| `20261228234500_activity_reward_notification_receipts.sql` | `20261228223057 activity_reward_notification_receipts` | Notification fields/RPCs present; compare SQL. |
+| `20261229010000_daily_focus_explicit_target_semantics.sql` | `20261229014156 daily_focus_explicit_target_semantics` | Explicit target column present; compare SQL. |
+| `20261229030000_server_wallet_foundation.sql` | `20261229101935 server_wallet_foundation` | Wallet foundation objects present; compare SQL. |
+| `20261229031000_wallet_state_device_scope.sql` | `20261229101959 wallet_state_device_scope` | Device-scoped state RPC present; compare SQL and ACL. |
+| `20261229032000_wallet_online_spend.sql` | `20261229102359 wallet_online_spend` | Name-based candidate only; compare SQL and ledger invariants. |
+| `20261229033000_wallet_legacy_balance_import.sql` | `20261229103620 wallet_legacy_balance_import` | Import columns/RPC present; compare exact one-device rules. |
+| `20261229034000_wallet_activity_reward_credit_sync.sql` | `20261229103812 wallet_activity_reward_credit_sync` | Name-based candidate only; compare SQL. |
+| `20261229035000_wallet_legacy_import_status.sql` | `20261229104026 wallet_legacy_import_status` | Status RPC present; compare SQL/ACL. |
+| `20261229036000_wallet_offline_credit_sync.sql` | `20261229104657 wallet_offline_credit_sync` plus later hardening entries | Not one-to-one; Testing has additional null-validation/challenge variants. |
+| `20261229037000_wallet_delivered_reward_grant_sync.sql` | `20261229105407 wallet_delivered_reward_grant_sync` | Name-based candidate only; compare SQL. |
+| `20261229038000_wallet_leaderboard_exchange_debit.sql` | `20261229105603 wallet_leaderboard_exchange_debit` | Name-based candidate only; compare SQL. |
+| `20261229039000_wallet_first_registered_device_import.sql` | `20261229110430 wallet_first_registered_device_import` | Name-based candidate only; compare SQL. |
+| `20261229040000_wallet_import_waits_for_reward_delivery.sql` | `20261229110910 wallet_import_waits_for_reward_delivery` | Name-based candidate only; compare SQL. |
+| `20261229041000_wallet_import_reward_claim_serialization.sql` | `20261229111401 wallet_import_reward_claim_serialization` | Trigger present; compare SQL and lock semantics. |
+| `20261229123540_wallet_purchase_catalog_validation.sql` | `20261229124047 wallet_purchase_catalog_validation` | Name-based candidate only; compare SQL. |
+| `20261229124652_wallet_purchase_receipt_reconciliation.sql` | `20261229124957 wallet_purchase_receipt_reconciliation` | Name-based candidate only; compare SQL. |
+
+This table is a navigation aid, not permission to replay these migrations. The exact equivalence matrix remains incomplete until each SQL file is compared with the actual Testing result and Production's pre-existing schema.
