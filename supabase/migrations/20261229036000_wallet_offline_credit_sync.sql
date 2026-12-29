@@ -85,7 +85,7 @@ begin
       when 'desk-reset' then 6
       else null
     end;
-    if v_expected is null or v_duration <> case v_activity
+    if v_expected is null or v_duration <> (case v_activity
       when 'box-breathing' then 180
       when 'grounding-5' then 240
       when 'desk-stretch' then 360
@@ -95,7 +95,7 @@ begin
       when 'walk-reset' then 600
       when 'desk-reset' then 180
       else -1
-    end then
+    end) then
       raise exception 'Invalid Wellbeing activity details' using errcode = '22023';
     end if;
     v_daily_cap := 500;
