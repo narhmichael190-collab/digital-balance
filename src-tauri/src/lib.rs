@@ -3326,6 +3326,7 @@ mod tracker_persistence_tests {
         assert!(parsed.wallet_outbox.is_empty());
         assert!(parsed.wellbeing_records.is_empty());
         assert_eq!(parsed.wallet_offline_allowance, 0);
+        assert_eq!(parsed.wallet_owner_user_id, None);
         assert_eq!(parsed.focus_sessions[0].id, "");
     }
 
@@ -3364,14 +3365,26 @@ mod tracker_persistence_tests {
             created_at: "2026-01-01T00:01:00Z".into(),
             metadata: serde_json::json!({"reward_id": "frame:gold"}),
         });
+        data.wallet_owner_user_id = Some("98b714b7-599a-4d7a-a3d6-16382acd8703".into());
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-wallet-exchange-transaction-0003".into(),
+            transaction_type: "pending_exchange".into(),
+            source_type: "leaderboard_exchange".into(),
+            source_id: "test-wallet-exchange-transaction-0003".into(),
+            amount: 100,
+            created_at: "2026-01-01T00:02:00Z".into(),
+            metadata: serde_json::json!({"points": 10}),
+        });
         persist_tracker_data_atomically(&path, &data)
             .expect("wallet outbox should persist atomically");
         let reopened: TrackerData = serde_json::from_slice(
             &fs::read(&path).expect("wallet file should be readable")
         ).expect("wallet outbox should deserialize");
-        assert_eq!(reopened.wallet_outbox.len(), 2);
+        assert_eq!(reopened.wallet_outbox.len(), 3);
         assert_eq!(reopened.wallet_outbox[0].amount, 50);
         assert_eq!(reopened.wallet_outbox[1].transaction_type, "pending_debit");
+        assert_eq!(reopened.wallet_outbox[2].transaction_type, "pending_exchange");
+        assert_eq!(reopened.wallet_owner_user_id.as_deref(), Some("98b714b7-599a-4d7a-a3d6-16382acd8703"));
         assert_eq!(reopened.wallet_offline_allowance, 250);
         assert_eq!(reopened.wellbeing_records.len(), 1);
         assert_eq!(reopened.wellbeing_records[0].id, "box-breathing");
