@@ -801,7 +801,10 @@ impl Tracker {
             .appLimits
             .values()
             .any(|rule| rule.enabled);
-        if !self.focus_active
+        // Focus protection has nothing to scan when no blocked apps are selected.
+        // This keeps a plain Focus timer from triggering a full Windows process scan.
+        let has_focus_targets = self.focus_active && !self.focus_apps.is_empty();
+        if !has_focus_targets
             && !has_enabled_limits
             && self.warning_active.is_none()
         {
@@ -2403,12 +2406,12 @@ fn set_focus_protection(
 
     tracker.persist();
 
-    if active {
-        tracker.refresh_foreground();
-        tracker.enforce_active();
-    } else {
+    if !active {
         hide_limit_overlay();
     }
+    // Do not enumerate Windows processes synchronously in this UI command.
+    // The background tracking worker applies Focus protection on its next
+    // enforcement pass, keeping session startup responsive.
 
     tracker.current_data()
 }
