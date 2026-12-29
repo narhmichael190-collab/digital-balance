@@ -2994,6 +2994,34 @@ fn queue_balance_coin_exchange(
 }
 
 #[tauri::command]
+fn cancel_pending_wallet_exchange(
+    state: State<AppState>,
+    transaction_id: String,
+) -> Result<TrackerData, String> {
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid wallet exchange transaction ID.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let Some(index) = tracker.data.wallet_outbox.iter().position(|item| {
+        item.transaction_id == transaction_id && item.transaction_type == "pending_exchange"
+    }) else {
+        return Ok(tracker.current_data());
+    };
+
+    let previous_data = tracker.data.clone();
+    let item = tracker.data.wallet_outbox.remove(index);
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(item.amount);
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn spend_balance_coins_offline(
     state: State<AppState>,
     amount: u32,
@@ -3550,6 +3578,7 @@ pub fn run() {
             apply_challenge_reward,
             set_wallet_offline_allowance,
             queue_balance_coin_exchange,
+            cancel_pending_wallet_exchange,
             spend_balance_coins_offline,
             delete_local_data,
             export_local_data,
