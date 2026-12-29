@@ -202,6 +202,8 @@ pub struct TrackerData {
     #[serde(default)]
     pub wallet_device_blocked_user_id: Option<String>,
     #[serde(default)]
+    pub wallet_server_version: Option<u64>,
+    #[serde(default)]
     pub wellbeing_records: Vec<WellbeingRecord>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
@@ -224,6 +226,7 @@ impl Default for TrackerData {
             wallet_offline_allowance: 0,
             wallet_owner_user_id: None,
             wallet_device_blocked_user_id: None,
+            wallet_server_version: None,
             wellbeing_records: Vec::new(),
             current_app: None,
             current_exe: None,
@@ -3027,6 +3030,74 @@ fn set_wallet_device_blocked(
     Ok(tracker.current_data())
 }
 
+fn is_pristine_secondary_wallet(data: &TrackerData) -> bool {
+    data.settings.coins == 0
+        && data.wallet_outbox.is_empty()
+        && data.wallet_offline_allowance == 0
+        && data.applied_activity_reward_grants.is_empty()
+        && data.applied_wallet_credit_transactions.is_empty()
+        && data.focus_sessions.is_empty()
+        && data.wellbeing_records.is_empty()
+        && data.settings.ownedRewards == free_theme_ids()
+        && data.settings.purchasedThemes == vec!["theme:obsidian".to_string()]
+}
+
+fn apply_server_wallet_snapshot_data(
+    data: &mut TrackerData,
+    user_id: &str,
+    balance: u64,
+    version: u64,
+    allow_legacy_import: bool,
+) -> Result<(), String> {
+    if user_id.len() != 36
+        || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("Invalid wallet account identifier.".into());
+    }
+    if balance > 2_000_000_000 {
+        return Err("The server returned an invalid Balance Coin balance.".into());
+    }
+    if data.wallet_owner_user_id.as_deref() != Some(user_id) {
+        return Err("The local wallet is not bound to this signed-in account.".into());
+    }
+    if !data.wallet_outbox.is_empty() {
+        return Err("Pending wallet transactions must sync before the server balance can be applied.".into());
+    }
+    if data.wallet_server_version.is_none()
+        && !allow_legacy_import
+        && !is_pristine_secondary_wallet(data) {
+        return Err("This device has an older local wallet that needs reconciliation before it can join the server wallet.".into());
+    }
+
+    data.settings.coins = balance as u32;
+    data.wallet_server_version = Some(version);
+    data.wallet_device_blocked_user_id = None;
+    Ok(())
+}
+
+#[tauri::command]
+fn apply_server_wallet_snapshot(
+    state: State<AppState>,
+    user_id: String,
+    balance: u64,
+    version: u64,
+    allow_legacy_import: bool,
+) -> Result<TrackerData, String> {
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    apply_server_wallet_snapshot_data(
+        &mut tracker.data,
+        &user_id,
+        balance,
+        version,
+        allow_legacy_import,
+    )?;
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
 #[tauri::command]
 fn set_wallet_offline_allowance(
     state: State<AppState>,
@@ -3442,6 +3513,58 @@ mod tracker_persistence_tests {
         assert_eq!(parsed.wallet_owner_user_id, None);
         assert_eq!(parsed.wallet_device_blocked_user_id, None);
         assert_eq!(parsed.focus_sessions[0].id, "");
+    }
+
+    #[test]
+    fn server_wallet_snapshot_supports_clean_secondary_and_enrolled_devices() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut data = TrackerData::default();
+        data.wallet_owner_user_id = Some(owner.to_string());
+
+        apply_server_wallet_snapshot_data(&mut data, owner, 708, 4, false)
+            .expect("a clean secondary device should adopt the server balance");
+        assert_eq!(data.settings.coins, 708);
+        assert_eq!(data.wallet_server_version, Some(4));
+
+        apply_server_wallet_snapshot_data(&mut data, owner, 650, 5, false)
+            .expect("an enrolled device should refresh from the server");
+        assert_eq!(data.settings.coins, 650);
+        assert_eq!(data.wallet_server_version, Some(5));
+    }
+
+    #[test]
+    fn server_wallet_snapshot_rejects_ambiguous_legacy_and_pending_state() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut legacy = TrackerData::default();
+        legacy.wallet_owner_user_id = Some(owner.to_string());
+        legacy.settings.coins = 125;
+        assert!(apply_server_wallet_snapshot_data(&mut legacy, owner, 708, 4, false).is_err());
+
+        let mut pending = TrackerData::default();
+        pending.wallet_owner_user_id = Some(owner.to_string());
+        pending.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "pending-wallet-transaction-0001".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: "theme:theme-011".into(),
+            amount: 250,
+            created_at: "2026-12-29T00:00:00Z".into(),
+            metadata: serde_json::json!({}),
+        });
+        assert!(apply_server_wallet_snapshot_data(&mut pending, owner, 708, 4, true).is_err());
+    }
+
+    #[test]
+    fn first_import_device_can_adopt_server_snapshot_without_overwriting_other_accounts() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let other = "11111111-2222-4333-8444-555555555555";
+        let mut data = TrackerData::default();
+        data.wallet_owner_user_id = Some(owner.to_string());
+        data.settings.coins = 500;
+        apply_server_wallet_snapshot_data(&mut data, owner, 450, 7, true)
+            .expect("the original import device should reconcile to the server balance");
+        assert_eq!(data.settings.coins, 450);
+        assert!(apply_server_wallet_snapshot_data(&mut data, other, 999, 8, true).is_err());
     }
 
     #[test]
@@ -3872,6 +3995,7 @@ pub fn run() {
             apply_challenge_reward,
             claim_wallet_owner,
             set_wallet_device_blocked,
+            apply_server_wallet_snapshot,
             set_wallet_offline_allowance,
             queue_balance_coin_exchange,
             cancel_pending_wallet_exchange,
