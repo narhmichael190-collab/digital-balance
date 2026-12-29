@@ -2833,6 +2833,36 @@ fn complete_wellbeing_activity(
 }
 
 #[tauri::command]
+fn acknowledge_wallet_outbox_transactions(
+    state: State<AppState>,
+    transaction_ids: Vec<String>,
+) -> Result<TrackerData, String> {
+    if transaction_ids.is_empty() || transaction_ids.len() > 100 {
+        return Err("Choose between 1 and 100 wallet transactions to acknowledge.".into());
+    }
+    if transaction_ids.iter().any(|id| {
+        id.len() < 16 || id.len() > 80
+            || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    }) {
+        return Err("Invalid wallet transaction ID.".into());
+    }
+
+    let ids: HashSet<String> = transaction_ids.into_iter().collect();
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_outbox.retain(|item| !ids.contains(&item.transaction_id));
+
+    if tracker.data.wallet_outbox.len() != previous_data.wallet_outbox.len() {
+        if let Err(error) = tracker.persist_checked() {
+            tracker.data = previous_data;
+            return Err(error);
+        }
+    }
+
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn delete_local_data(
     state: State<AppState>,
 ) -> TrackerData {
