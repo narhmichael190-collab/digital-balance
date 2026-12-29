@@ -2247,12 +2247,12 @@ function App() {
     if (!await ensureServerWalletBootstrap()) return false;
 
     const state = await getServerWalletState();
-    const shortfall = amount - state.device_reserved_remaining;
+    const pending = (dataRef.current?.wallet_outbox ?? [])
+      .filter(item => item.transaction_type === 'pending_debit')
+      .reduce((sum, item) => sum + item.amount, 0);
+    const shortfall = amount + pending - state.device_reserved_remaining;
     if (shortfall > 0) {
       const reserved = await reserveOfflineWalletAllowance(shortfall);
-      const pending = (dataRef.current?.wallet_outbox ?? [])
-        .filter(item => item.transaction_type === 'pending_debit')
-        .reduce((sum, item) => sum + item.amount, 0);
       const next = await setWalletOfflineAllowance(
         Math.max(0, reserved.device_reserved_remaining - pending),
       );
