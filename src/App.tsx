@@ -2260,9 +2260,6 @@ function App() {
       dataRef.current = next;
       return next.wallet_offline_allowance >= amount;
     }
-    const pending = (dataRef.current?.wallet_outbox ?? [])
-      .filter(item => item.transaction_type === 'pending_debit')
-      .reduce((sum, item) => sum + item.amount, 0);
     const next = await setWalletOfflineAllowance(Math.max(0, state.device_reserved_remaining - pending));
     setData(next);
     dataRef.current = next;
