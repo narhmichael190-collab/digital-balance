@@ -247,7 +247,7 @@ Therefore:
 - Explain all history-only differences. Never use `db push`, hand-edit migration history, or replay a baseline just to align timestamps.
 
 **Gate 1 — Resolve policy and compatibility**
-- Resolve the Season 1 grace boundary discrepancy.
+- [x] Season 1 grace policy: verified Focus sessions started by the deadline may complete during the 72-hour sync grace.
 - Prove old-client Season finale claim compatibility and first-device wallet import cannot duplicate the 5,000-coin grant.
 - Include the missing `award_focus_points(integer)` revoke in the verified-Focus cutover.
 - Confirm the new client preserves Wellbeing, Challenges, daily rewards, and leaderboard-exchange earning/debit paths.
@@ -408,7 +408,7 @@ The important distinction is the timestamp supplied by the caller:
 
 Therefore a verified Focus session started before the season deadline and completed during the grace window is accepted for Season 1, even though the freeze migration comment says sessions must be finished by the deadline. A session started after the deadline is not accepted for Season 1. The completion RPC separately adds lifetime leaderboard points before calling the Season helper, so a completion outside the Season 1 window still advances lifetime points while not advancing Season 1 points.
 
-The product owner approved Option 2: sessions started by the deadline may complete during the 72-hour sync grace period. The current server behaviour matches that decision. If the intended policy is “completed by the deadline; grace is only for delayed synchronization,” the server must validate a trusted server-recorded completion timestamp at/before `ends_at`. If the intended policy is “started by the deadline; completion may occur during the 72-hour grace,” update the migration comment and user-facing explanation to say that clearly. Do not use client-supplied timestamps to prove completion.
+The product owner approved Option 2: verified Focus sessions started at or before `ends_at` may complete during the 72-hour sync grace and still earn Season 1 points. Sessions started after `ends_at` do not earn Season 1 points. The current server behaviour matches this policy because `complete_verified_focus_session` passes the server-recorded `started_at` to `add_season_points`. Lifetime points are awarded separately for otherwise-valid completed sessions. The migration comment and Season page explanation have been updated to state this rule. Do not use client-supplied timestamps to prove session start or completion.
 
 
 ### Season 1 grace policy decision — approved by product owner (2026-12-29)
