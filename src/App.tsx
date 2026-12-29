@@ -2275,7 +2275,7 @@ function App() {
       const hasPendingWalletTransactions = (dataRef.current?.wallet_outbox ?? []).length > 0;
       const hasEnrolledServerWallet = dataRef.current?.wallet_server_version != null;
 
-      if (!hasPendingWalletTransactions && (isLegacyImportDevice || hasEnrolledServerWallet || !hasEnrolledServerWallet)) {
+      if (!hasPendingWalletTransactions) {
         const snapshot = await getServerWalletState();
         try {
           const reconciledData = await applyServerWalletSnapshot(
