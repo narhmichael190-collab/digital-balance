@@ -70,6 +70,7 @@ import {
   applyActivityRewardGrant,
   acknowledgeWalletOutboxTransactions,
   applyChallengeReward,
+  queueBalanceCoinExchange,
   setWalletOfflineAllowance,
   spendBalanceCoinsOffline,
   deleteLocalData,
@@ -2224,31 +2225,51 @@ function App() {
       if (!await ensureServerWalletBootstrap()) return;
       const pending = [...(dataRef.current?.wallet_outbox ?? [])];
       for (const item of pending) {
-        const result = item.transaction_type === 'pending_debit'
-          ? await applyOfflineWalletSpend({
-              transactionId: item.transaction_id,
-              amount: item.amount,
-              sourceType: item.source_type,
-              sourceId: item.source_id,
-              metadata: item.metadata,
-            })
-          : await applyOfflineWalletCredit({
-              transactionId: item.transaction_id,
-              amount: item.amount,
-              sourceType: item.source_type as 'focus_session' | 'wellbeing_completion' | 'challenge_reward',
-              sourceId: item.source_id,
-              metadata: item.metadata,
-            });
+        let reservedRemaining: number;
+        let exchangedPoints: number | null = null;
+
+        if (item.transaction_type === 'pending_debit') {
+          const result = await applyOfflineWalletSpend({
+            transactionId: item.transaction_id,
+            amount: item.amount,
+            sourceType: item.source_type,
+            sourceId: item.source_id,
+            metadata: item.metadata,
+          });
+          reservedRemaining = result.device_reserved_remaining;
+        } else if (item.transaction_type === 'pending_credit') {
+          const result = await applyOfflineWalletCredit({
+            transactionId: item.transaction_id,
+            amount: item.amount,
+            sourceType: item.source_type as 'focus_session' | 'wellbeing_completion' | 'challenge_reward',
+            sourceId: item.source_id,
+            metadata: item.metadata,
+          });
+          reservedRemaining = result.device_reserved_remaining;
+        } else if (item.transaction_type === 'pending_exchange') {
+          exchangedPoints = await exchangeBalanceCoinsForPoints(item.amount, item.transaction_id);
+          const state = await getServerWalletState();
+          reservedRemaining = state.device_reserved_remaining;
+        } else {
+          console.warn('Unknown wallet outbox transaction type; leaving it queued:', item.transaction_type);
+          continue;
+        }
 
         const acknowledged = await acknowledgeWalletOutboxTransactions([item.transaction_id]);
         const remainingPendingDebits = acknowledged.wallet_outbox
           .filter(entry => entry.transaction_type === 'pending_debit')
           .reduce((sum, entry) => sum + entry.amount, 0);
         const next = await setWalletOfflineAllowance(
-          Math.max(0, result.device_reserved_remaining - remainingPendingDebits),
+          Math.max(0, reservedRemaining - remainingPendingDebits),
         );
         setData(next);
         dataRef.current = next;
+
+        if (exchangedPoints !== null) {
+          setNotice('Exchange complete — ' + item.amount.toLocaleString() + ' Balance Coins became ' + exchangedPoints.toLocaleString() + ' leaderboard points.');
+          void refreshLeaderboard();
+          void refreshSeasonProgress();
+        }
       }
     } catch (error) {
       console.warn('Pending offline wallet transactions will retry:', error);
@@ -3152,40 +3173,39 @@ function App() {
       return;
     }
     const amount=Math.floor(Number(coins));
-    if(!Number.isFinite(amount)||amount<10||amount%10!==0){
-      setNotice('Choose a Balance Coin amount in multiples of 10.');
+    if(!Number.isFinite(amount)||amount<10||amount>3000||amount%10!==0){
+      setNotice('Choose a Balance Coin amount from 10 to 3,000 in multiples of 10.');
       return;
     }
     if(amount>data.settings.coins){
-      setNotice(`You need ${(amount-data.settings.coins).toLocaleString()} more Balance Coins.`);
+      setNotice('You need ' + (amount-data.settings.coins).toLocaleString() + ' more Balance Coins.');
       return;
     }
-    let coinsDebited=false;
     try{
-      const debitedData=await spendBalanceCoins(amount);
-      coinsDebited=true;
-      setData(debitedData);
-      const points=await exchangeBalanceCoinsForPoints(amount,crypto.randomUUID());
-      setNotice(`Exchange complete - ${amount.toLocaleString()} Balance Coins became ${points.toLocaleString()} leaderboard points.`);
-      void refreshLeaderboard();
-      void refreshSeasonProgress();
-    }catch(error){
-      console.error('Balance Coin exchange failed:',error);
-      if(coinsDebited){
-        try{setData(await refundBalanceCoins(amount));}
-        catch(refundError){
-          console.error('Balance Coin exchange rollback failed:',refundError);
-          setNotice('The exchange could not be confirmed and your Balance Coins could not be restored. Please contact support before trying again.');
-          return;
-        }
+      if(!await ensureServerWalletBootstrap()){
+        setNotice('Your server wallet is not ready on this device yet. Your Balance Coins have not been changed.');
+        return;
       }
+      const exchangeId=crypto.randomUUID();
+      const queued=await queueBalanceCoinExchange(amount,exchangeId);
+      setData(queued);
+      dataRef.current=queued;
+      await syncPendingWalletSpends();
+
+      const stillPending=dataRef.current?.wallet_outbox.some(item=>item.transaction_id===exchangeId) ?? true;
+      if(stillPending){
+        setNotice('Your exchange is safely queued. The coins are held locally and the exchange will retry when the server confirms it.');
+      }else{
+        void refreshLeaderboard();
+        void refreshSeasonProgress();
+      }
+    }catch(error){
+      console.error('Balance Coin exchange could not be queued:',error);
       const failureMessage = typeof error==='string'
         ? error
         : error&&typeof error==='object'&&'message' in error&&typeof error.message==='string'
           ? error.message
-          : error&&typeof error==='object'&&'details' in error&&typeof error.details==='string'
-            ? error.details
-            : 'Could not exchange Balance Coins right now.';
+          : 'Could not queue this Balance Coin exchange.';
       setNotice(failureMessage);
     }
   }
