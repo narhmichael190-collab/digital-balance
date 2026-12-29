@@ -2795,7 +2795,14 @@ fn complete_wellbeing_activity(
         tracker.wellbeing_records.drain(0..drain);
     }
 
-    tracker.persist();
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        tracker.wellbeing_active = Some(active);
+        if let Some(index) = tracker.wellbeing_records.iter().rposition(|r| r.completed_at == record.completed_at && r.id == record.id) {
+            tracker.wellbeing_records.remove(index);
+        }
+        return Err(error);
+    }
 
     Ok(serde_json::json!({
         "record": record,
@@ -2973,6 +2980,59 @@ mod diagnostics_persistence_tests {
 #[cfg(test)]
 mod tracker_persistence_tests {
     use super::*;
+
+    #[test]
+    fn legacy_tracker_json_defaults_missing_wallet_outbox_and_focus_ids() {
+        let legacy = serde_json::json!({
+            "sessions": [],
+            "focus_sessions": [{
+                "minutes": 25,
+                "points": 25,
+                "coins": 50,
+                "completed_at": "2026-01-01T00:00:00Z",
+                "mode": "Casual"
+            }],
+            "current_app": null,
+            "current_exe": null,
+            "current_category": null,
+            "current_session_secs": 0,
+            "tracking_paused": false,
+            "applied_activity_reward_grants": [],
+            "settings": AppSettings::default()
+        });
+        let parsed: TrackerData = serde_json::from_value(legacy)
+            .expect("legacy tracker data should remain readable");
+        assert!(parsed.wallet_outbox.is_empty());
+        assert_eq!(parsed.focus_sessions[0].id, "");
+    }
+
+    #[test]
+    fn wallet_outbox_survives_atomic_tracker_persistence() {
+        let directory = std::env::temp_dir().join(format!(
+            "liba-bilancia-wallet-outbox-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_millis()
+        ));
+        fs::create_dir_all(&directory).expect("test directory should be created");
+        let path = directory.join("digital-balance.json");
+        let mut data = TrackerData::default();
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-wallet-transaction-0001".into(),
+            transaction_type: "pending_credit".into(),
+            source_type: "focus_session".into(),
+            source_id: "test-wallet-transaction-0001".into(),
+            amount: 50,
+            created_at: "2026-01-01T00:00:00Z".into(),
+        });
+        persist_tracker_data_atomically(&path, &data)
+            .expect("wallet outbox should persist atomically");
+        let reopened: TrackerData = serde_json::from_slice(
+            &fs::read(&path).expect("wallet file should be readable")
+        ).expect("wallet outbox should deserialize");
+        assert_eq!(reopened.wallet_outbox.len(), 1);
+        assert_eq!(reopened.wallet_outbox[0].amount, 50);
+        let _ = fs::remove_dir_all(directory);
+    }
 
     #[test]
     fn atomic_tracker_persist_replaces_existing_file_with_valid_json() {
