@@ -76,6 +76,7 @@ export type TrackerData = {
   wallet_offline_allowance: number;
   wallet_owner_user_id: string | null;
   wallet_device_blocked_user_id: string | null;
+  wallet_server_version: number | null;
   wellbeing_records: WellbeingRecord[];
   current_app: string | null;
   current_exe: string | null;
