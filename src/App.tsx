@@ -53,6 +53,7 @@ import {
   CURRENT_SEASON_FINALE_COINS,
   claimCurrentSeasonReward,
   exchangeBalanceCoinsForPoints,
+  getWalletDeviceId,
   updateProfileEquippedFrame,
 } from './lib/supabase';
 import {
@@ -163,15 +164,8 @@ function clearPendingDailyFocusTarget(userId: string) {
   try { localStorage.removeItem(pendingDailyFocusTargetStorageKey(userId)); } catch {}
 }
 
-const ACTIVITY_REWARD_DEVICE_KEY = 'liba-bilancia:activity-reward-device:v1';
 function getActivityRewardDeviceId() {
-  const existing = localStorage.getItem(ACTIVITY_REWARD_DEVICE_KEY);
-  if (existing) return existing;
-  const created = typeof crypto.randomUUID === 'function'
-    ? crypto.randomUUID()
-    : Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
-  localStorage.setItem(ACTIVITY_REWARD_DEVICE_KEY, created);
-  return created;
+  return getWalletDeviceId();
 }
 const modes: AppMode[] = ['Casual', 'Smart', 'Deep Focus'];
 
