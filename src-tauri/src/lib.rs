@@ -185,6 +185,8 @@ pub struct WalletOutboxItem {
     pub source_id: String,
     pub amount: u32,
     pub created_at: String,
+    #[serde(default)]
+    pub metadata: serde_json::Value,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -2214,6 +2216,12 @@ fn complete_focus_session(
         return Err("Invalid Focus reward transaction ID.".into());
     }
 
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id)
+        || tracker.data.focus_sessions.iter().any(|item| item.id == transaction_id)
+    {
+        return Err("This Focus reward transaction has already been recorded.".into());
+    }
+
     let safe_minutes = minutes.clamp(5, 480);
     let recent_streak =
         tracker.data.focus_sessions.iter().rev().take(7).count() as u32;
@@ -2255,6 +2263,11 @@ fn complete_focus_session(
             source_id: transaction_id,
             amount: coins,
             created_at: Utc::now().to_rfc3339(),
+            metadata: serde_json::json!({
+                "minutes": safe_minutes,
+                "points": points,
+                "mode": mode,
+            }),
         });
     }
 
@@ -2726,6 +2739,10 @@ fn complete_wellbeing_activity(
         return Err("Invalid wellbeing reward transaction ID.".into());
     }
 
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Err("This wellbeing reward transaction has already been recorded.".into());
+    }
+
     let Some(active) = tracker.wellbeing_active.clone() else {
         return Err(
             "No wellbeing activity is running.".into()
@@ -2785,6 +2802,10 @@ fn complete_wellbeing_activity(
             source_id: format!("{}:{}", active.id, transaction_id),
             amount: coins,
             created_at: record.completed_at.clone(),
+            metadata: serde_json::json!({
+                "activity_id": active.id,
+                "duration_secs": duration,
+            }),
         });
     }
     tracker.wellbeing_active = None;
@@ -3023,6 +3044,7 @@ mod tracker_persistence_tests {
             source_id: "test-wallet-transaction-0001".into(),
             amount: 50,
             created_at: "2026-01-01T00:00:00Z".into(),
+            metadata: serde_json::json!({"minutes": 25, "mode": "Casual"}),
         });
         persist_tracker_data_atomically(&path, &data)
             .expect("wallet outbox should persist atomically");
