@@ -7,6 +7,7 @@ export async function getProtectionApps() { return invoke<RunningApp[]>('get_pro
 export async function saveSettings(settings: AppSettings) { return invoke<TrackerData>('save_settings', { settings }); }
 export async function applyActivityRewardGrant(grantId: string, coins: number) { return invoke<TrackerData>('apply_activity_reward_grant', { grantId, coins }); }
 export async function applyChallengeReward(transactionId: string, challengeId: string, challengeType: string, amount: number) { return invoke<TrackerData>('apply_challenge_reward', { transactionId, challengeId, challengeType, amount }); }
+export async function cancelPendingWalletExchange(transactionId: string) { return invoke<TrackerData>('cancel_pending_wallet_exchange', { transactionId }); }
 export async function queueBalanceCoinExchange(amount: number, transactionId: string) { return invoke<TrackerData>('queue_balance_coin_exchange', { amount, transactionId }); }
 export async function acknowledgeWalletOutboxTransactions(transactionIds: string[]) { return invoke<TrackerData>('acknowledge_wallet_outbox_transactions', { transactionIds }); }
 export async function setWalletOfflineAllowance(amount: number) { return invoke<TrackerData>('set_wallet_offline_allowance', { amount }); }
