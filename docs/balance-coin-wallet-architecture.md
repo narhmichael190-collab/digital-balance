@@ -112,3 +112,6 @@ Leaderboard points remain a separate balance. The coin-to-points exchange must d
 - Failed local persistence rolls back the in-memory wallet change and reports an error; outbox entries are only removable through an explicit acknowledgement command intended to be called after server acceptance.
 - Legacy tracker JSON defaults the new outbox to empty and legacy Focus session IDs to empty strings. Rust unit tests cover legacy deserialization and outbox persistence.
 - The client has not yet synced these outbox entries to Supabase. No spending, reward, or ownership UI path has been switched to the server wallet yet. Existing local wallet behavior remains active until the complete sync and reconciliation flow is implemented and tested.
+
+- Typed Supabase client wrappers now expose device registration, wallet state reads, offline allowance reservation, offline spend application and online spend. The wallet shares the existing stable activity-reward device UUID, avoiding a second device identity.
+- These wrappers are groundwork only: they are not yet called by purchase/exchange flows, and no existing local coin balance is overwritten or imported.
