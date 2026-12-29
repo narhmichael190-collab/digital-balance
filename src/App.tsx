@@ -2519,23 +2519,49 @@ function App() {
         }
       }
 
-      if (!syncFailed && (dataRef.current?.wallet_outbox ?? []).length === 0) {
-        const [snapshot, importStatus] = await Promise.all([
-          getServerWalletState(),
-          getLegacyWalletImportStatus(),
-        ]);
-        const reconciledData = await applyServerWalletSnapshot(
-          user.id,
-          snapshot.account_balance,
-          snapshot.wallet_version,
-          importStatus?.imported_device_id === getWalletDeviceId(),
-        );
-        setData(reconciledData);
-        dataRef.current = reconciledData;
+      if (!syncFailed
+          && (dataRef.current?.wallet_outbox ?? []).length === 0
+          && !activityRewardDeliveryInFlightRef.current
+          && !seasonRewardDeliveryInFlightRef.current
+          && !activityRewardDeliveryRequestedRef.current
+          && !seasonRewardDeliveryRequestedRef.current) {
+        let rewardCreditsSynced = true;
         try {
-          await syncWalletPurchaseInventory();
-        } catch (inventoryError) {
-          console.warn('Could not refresh purchased reward ownership yet:', inventoryError);
+          await syncDeliveredActivityRewardCredits();
+        } catch (walletError) {
+          rewardCreditsSynced = false;
+          console.warn('Activity reward wallet credits must sync before refreshing the balance:', walletError);
+        }
+        try {
+          await syncDeliveredSeasonRewardGrants();
+        } catch (walletError) {
+          rewardCreditsSynced = false;
+          console.warn('Season reward wallet credits must sync before refreshing the balance:', walletError);
+        }
+
+        if (rewardCreditsSynced
+            && !activityRewardDeliveryInFlightRef.current
+            && !seasonRewardDeliveryInFlightRef.current
+            && !activityRewardDeliveryRequestedRef.current
+            && !seasonRewardDeliveryRequestedRef.current
+            && (dataRef.current?.wallet_outbox ?? []).length === 0) {
+          const [snapshot, importStatus] = await Promise.all([
+            getServerWalletState(),
+            getLegacyWalletImportStatus(),
+          ]);
+          const reconciledData = await applyServerWalletSnapshot(
+            user.id,
+            snapshot.account_balance,
+            snapshot.wallet_version,
+            importStatus?.imported_device_id === getWalletDeviceId(),
+          );
+          setData(reconciledData);
+          dataRef.current = reconciledData;
+          try {
+            await syncWalletPurchaseInventory();
+          } catch (inventoryError) {
+            console.warn('Could not refresh purchased reward ownership yet:', inventoryError);
+          }
         }
       }
     } catch (error) {
@@ -3037,6 +3063,8 @@ function App() {
       if (activityRewardDeliveryRequestedRef.current) {
         activityRewardDeliveryRequestedRef.current = false;
         void syncPendingActivityRewardGrants();
+      } else if (user && supabase && isOnline) {
+        void syncPendingWalletSpends();
       }
     }
   }
@@ -3079,6 +3107,8 @@ function App() {
       if (seasonRewardDeliveryRequestedRef.current) {
         seasonRewardDeliveryRequestedRef.current = false;
         void syncPendingSeasonWalletRewardGrants();
+      } else if (user && supabase && isOnline) {
+        void syncPendingWalletSpends();
       }
     }
   }
