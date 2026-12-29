@@ -2774,9 +2774,16 @@ function App() {
     // rather than prematurely consuming the restore attempt as a guest.
     if (!data || !authReady || focusDraftRestoredRef.current) return;
     const draft = readFocusDraft(user?.id, offlineProfile?.id);
+    if (!draft) {
+      // Keep the interruption marker until a matching draft is available.
+      focusDraftRestoredRef.current = true;
+      return;
+    }
     const resumePending = consumeFocusResumePending(user?.id, offlineProfile?.id);
     focusDraftRestoredRef.current = true;
-    if (!draft || !resumePending) return;
+    // A verified server session ID is itself evidence of a resumable session.
+    // This covers Tauri shutdown paths where beforeunload does not fire.
+    if (!resumePending && !draft.sessionId) return;
 
     setFocusMinutes(draft.minutes);
     setFocusRemaining(draft.remaining);
