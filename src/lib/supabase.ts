@@ -25,6 +25,121 @@ export const supabase: SupabaseClient | null = supabaseConfigured
     })
   : null;
 
+
+export type ServerWalletState = {
+  account_balance: number;
+  wallet_version: number;
+  device_reserved_remaining: number;
+};
+
+const WALLET_DEVICE_STORAGE_KEY = 'liba-bilancia:activity-reward-device:v1';
+
+export function getWalletDeviceId(): string {
+  const existing = localStorage.getItem(WALLET_DEVICE_STORAGE_KEY);
+  if (existing) return existing;
+  const created = typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem(WALLET_DEVICE_STORAGE_KEY, created);
+  return created;
+}
+
+export async function registerWalletDevice(deviceLabel = 'Liba Bilancia desktop'): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.rpc('wallet_register_device', {
+    p_device_id: getWalletDeviceId(),
+    p_device_label: deviceLabel.slice(0, 80),
+  });
+  if (error) throw error;
+}
+
+export async function getServerWalletState(): Promise<ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_get_state', {
+    p_device_id: getWalletDeviceId(),
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row.account_balance !== 'number' && typeof row.account_balance !== 'string') {
+    throw new Error('The server returned an invalid wallet state.');
+  }
+  return {
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function reserveOfflineWalletAllowance(amount: number): Promise<ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_reserve_offline_allowance', {
+    p_device_id: getWalletDeviceId(),
+    p_amount: amount,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the offline allowance.');
+  return {
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function applyOfflineWalletSpend(input: {
+  transactionId: string;
+  amount: number;
+  sourceType: string;
+  sourceId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ applied: boolean } & ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_apply_offline_spend', {
+    p_device_id: getWalletDeviceId(),
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the offline spend result.');
+  return {
+    applied: Boolean(row.applied),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function spendServerWalletOnline(input: {
+  transactionId: string;
+  amount: number;
+  sourceType: string;
+  sourceId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ applied: boolean } & ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_spend_online', {
+    p_device_id: getWalletDeviceId(),
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the online spend result.');
+  return {
+    applied: Boolean(row.applied),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.unreserved_balance ?? row.device_reserved_remaining ?? 0),
+  };
+}
+
 const AUTH_REDIRECT_URL = 'digitalbalance://auth/callback';
 
 export async function signInWithAzure() {
