@@ -2190,6 +2190,7 @@ function App() {
   }
 
   function walletOwnerMatchesCurrentUser(): boolean {
+    if (user?.id && walletBootstrapBlockedUserRef.current === user.id) return false;
     const owner = dataRef.current?.wallet_owner_user_id ?? data?.wallet_owner_user_id ?? null;
     return !owner || (!!user?.id && owner === user.id);
   }
