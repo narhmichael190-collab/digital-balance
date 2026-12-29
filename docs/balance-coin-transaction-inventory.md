@@ -65,3 +65,14 @@ This provides strong accounting and replay protection, but a compromised client 
 - Native Rust purchase validation now recognises every current UI-listed profile frame, Focus effect, and Focus alarm at the displayed price. Added Rust unit tests for all 44 paid/free non-theme catalogue entries and theme price boundaries.
 - Removed unused generic local spend/refund Tauri commands and wrappers. The current React app had no call sites for them.
 - Server-side price validation and atomic purchase receipts remain unimplemented; the database still accepts a client-supplied amount for wallet debits. Do not treat this cleanup as closing the purchase security blocker.
+
+
+## Server-validated catalogue purchases (2026-12-29)
+
+- Paid Vault purchases and Journal cosmetic purchases now use a database-owned catalogue price allowlist through `wallet_catalog_price`; RPCs reject unknown IDs and mismatched client prices.
+- Successful purchases atomically create a wallet debit ledger entry and a `wallet_purchase_receipts` ownership row. Vault rewards are account-wide; Journal cosmetics are device-scoped, matching the current UI/localStorage ownership model.
+- Existing matching purchase ledger rows were backfilled into receipts where the device is still registered and the ledger amount matches the canonical price.
+- Duplicate account-owned Vault purchases are acknowledged with `already_owned=true` and do not debit the server wallet or consume escrow. The client removes/refunds the corresponding local pending debit and reconciles its allowance from the server response.
+- `wallet_get_purchase_inventory(device_id)` exposes the account-owned Vault receipts and that device's Journal cosmetics. The app does not yet merge this inventory on another device because first-device-only legacy wallet bootstrap remains a separate blocker.
+- Testing-only SQL verification passed with all changes rolled back: canonical prices matched all 100 themes, 44 frame/effect/alarm entries and 36 Journal cosmetics; first purchase and idempotent retry; cross-device duplicate Vault no-double-charge; device-scoped Journal purchases; rejection of wrong prices and unknown IDs; and inventory visibility. The previous live Nebula Core Common purchase was correctly discovered by the receipt backfill.
+- These migrations are applied only to Digital Balance Testing, never production. Local Windows build/Rust tests and authenticated app-level duplicate-purchase testing are still pending.
