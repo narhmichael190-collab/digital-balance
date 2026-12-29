@@ -2207,6 +2207,26 @@ fn set_tracking_paused(
     tracker.current_data()
 }
 
+fn wallet_owner_matches_user(
+    data: &mut TrackerData,
+    wallet_user_id: Option<&str>,
+) -> Result<bool, String> {
+    match (data.wallet_owner_user_id.as_deref(), wallet_user_id) {
+        (Some(owner), Some(user_id)) => Ok(owner == user_id),
+        (Some(_), None) => Ok(false),
+        (None, Some(user_id)) => {
+            if user_id.len() != 36
+                || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+            {
+                return Err("Invalid wallet account identifier.".into());
+            }
+            data.wallet_owner_user_id = Some(user_id.to_string());
+            Ok(true)
+        }
+        (None, None) => Ok(true),
+    }
+}
+
 #[tauri::command]
 fn complete_focus_session(
     _app: AppHandle,
@@ -2214,7 +2234,7 @@ fn complete_focus_session(
     minutes: u32,
     mode: String,
     transaction_id: String,
-    wallet_owner_matches: bool,
+    wallet_user_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let mut tracker = state
         .0
@@ -2245,6 +2265,8 @@ fn complete_focus_session(
         "Casual" => safe_minutes,
         _ => safe_minutes.saturating_mul(3).saturating_add(1) / 2,
     };
+    let previous_data = tracker.data.clone();
+    let wallet_owner_matches = wallet_owner_matches_user(&mut tracker.data, wallet_user_id.as_deref())?;
     let coins = if wallet_owner_matches {
         points.saturating_mul(2).saturating_add(recent_streak.saturating_mul(5))
     } else {
@@ -2257,7 +2279,6 @@ fn complete_focus_session(
         _ => AppMode::Smart,
     };
 
-    let previous_data = tracker.data.clone();
     tracker.data.focus_sessions.push(FocusSession {
         id: transaction_id.clone(),
         minutes: safe_minutes,
@@ -2762,7 +2783,7 @@ fn cancel_wellbeing_activity(
 fn complete_wellbeing_activity(
     state: State<AppState>,
     transaction_id: String,
-    wallet_owner_matches: bool,
+    wallet_user_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let mut tracker = state
         .0
@@ -2818,6 +2839,8 @@ fn complete_wellbeing_activity(
         );
     }
 
+    let previous_data = tracker.data.clone();
+    let wallet_owner_matches = wallet_owner_matches_user(&mut tracker.data, wallet_user_id.as_deref())?;
     let coins = if wallet_owner_matches { wellbeing_coins(duration) } else { 0 };
 
     let record = WellbeingRecord {
@@ -2827,7 +2850,6 @@ fn complete_wellbeing_activity(
         coins,
     };
 
-    let previous_data = tracker.data.clone();
     tracker.data.wellbeing_records.push(record.clone());
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
@@ -2878,7 +2900,7 @@ fn apply_challenge_reward(
     challenge_id: String,
     challenge_type: String,
     amount: u32,
-    wallet_owner_matches: bool,
+    wallet_user_id: Option<String>,
 ) -> Result<TrackerData, String> {
     let expected = match challenge_type.as_str() {
         "two-strong-sessions" => 80,
@@ -2903,10 +2925,6 @@ fn apply_challenge_reward(
         return Err("Invalid challenge reward transaction.".into());
     }
 
-    if !wallet_owner_matches {
-        return Err("This device's Balance Coin wallet belongs to a different signed-in account. Switch to the original account to claim this reward.".into());
-    }
-
     let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
     if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id) {
         return Ok(tracker.current_data());
@@ -2916,6 +2934,9 @@ fn apply_challenge_reward(
     }
 
     let previous_data = tracker.data.clone();
+    if !wallet_owner_matches_user(&mut tracker.data, wallet_user_id.as_deref())? {
+        return Err("This device's Balance Coin wallet belongs to a different signed-in account. Switch to the original account to claim this reward.".into());
+    }
     tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(amount);
     tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
     if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
