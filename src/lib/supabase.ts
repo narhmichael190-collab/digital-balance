@@ -579,6 +579,39 @@ export async function setDailyFocusRewardTarget(dailyFocusTargetMinutes: number,
 
 export type ActivityRewardGrant = { grant_id: string; action: string; amount: number };
 
+export type SeasonWalletRewardGrant = { grant_id: string; kind: string; amount: number };
+
+export async function reserveSeasonWalletRewardGrants(deviceId: string): Promise<SeasonWalletRewardGrant[]> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('reserve_reward_grants', { p_device: deviceId });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
+    grant_id: String(row.grant_id),
+    kind: String(row.kind),
+    amount: Number(row.amount),
+  }));
+}
+
+export async function commitSeasonWalletRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('commit_reward_delivery', {
+    p_grant: grantId,
+    p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function confirmSeasonWalletRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('confirm_reward_delivery', {
+    p_grant: grantId,
+    p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
 export async function reserveActivityRewardGrants(deviceId: string): Promise<ActivityRewardGrant[]> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const { data, error } = await supabase.rpc('reserve_activity_reward_grants', { p_device: deviceId });
