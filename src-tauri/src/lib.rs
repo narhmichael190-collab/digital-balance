@@ -2865,6 +2865,72 @@ fn complete_wellbeing_activity(
 }
 
 #[tauri::command]
+fn apply_challenge_reward(
+    state: State<AppState>,
+    transaction_id: String,
+    challenge_id: String,
+    challenge_type: String,
+    amount: u32,
+) -> Result<TrackerData, String> {
+    let expected = match challenge_type.as_str() {
+        "two-strong-sessions" => 80,
+        "three-sessions-today" => 90,
+        "ninety-minutes-today" => 110,
+        "sixty-minutes-today" => 75,
+        "streak-builder" => 120,
+        "five-day-streak" => 180,
+        "five-days-week" => 200,
+        "three-sessions-week" => 100,
+        "five-sessions-week" => 130,
+        "one-eighty-minutes-week" => 160,
+        "ten-sessions-week" => 220,
+        "two-hours-today" => 150,
+        _ => return Err("Unknown challenge reward.".into()),
+    };
+    if amount != expected
+        || transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || challenge_id.is_empty() || challenge_id.len() > 160
+    {
+        return Err("Invalid challenge reward transaction.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id) {
+        return Ok(tracker.current_data());
+    }
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Ok(tracker.current_data());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(amount);
+    tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
+    if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
+        let drain = tracker.data.applied_wallet_credit_transactions.len() - 5000;
+        tracker.data.applied_wallet_credit_transactions.drain(0..drain);
+    }
+    tracker.data.wallet_outbox.push(WalletOutboxItem {
+        transaction_id,
+        transaction_type: "pending_credit".into(),
+        source_type: "challenge_reward".into(),
+        source_id: challenge_id.clone(),
+        amount,
+        created_at: Utc::now().to_rfc3339(),
+        metadata: serde_json::json!({
+            "challenge_type": challenge_type,
+            "challenge_id": challenge_id,
+        }),
+    });
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
 fn set_wallet_offline_allowance(
     state: State<AppState>,
     amount: u32,
@@ -3436,6 +3502,7 @@ pub fn run() {
             cancel_wellbeing_activity,
             complete_wellbeing_activity,
             acknowledge_wallet_outbox_transactions,
+            apply_challenge_reward,
             set_wallet_offline_allowance,
             spend_balance_coins_offline,
             delete_local_data,
