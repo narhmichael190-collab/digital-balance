@@ -2234,7 +2234,7 @@ function App() {
           : await applyOfflineWalletCredit({
               transactionId: item.transaction_id,
               amount: item.amount,
-              sourceType: item.source_type as 'focus_session' | 'wellbeing_completion',
+              sourceType: item.source_type as 'focus_session' | 'wellbeing_completion' | 'challenge_reward',
               sourceId: item.source_id,
               metadata: item.metadata,
             });
