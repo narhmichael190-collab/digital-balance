@@ -36,23 +36,40 @@ async function load(seasonId = 'season-01-first-light'): Promise<{ userId: strin
   if (!session) return null;
   const [tracker, wellbeing] = await Promise.all([getTrackerData(), invoke<{ completedAt: string }[]>('get_wellbeing_records')]);
   let summaryWarning: string | null = null;
-  // Submit the current season's own device summary. Historical replay never rewrites
-  // another season's summary or replaces it with an empty local dataset.
-  const { data: activeSeason, error: seasonError } = await supabase
-    .from('seasons').select('id,starts_at,ends_at')
-    .lte('starts_at', new Date().toISOString()).gte('ends_at', new Date().toISOString())
-    .order('starts_at', { ascending: false }).limit(1).maybeSingle();
+  // Postgres intervals may arrive as "72:00:00" or "3 days 00:00:00".
+  // Parse the configured grace per season instead of hardcoding its duration.
+  const intervalMilliseconds = (value: string) => {
+    const text = value.trim();
+    const clock = text.match(/(\\d+):(\\d{2}):(\\d{2}(?:\\.\\d+)?)/);
+    const days = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+days?/i);
+    const hours = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+hours?/i);
+    const minutes = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+minutes?/i);
+    const seconds = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+seconds?/i);
+    return (Number(days?.[1] ?? 0) * 86400
+      + Number(hours?.[1] ?? 0) * 3600
+      + Number(minutes?.[1] ?? 0) * 60
+      + Number(seconds?.[1] ?? 0)
+      + (clock ? Number(clock[1]) * 3600 + Number(clock[2]) * 60 + Number(clock[3]) : 0)) * 1000;
+  };
+  // Submit to every season still inside its own sync-grace window. This matters
+  // when a new season starts before the previous season's grace period expires.
+  const { data: seasons, error: seasonError } = await supabase
+    .from('seasons').select('id,starts_at,ends_at,sync_grace')
+    .lte('starts_at', new Date().toISOString())
+    .order('starts_at', { ascending: false });
   if (seasonError) throw seasonError;
-  if (activeSeason) {
-    const summary = buildSeasonSummary(tracker.focus_sessions, wellbeing, activeSeason.starts_at, activeSeason.ends_at);
-    if (Object.keys(summary.days).length || summary.wellbeingBreaks) {
-      const { data: accepted, error } = await supabase.rpc('submit_season_summary', {
-        p_season_id: activeSeason.id, p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks
-      });
-      if (error) throw error;
-      if (accepted === false) {
-        summaryWarning = 'This device’s activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included. Your server-recorded Season Points and ranking are unaffected.';
-      }
+  const now = Date.now();
+  for (const season of seasons ?? []) {
+    const graceDeadline = Date.parse(season.ends_at) + intervalMilliseconds(season.sync_grace);
+    if (!Number.isFinite(graceDeadline) || now > graceDeadline) continue;
+    const summary = buildSeasonSummary(tracker.focus_sessions, wellbeing, season.starts_at, season.ends_at);
+    if (!Object.keys(summary.days).length && !summary.wellbeingBreaks) continue;
+    const { data: accepted, error } = await supabase.rpc('submit_season_summary', {
+      p_season_id: season.id, p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks
+    });
+    if (error) throw error;
+    if (accepted === false) {
+      summaryWarning = 'This device’s activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included. Your server-recorded Season Points and ranking are unaffected.';
     }
   }
   if (seasonId === 'season-01-first-light') {
