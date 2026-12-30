@@ -463,3 +463,21 @@ The current client source calls only the two-argument exchange overload and retr
 - The old-client one-argument exchange path now fails safely with an upgrade message; older clients must update to exchange again. The current two-argument path remains authorized and unchanged.
 
 No Production schema, data, grants, balances, reward claims, or migration history were changed.
+
+
+## Season finale old-client compatibility correction — 2026-12-30
+
+The shared claim-RPC issue has been corrected in the feature branch and Testing:
+
+- `claim_season_reward(text)` remains the legacy contract. It marks the reward claimed and returns 5,000 coins for the old client to add to its local wallet. It does **not** set the wallet-grant flag, so the finale trigger does not create a second server grant.
+- New clients now call `claim_season_reward_with_wallet(text)`. This wallet-aware RPC performs the same eligibility/one-time claim checks, sets a transaction-local flag, and updates `season_progress`. The finale trigger creates the 5,000-coin server grant only for this new flow.
+- The trigger's grant insertion is now conditional on that transaction-local flag. This prevents a legacy client's local 5,000-coin credit from being replayed as a second server grant during later wallet bootstrap.
+- Testing now includes both RPC signatures. The current feature-branch client has been changed to use only the wallet-aware RPC.
+
+Repository migration files added:
+- `20261230140000_wallet_aware_season_finale_claim.sql`
+- `20261230150000_restore_legacy_season_claim_for_compatibility.sql`
+
+These were applied to Testing only. The pre-existing Production finale claim remains a separate account-level reconciliation case; no grant or correction was issued there. Before Production cutover, validate the old-client/new-client claim paths and first-device import against a production-equivalent clone or controlled synthetic account, with transaction rollback and no real account credits.
+
+The latest branch CI run must be checked after the final source commit; do not treat earlier in-progress/cancelled runs as passing.
