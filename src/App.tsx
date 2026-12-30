@@ -3427,18 +3427,23 @@ function App() {
   async function startFocus() {
     if(activitySession){ setNotice('Finish the current wellbeing activity before starting Focus.'); return; }
     if(!data)return;
-    const nextRemaining = focusRemaining > 0 ? Math.min(focusMinutes * 60, focusRemaining) : focusMinutes * 60;
+    let nextRemaining = focusRemaining > 0 ? Math.min(focusMinutes * 60, focusRemaining) : focusMinutes * 60;
 
     // A server session is created only for a fresh, signed-in, online session.
-    // Existing session IDs are resumed after a pause or app restart.
+    // Existing session IDs are resumed after a pause or app restart. The server's
+    // verified remaining time is authoritative because stale recovery deliberately
+    // discards the interval after the last heartbeat.
     if (user && supabase && isOnline) {
       try {
         let previousSessionRejected = false;
         if (verifiedFocusSessionIdRef.current) {
           const resumed = await resumeVerifiedFocusSession(verifiedFocusSessionIdRef.current);
-          if (!resumed) {
+          if (!resumed.resumed) {
             verifiedFocusSessionIdRef.current = null;
             previousSessionRejected = true;
+          } else if (resumed.remainingSeconds !== null) {
+            nextRemaining = Math.max(0, Math.min(focusMinutes * 60, resumed.remainingSeconds));
+            setFocusRemaining(nextRemaining);
           }
         }
         if (!verifiedFocusSessionIdRef.current && nextRemaining === focusMinutes * 60) {
