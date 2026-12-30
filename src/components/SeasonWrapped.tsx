@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { Component, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '../lib/supabase';
 import { getTrackerData } from '../lib/tauri';
@@ -62,7 +62,7 @@ function slidesFor(d: Wrapped): Slide[] {
   if (d.rank != null) slides.push({ kind: 'standing', kicker: 'YOUR STANDING', big: `#${d.rank}`, title: `of ${many(d.players ?? 0, 'player')}`, lines: ['Final Season 01 ranking'] });
   slides.push({ kind: 'gift', kicker: 'YOUR FIRST LIGHT', big: '✦', title: d.reward_claimed ? 'The First Light cache is yours' : reached ? 'Your cache is waiting' : 'Thank you for being here',
     lines: [d.reward_claimed ? 'Claimed and counted.' : reached ? 'Open it on the Season page.' : 'You were part of the very first season.'] });
-  slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '02', title: 'Second Light', lines: ['Season 2 starts 1 February 2027, 00:00 UTC.', 'Your next chapter starts soon.'] });
+  slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '02', title: 'Second Light', lines: ['Season 2 starts 31 December 2026, 23:59:59 UTC.', 'Your next chapter starts soon.'] });
   return slides;
 }
 
@@ -127,6 +127,8 @@ function Story() {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState('');
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const firstFocusRef = useRef<HTMLButtonElement>(null);
   const data = preview ? SAMPLE : result?.data;
 
   useEffect(() => {
@@ -157,6 +159,18 @@ function Story() {
     setPreview(false);
   };
 
+  // Put focus inside the story when it opens, keep keyboard navigation inside,
+  // and return focus to the control that opened it when it closes.
+  useEffect(() => {
+    if (!open) return;
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const frame = requestAnimationFrame(() => firstFocusRef.current?.focus());
+    return () => {
+      cancelAnimationFrame(frame);
+      if (previous?.isConnected) previous.focus();
+    };
+  }, [open]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (import.meta.env.DEV && e.ctrlKey && e.shiftKey && e.code === 'KeyW') { setPreview(true); setIndex(0); setOpen(true); return; }
@@ -173,10 +187,18 @@ function Story() {
   if (!open || !data || !slide) {
     return result?.data.ready ? <button className="wr-launch" onClick={() => { setIndex(0); setNote(''); setOpen(true); }}>✦ Season 01 Wrapped</button> : null;
   }
-  return <div className="wr" role="dialog" aria-modal="true" aria-label="Season 01 Wrapped" style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}>
+  return <div ref={dialogRef} className="wr" role="dialog" aria-modal="true" aria-label="Season 01 Wrapped" style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}
+    onKeyDown={e => {
+      if (e.key !== 'Tab') return;
+      const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])');
+      const first = buttons[0], final = buttons[buttons.length - 1];
+      if (!first || !final) return;
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); final.focus(); }
+      else if (!e.shiftKey && document.activeElement === final) { e.preventDefault(); first.focus(); }
+    }}>
     <div className="wr-dawn" aria-hidden="true" /><div className="wr-stars" aria-hidden="true" />
     <div className="wr-bars">{slides.map((_, i) => <i key={i} className={i <= index ? 'is-on' : ''} />)}</div>
-    <button className="wr-skip" onClick={close}>{index === last ? 'Close' : 'Skip'}</button>
+    <button ref={firstFocusRef} className="wr-skip" onClick={close}>{index === last ? 'Close' : 'Skip'}</button>
     <div className="wr-sun" style={{ bottom: `${-28 + (index / Math.max(1, last)) * 22}vmin` }} aria-hidden="true" />
     <div className="wr-hills" aria-hidden="true" />
     <section className="wr-slide" data-kind={slide.kind} key={index}>
