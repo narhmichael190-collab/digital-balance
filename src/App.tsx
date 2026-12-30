@@ -3276,6 +3276,7 @@ function App() {
         ? `+${result.coins} Balance Coins`
         : 'No Balance Coins were added because this device wallet belongs to another account';
       let cloudMessage = `${coinMessage}.`;
+      let verificationPending = false;
       const verifiedSessionId = verifiedFocusSessionIdRef.current;
       if (verifiedSessionId && user && supabase) {
         try {
@@ -3296,6 +3297,7 @@ function App() {
           // Resume, the server supplies the authoritative remaining time. If the
           // completion committed but its response was lost, retrying completion
           // is idempotent and returns the points already awarded.
+          verificationPending = true;
           setFocusRemaining(1);
           focusCompletionLockRef.current = false;
           saveFocusDraft(1);
@@ -3306,10 +3308,10 @@ function App() {
       }
       setNotice(`Focus complete — ${cloudMessage}`);
       void notifyFocusCompletion(completedMinutes, equippedFocusAlarmId);
-      setFocusCompleted(true);
-      setFocusRemaining(completedMinutes * 60);
+      setFocusCompleted(!verificationPending);
+      setFocusRemaining(verificationPending ? 1 : completedMinutes * 60);
       setData(nextData);
-      clearFocusDraft(user?.id, offlineProfile?.id);
+      if (!verificationPending) clearFocusDraft(user?.id, offlineProfile?.id);
       window.setTimeout(()=>{ setFocusCompleted(false); void restoreFocusWindow(); },3200);
     } catch(error){ console.error(error); focusCompletionLockRef.current = false; setNotice('Focus finished, but the local session could not be saved.'); await restoreFocusWindow(); }
   }
