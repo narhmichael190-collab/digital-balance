@@ -3027,7 +3027,7 @@ function App() {
       }
       await syncPendingSeasonWalletRewardGrants();
       await refreshSeasonProgress();
-      setNotice(`Season finale unlocked — ${result.coins.toLocaleString()} Balance Coins added.`);
+      setNotice(`First Light milestone claimed — ${result.coins.toLocaleString()} Balance Coins added.`);
     } catch (error) {
       console.error('Season reward claim failed:', error);
       setNotice(error instanceof Error ? error.message : 'Could not claim the season reward.');
