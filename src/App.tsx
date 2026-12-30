@@ -3749,17 +3749,21 @@ function App() {
     try {
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
       let wellbeingLeaderboardPoints = 0;
-      if (activitySession.serverSessionId && user && supabase && isOnline) {
-        try {
-          const pointResult = await completeWellbeingPointSession(activitySession.serverSessionId);
-          if (pointResult.completed) wellbeingLeaderboardPoints = pointResult.points;
-          else if (pointResult.remainingSeconds > 0) {
-            setNotice(`The server timer still needs ${Math.ceil(pointResult.remainingSeconds / 60)} more minute(s) before leaderboard points can be verified.`);
-            return;
-          }
-        } catch (serverError) {
-          console.warn('Wellbeing leaderboard point verification failed; completion will retry:', serverError);
+      if (activitySession.serverSessionId && user && supabase) {
+        if (!isOnline) {
           queuePendingWellbeingPointCompletion(user.id, activitySession.serverSessionId);
+        } else {
+          try {
+            const pointResult = await completeWellbeingPointSession(activitySession.serverSessionId);
+            if (pointResult.completed) wellbeingLeaderboardPoints = pointResult.points;
+            else if (pointResult.remainingSeconds > 0) {
+              setNotice(`The server timer still needs ${Math.ceil(pointResult.remainingSeconds / 60)} more minute(s) before leaderboard points can be verified.`);
+              return;
+            }
+          } catch (serverError) {
+            console.warn('Wellbeing leaderboard point verification failed; completion will retry:', serverError);
+            queuePendingWellbeingPointCompletion(user.id, activitySession.serverSessionId);
+          }
         }
       }
       const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletUserId: walletUserIdForLocalReward() });
