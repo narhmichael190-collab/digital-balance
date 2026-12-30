@@ -779,11 +779,17 @@ export async function pauseVerifiedFocusSession(sessionId: string) {
   return data === true;
 }
 
-export async function resumeVerifiedFocusSession(sessionId: string) {
+export async function resumeVerifiedFocusSession(sessionId: string): Promise<{ resumed: boolean; remainingSeconds: number | null }> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  const { data, error } = await supabase.rpc('resume_verified_focus_session', { p_session_id: sessionId });
+  const { data, error } = await supabase.rpc('resume_verified_focus_session_with_time', { p_session_id: sessionId });
   if (error) throw error;
-  return data === true;
+  const result = (data ?? {}) as Record<string, unknown>;
+  return {
+    resumed: result.resumed === true,
+    remainingSeconds: typeof result.remaining_seconds === 'number'
+      ? Math.max(0, Math.floor(result.remaining_seconds))
+      : null,
+  };
 }
 
 export async function completeVerifiedFocusSession(sessionId: string) {
