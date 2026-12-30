@@ -5448,8 +5448,11 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
       let leaderboardNotice = '';
       try {
         const pointsClaim = await claimChallengePoints(currentChallenge.type);
-        if (pointsClaim.claimed) leaderboardNotice = ` +${pointsClaim.points} LBPTS and Season Points`;
-        else if (pointsClaim.alreadyClaimed) leaderboardNotice = ' Leaderboard points for this period were already claimed.';
+        if (pointsClaim.claimed) {
+          leaderboardNotice = pointsClaim.seasonPointsAwarded
+            ? ` +${pointsClaim.points} LBPTS and Season Points.`
+            : ` +${pointsClaim.points} LBPTS. No Season Points were added because this challenge fell outside an eligible season window.`;
+        } else if (pointsClaim.alreadyClaimed) leaderboardNotice = ' Leaderboard points for this period were already claimed.';
         else {
           queuePendingChallengePointClaim(userId, currentChallenge.type);
           leaderboardNotice = ' Balance Coins were claimed; leaderboard verification is pending and will retry.';
