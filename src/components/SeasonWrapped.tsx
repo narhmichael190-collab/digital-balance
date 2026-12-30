@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '../lib/supabase';
 import { getTrackerData } from '../lib/tauri';
 import { buildSeasonSummary } from '../lib/seasonSummary';
+import SeasonArchive from './SeasonArchive';
 import './SeasonWrapped.css';
 
 type Wrapped = {
@@ -150,12 +151,10 @@ function Story({ showArchive }: { showArchive: boolean }) {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState('');
-  const [archive, setArchive] = useState<{season_id:string;season_name:string;goal:number;points:number;rank:number;players:number;seen:boolean}[]>([]);
-  const [archiveOpen, setArchiveOpen] = useState(false);
-  const [archiveBusy, setArchiveBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstFocusRef = useRef<HTMLButtonElement>(null);
-  const data = preview ? SAMPLE : result?.data;
+  // A season without a final result comes back as { ready: false } with no statistics.
+  const data = preview ? SAMPLE : result?.data.ready ? result.data : undefined;
 
   useEffect(() => {
     let alive = true;
@@ -166,7 +165,12 @@ function Story({ showArchive }: { showArchive: boolean }) {
         const { data: rows, error: archiveError } = await supabase!.rpc('list_season_wrapped_archive');
         if (archiveError) throw archiveError;
         if (!alive) return;
-        setArchive(rows ?? []);
+        // The Season page reads this flag, so a Wrapped already viewed elsewhere counts here too.
+        for (const item of (rows ?? []) as { season_id: string; seen: boolean }[]) {
+          if (!item.seen) continue;
+          localStorage.setItem(`liba-wrapped-seen:${next.userId}:${item.season_id}`, '1');
+          window.dispatchEvent(new CustomEvent('season-wrapped-viewed', { detail: { userId: next.userId, seasonId: item.season_id } }));
+        }
         const unseen = (rows ?? []).find((item: {season_id:string;seen:boolean;points:number}) =>
           !item.seen && !localStorage.getItem(`liba-wrapped-seen:${next.userId}:${item.season_id}`));
         const selected = unseen ? await load(unseen.season_id) : next;
@@ -235,27 +239,12 @@ function Story({ showArchive }: { showArchive: boolean }) {
   const slide = slides[Math.min(index, last)];
   if (!open || !data || !slide) {
     if (!showArchive) return null;
-    return <div className="wr-archive-launcher">
-      <button className="wr-launch" onClick={async () => {
-        setArchiveBusy(true); setArchiveOpen(true);
-        const { data: rows, error } = await supabase!.rpc('list_season_wrapped_archive');
-        setArchiveBusy(false);
-        if (error) { console.warn('Season archive unavailable:', error); return; }
-        setArchive(rows ?? []);
-      }}>✦ Season Archive</button>
-      {archiveOpen && <div className="wr-archive-panel" role="dialog" aria-label="Season Archive">
-        <div className="wr-archive-head"><strong>Season Archive</strong><button onClick={() => setArchiveOpen(false)}>Close</button></div>
-        {archiveBusy ? <p>Loading your seasons…</p> : archive.length ? archive.map(item => <button key={item.season_id} className="wr-archive-item" onClick={async () => {
-          setArchiveBusy(true);
-          const selected = await load(item.season_id);
-          setArchiveBusy(false);
-          if (selected?.data.ready) { setResult(selected); setIndex(0); setNote(''); setOpen(true); setArchiveOpen(false); }
-        }}>
-          <span><strong>{item.season_name}</strong><small>{item.points.toLocaleString()} points · #{item.rank} of {item.players}</small></span>
-          <em>{item.seen ? 'Replay' : 'View Wrapped'} →</em>
-        </button>) : <p>No completed seasons are in your archive yet.</p>}
-      </div>}
-    </div>;
+    return <SeasonArchive onPlay={async id => {
+      const selected = await load(id);
+      if (!selected?.data.ready) return false;
+      setResult(selected); setPreview(false); setIndex(0); setNote(''); setOpen(true);
+      return true;
+    }} />;
   }
   return <div ref={dialogRef} className="wr" role="dialog" aria-modal="true" aria-label={`${data.season_name} Wrapped`} style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}
     onKeyDown={e => {
