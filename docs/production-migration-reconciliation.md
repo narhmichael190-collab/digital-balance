@@ -425,3 +425,41 @@ Required follow-up:
 
 
 The committed regression script `supabase/tests/season1_grace_policy.sql` was executed against the **Digital Balance Testing** project in a transaction that was rolled back. It completed without SQL errors. It checks the three timestamp cases (pre-deadline start during grace, post-deadline start during grace, and completion after the grace cutoff), confirms the verified completion RPC uses server-recorded `started_at`, confirms the lifetime profile-points update remains separate and occurs before the Season-only award check, and verifies the server grace predicate. This is a policy/function-wiring regression check; it does not simulate a full Focus session lifecycle or alter Testing data.
+
+
+## Follow-up fix — legacy RPC hardening on Testing (2026-12-30)
+
+Two follow-up migrations were added to `feature/offline-server-wallet` and applied to **Digital Balance Testing only**:
+
+- `20261230120000_finalize_legacy_focus_and_exchange_rpc_revocations.sql`
+- `20261230130000_legacy_exchange_upgrade_message.sql`
+
+The first migration runs after the historical atomic exchange migration that re-created `award_focus_points(integer)`. It revokes client execution from:
+- `award_focus_points(integer)`
+- `sync_offline_focus_points(text, integer, timestamptz)`
+- `sync_offline_focus_points_v2(text, integer, text, timestamptz)`
+
+It also replaces the unsafe one-argument `exchange_balance_coins_for_points(integer)` wrapper with a no-write function that raises an explicit app-upgrade error rather than generating a new exchange receipt ID. The second migration grants that harmless wrapper to authenticated users solely so older clients receive the clear error; it does not grant the two-argument exchange overload any new privileges.
+
+### Post-apply Testing ACL verification
+
+Read-only ACL verification after both migrations confirmed:
+
+| RPC | anon EXECUTE | authenticated EXECUTE |
+|---|---:|---:|
+| `award_focus_points(integer)` | false | false |
+| `sync_offline_focus_points(text, integer, timestamptz)` | false | false |
+| `sync_offline_focus_points_v2(text, integer, text, timestamptz)` | false | false |
+| `exchange_balance_coins_for_points(integer)` | false | true (no-write upgrade error only) |
+| `exchange_balance_coins_for_points(integer, uuid)` | false | true |
+
+The current client source calls only the two-argument exchange overload and retries with the same UUID. It does not call the legacy Focus award RPC.
+
+### Remaining gates
+
+- Production remains unchanged. Apply the equivalent final Focus revokes only in a coordinated verified-Focus client cutover.
+- Production has one pre-existing Season 1 finale claim and no grant/wallet schema. Do not backfill or issue the 5,000-coin grant automatically: whether the legacy client already delivered those coins must be reconciled before a grant is issued.
+- The new Testing migration chain has been applied, but the latest Windows CI run for the final commit was still in progress at the time of this note. CI status must be checked before treating the source branch as verified.
+- The old-client one-argument exchange path now fails safely with an upgrade message; older clients must update to exchange again. The current two-argument path remains authorized and unchanged.
+
+No Production schema, data, grants, balances, reward claims, or migration history were changed.
