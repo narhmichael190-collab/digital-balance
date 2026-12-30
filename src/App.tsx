@@ -2538,10 +2538,14 @@ function App() {
           console.warn('Activity reward wallet credits must sync before refreshing the balance:', walletError);
         }
         try {
-          await syncDeliveredSeasonRewardGrants();
+          const seasonRewardSync = await syncDeliveredSeasonRewardGrants();
+          if (seasonRewardSync.credited_points > 0) void refreshLeaderboard();
+          if (seasonRewardSync.credited_count > 0 || seasonRewardSync.credited_points > 0) {
+            window.dispatchEvent(new Event('season-reward-grant-updated'));
+          }
         } catch (walletError) {
           rewardCreditsSynced = false;
-          console.warn('Season reward wallet credits must sync before refreshing the balance:', walletError);
+          console.warn('Season reward wallet credits and leaderboard points must sync before refreshing the balance:', walletError);
         }
 
         if (rewardCreditsSynced
@@ -3133,7 +3137,9 @@ function App() {
         if (!confirmed) throw new Error('A season reward could not be confirmed after local delivery.');
       }
 
-      await syncDeliveredSeasonRewardGrants();
+      const seasonRewardSync = await syncDeliveredSeasonRewardGrants();
+      if (seasonRewardSync.credited_points > 0) void refreshLeaderboard();
+      window.dispatchEvent(new Event('season-reward-grant-updated'));
       deliveryCompleted = true;
     } catch (error) {
       console.warn('Season reward grant delivery will retry:', error);
