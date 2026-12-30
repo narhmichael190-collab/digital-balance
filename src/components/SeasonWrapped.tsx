@@ -1,4 +1,4 @@
-import { Component, useEffect, useState, type ReactNode } from 'react';
+import { Component, useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { invoke } from '@tauri-apps/api/core';
 import { supabase } from '../lib/supabase';
 import { getTrackerData } from '../lib/tauri';
@@ -10,7 +10,7 @@ type Wrapped = {
   reward_claimed: boolean | null; seen: boolean; wellbeing_breaks: number; synced_sessions: number;
   focus: { sessions: number; casual: number; smart: number; deep: number; active_days: number; best_day_minutes: number; longest_streak: number };
 };
-type Slide = { kicker: string; big: string; title: string; lines: string[] };
+type Slide = { kind: 'intro' | 'journey' | 'focus' | 'rhythm' | 'standing' | 'gift' | 'next'; kicker: string; big: string; title: string; lines: string[]; count?: number; viz?: ReactNode };
 
 // Development builds only: Ctrl+Shift+W shows the story with made-up numbers.
 const SAMPLE: Wrapped = { ready: true, goal: 6000, points: 3450, rank: 4, players: 22, reward_claimed: false, seen: false, wellbeing_breaks: 11, synced_sessions: 38,
@@ -49,37 +49,76 @@ async function load(): Promise<{ userId: string; data: Wrapped; summaryWarning: 
 function slidesFor(d: Wrapped): Slide[] {
   const f = d.focus, minutes = f.casual + f.smart + f.deep, points = d.points ?? 0, reached = points >= d.goal;
   const mode = [['Casual', f.casual], ['Smart', f.smart], ['Deep Focus', f.deep]].sort((a, b) => Number(b[1]) - Number(a[1]))[0][0];
-  const slides: Slide[] = [{ kicker: 'LIBA BILANCIA PRESENTS', big: '01', title: 'Your Season 01 Wrapped', lines: ['Your journey. Your progress. Your season.'] }];
-  if (d.points != null) slides.push({ kicker: 'YOUR JOURNEY', big: points.toLocaleString(), title: 'Season Points',
+  const slides: Slide[] = [{ kind: 'intro', kicker: 'LIBA BILANCIA PRESENTS', big: '01', title: 'Your Season 01 Wrapped', lines: ['Your journey. Your progress. Your season.'] }];
+  if (d.points != null) slides.push({ kind: 'journey', kicker: 'YOUR JOURNEY', big: points.toLocaleString(), count: points, title: 'Season Points',
+    viz: <div className="wr-goal" aria-hidden="true"><i style={{ width: `${Math.min(100, points / d.goal * 100)}%` }} /></div>,
     lines: [`${Math.min(100, Math.floor(points / d.goal * 100))}% of the ${d.goal.toLocaleString()} target`, reached ? 'You reached it. First Light is complete.' : 'Every one of them was earned.'] });
-  if (f.sessions) slides.push({ kicker: 'YOUR FOCUS', big: time(minutes), title: 'spent in Focus', lines: [many(f.sessions, 'session'), `You leaned on ${mode} mode`] });
-  if (f.sessions) slides.push({ kicker: 'YOUR RHYTHM', big: String(f.longest_streak), title: f.longest_streak === 1 ? 'day best streak' : 'days in a row at your best',
+  if (f.sessions) slides.push({ kind: 'focus', kicker: 'YOUR FOCUS', big: time(minutes), title: 'spent in Focus',
+    viz: <div className="wr-modes">{([['Casual', f.casual], ['Smart', f.smart], ['Deep Focus', f.deep]] as const).map(([name, m]) =>
+      <div key={name}><em>{name}</em><span><i style={{ width: `${minutes ? m / minutes * 100 : 0}%` }} /></span><b>{time(m)}</b></div>)}</div>,
+    lines: [many(f.sessions, 'session'), `You leaned on ${mode} mode`] });
+  if (f.sessions) slides.push({ kind: 'rhythm', kicker: 'YOUR RHYTHM', big: String(f.longest_streak), title: f.longest_streak === 1 ? 'day best streak' : 'days in a row at your best',
     lines: [many(f.active_days, 'active day'), `Biggest day: ${time(f.best_day_minutes)}`, ...(d.wellbeing_breaks ? [many(d.wellbeing_breaks, 'Wellbeing break')] : [])] });
-  if (d.rank != null) slides.push({ kicker: 'YOUR STANDING', big: `#${d.rank}`, title: `of ${many(d.players ?? 0, 'player')}`, lines: ['Final Season 01 ranking'] });
-  slides.push({ kicker: 'YOUR FIRST LIGHT', big: '✦', title: d.reward_claimed ? 'The First Light cache is yours' : reached ? 'Your cache is waiting' : 'Thank you for being here',
+  if (d.rank != null) slides.push({ kind: 'standing', kicker: 'YOUR STANDING', big: `#${d.rank}`, title: `of ${many(d.players ?? 0, 'player')}`, lines: ['Final Season 01 ranking'] });
+  slides.push({ kind: 'gift', kicker: 'YOUR FIRST LIGHT', big: '✦', title: d.reward_claimed ? 'The First Light cache is yours' : reached ? 'Your cache is waiting' : 'Thank you for being here',
     lines: [d.reward_claimed ? 'Claimed and counted.' : reached ? 'Open it on the Season page.' : 'You were part of the very first season.'] });
-  slides.push({ kicker: 'SEASON 01 COMPLETE', big: '02', title: 'Your next chapter starts soon', lines: ['Season 2 is on its way.'] });
+  slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '02', title: 'Second Light', lines: ['Season 2 starts 1 February 2027, 00:00 UTC.', 'Your next chapter starts soon.'] });
   return slides;
 }
 
-async function saveCard(d: Wrapped) {
+// Only the four season figures below ever appear on the card; empty ones are left off.
+function drawCard(d: Wrapped) {
   const canvas = document.createElement('canvas');
   canvas.width = 1080; canvas.height = 1350;
   const c = canvas.getContext('2d');
-  if (!c) throw new Error('No canvas');
+  if (!c) return null;
   const sky = c.createLinearGradient(0, 0, 0, 1350);
-  sky.addColorStop(0, '#171a4a'); sky.addColorStop(0.6, '#7a3f86'); sky.addColorStop(1, '#f49a6c');
+  sky.addColorStop(0, '#080b11'); sky.addColorStop(0.45, '#27306b'); sky.addColorStop(0.75, '#8a477f'); sky.addColorStop(1, '#f49a6c');
   c.fillStyle = sky; c.fillRect(0, 0, 1080, 1350);
-  c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(540, 1350, 260, 0, Math.PI * 2); c.fill();
-  c.textAlign = 'center'; c.fillStyle = '#fff';
-  const write = (text: string, y: number, size: number) => { c.font = `800 ${size}px system-ui, sans-serif`; c.fillText(text, 540, y); };
-  write('LIBA BILANCIA', 130, 36); write('SEASON 01 WRAPPED', 210, 64);
-  const f = d.focus;
-  const stats = [[(d.points ?? 0).toLocaleString(), 'season points'], [time(f.casual + f.smart + f.deep), 'in Focus'], [String(f.active_days), 'active days'], [String(f.longest_streak), 'day best streak']];
-  stats.forEach(([value, label], i) => { write(value, 380 + i * 190, 110); write(label, 430 + i * 190, 34); });
+  c.fillStyle = '#ffd98a14';
+  for (let ray = 0; ray < 12; ray++) { c.beginPath(); c.moveTo(540, 1350); c.arc(540, 1350, 1100, Math.PI * (1 + ray / 12), Math.PI * (1 + (ray + 0.5) / 12)); c.fill(); }
+  c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(540, 1350, 190, 0, Math.PI * 2); c.fill();
+  c.textAlign = 'center';
+  const write = (text: string, x: number, y: number, size: number, color = '#fff') => { c.fillStyle = color; c.font = `800 ${size}px "Open Sans", "Segoe UI", sans-serif`; c.fillText(text, x, y); };
+  write('LIBA BILANCIA', 540, 120, 32, '#9cc7ff'); write('SEASON 01', 540, 240, 110); write('FIRST LIGHT  ·  WRAPPED', 540, 305, 34, '#ffd98a');
+  const f = d.focus, minutes = f.casual + f.smart + f.deep;
+  const stats: [string, string][] = [];
+  if (d.points != null) stats.push([d.points.toLocaleString(), 'season points']);
+  if (minutes) stats.push([time(minutes), 'in Focus']);
+  if (f.active_days) stats.push([String(f.active_days), f.active_days === 1 ? 'active day' : 'active days']);
+  if (f.longest_streak) stats.push([String(f.longest_streak), 'day best streak']);
+  stats.forEach(([value, label], i) => {
+    const alone = i === stats.length - 1 && i % 2 === 0, x = alone ? 70 : 70 + (i % 2) * 480, y = 380 + Math.floor(i / 2) * 270, w = alone ? 940 : 460;
+    c.fillStyle = '#ffffff1a'; c.beginPath(); c.roundRect(x, y, w, 250, 36); c.fill();
+    write(value, x + w / 2, y + 135, 82); write(label, x + w / 2, y + 200, 30, '#e8eef7cc');
+  });
+  if (d.points != null) write(`${Math.min(100, Math.floor(d.points / d.goal * 100))}% of the ${d.goal.toLocaleString()} point target`, 540, 1010, 34);
+  return canvas;
+}
+
+async function saveCard(d: Wrapped) {
+  const canvas = drawCard(d);
+  if (!canvas) throw new Error('No canvas');
   const blob = await new Promise<Blob | null>(done => canvas.toBlob(done, 'image/png'));
   if (!blob) throw new Error('No image');
   await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+}
+
+// Counts up to the figure; shows it at once when reduced motion is preferred.
+function CountUp({ to }: { to: number }) {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const [value, setValue] = useState(still ? to : 0);
+  useEffect(() => {
+    if (still) { setValue(to); return; }
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const t = Math.min(1, Math.max(0, now - start) / 1100);
+      setValue(Math.round(to * (1 - (1 - t) ** 3)));
+      if (t < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [to, still]);
+  return <>{value.toLocaleString()}</>;
 }
 
 function Story() {
@@ -134,15 +173,19 @@ function Story() {
   if (!open || !data || !slide) {
     return result?.data.ready ? <button className="wr-launch" onClick={() => { setIndex(0); setNote(''); setOpen(true); }}>✦ Season 01 Wrapped</button> : null;
   }
-  return <div className="wr" role="dialog" aria-modal="true" aria-label="Season 01 Wrapped">
+  return <div className="wr" role="dialog" aria-modal="true" aria-label="Season 01 Wrapped" style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}>
+    <div className="wr-dawn" aria-hidden="true" /><div className="wr-stars" aria-hidden="true" />
     <div className="wr-bars">{slides.map((_, i) => <i key={i} className={i <= index ? 'is-on' : ''} />)}</div>
     <button className="wr-skip" onClick={close}>{index === last ? 'Close' : 'Skip'}</button>
     <div className="wr-sun" style={{ bottom: `${-28 + (index / Math.max(1, last)) * 22}vmin` }} aria-hidden="true" />
-    <section className="wr-slide" key={index}>
-      <span>{slide.kicker}</span><strong>{slide.big}</strong><h2>{slide.title}</h2>
+    <div className="wr-hills" aria-hidden="true" />
+    <section className="wr-slide" data-kind={slide.kind} key={index}>
+      <span>{slide.kicker}</span><strong>{slide.count != null ? <CountUp to={slide.count} /> : slide.big}</strong><h2>{slide.title}</h2>
+      {slide.viz}
       {slide.lines.map(line => <p key={line}>{line}</p>)}
       {!preview && index === 0 && result?.summaryWarning && <p className="wr-warning" role="status">{result.summaryWarning}</p>}
       {preview && <p><em>Preview with sample numbers</em></p>}
+      {index === last && <div className="wr-card" role="img" aria-label="Preview of your share card" ref={node => { const card = node && drawCard(data); if (card) node.replaceChildren(card); }} />}
       {index === last && <button onClick={() => void saveCard(data).then(() => setNote('Card copied. Paste it anywhere.'), () => setNote('Could not copy the card.'))}>Copy my share card</button>}
       {index === last && note && <p role="status">{note}</p>}
     </section>
