@@ -85,7 +85,7 @@ function slidesFor(d: Wrapped): Slide[] {
       ? [`${gift.coins.toLocaleString()} Balance Coins + ${gift.leaderboard_points.toLocaleString()} LBPTS`,
           gift.delivered ? 'Your progress-based season gift has been delivered.' : 'Your gift is being securely delivered.']
       : ['You were part of the very first season.', 'Your final progress did not reach the gift threshold.'] });
-  slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '02', title: 'Second Light', lines: ['Season 2 starts 31 December 2026, 23:59:59 UTC.', 'Your next chapter starts soon.'] });
+  slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '✦', title: 'Your next chapter is ready', lines: ['Thank you for being part of the beginning.', 'Your next chapter will be revealed when you close your Wrapped.'] });
   return slides;
 }
 
@@ -202,6 +202,7 @@ function Story() {
     setOpen(false);
     if (!preview && result) {
       localStorage.setItem(`liba-wrapped-seen:${result.userId}:${result.data.season_id}`, '1');
+      window.dispatchEvent(new CustomEvent('season-wrapped-viewed', { detail: { userId: result.userId, seasonId: result.data.season_id } }));
       void supabase?.rpc('mark_season_wrapped_seen', { p_season_id: result.data.season_id }).then(({ error }) => { if (error) console.warn(error); });
     }
     setPreview(false);
