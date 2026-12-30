@@ -3868,7 +3868,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       </header>
 
       {!isOnline&&<div className="offline-banner"><strong>Offline mode</strong><span>Liba Bilancia keeps tracking locally. Sign-in, leaderboard sync, activity rewards and updates need an internet connection.</span></div>}
-      {notice&&!(view==='Focus'&&(notice.includes('previous Focus session')||notice.includes('previous verified Focus session')))&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>x</span></button>}
+      {notice&&<button className="notice" onClick={()=>setNotice('')}><span>{notice}</span><span>x</span></button>}
 
       {update&&<div className={`update-banner ${updatePhase==='downloading'?'is-downloading':''}`} role="status">
         <div className="update-copy">
@@ -3893,7 +3893,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {quote&&<div className="motivation-toast"><div><span className="section-label">Lock In</span><strong>{quote}</strong><small>Liba Bilancia noticed a distraction pattern.</small></div><div className="motivation-actions"><button className="ghost-btn small" onClick={()=>setQuote(null)}>Dismiss</button><button className="primary-btn small" onClick={()=>{setQuote(null);void startFocus();}}>Start Focus</button></div></div>}
 
       {view==='Home'&&<Overview data={data} score={score} today={today} topApps={topApps} streak={streak} onStartFocus={()=>void startFocus()} onGo={go} currentRemaining={currentRemaining} appName={appName}/>}
-      {view==='Focus'&&<FocusPage data={data} recoveryNotice={notice.includes('previous Focus session') || notice.includes('previous verified Focus session') ? notice : ''} onDismissRecoveryNotice={()=>setNotice('')} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{if(verifiedFocusSessionIdRef.current){const id=verifiedFocusSessionIdRef.current;verifiedFocusSessionIdRef.current=null;if(user&&supabase&&isOnline)void cancelVerifiedFocusSession(id).catch(()=>undefined);}setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{focusCompletionLockRef.current=false;focusEndAtRef.current=null;setFocusRunning(false);const sessionId=verifiedFocusSessionIdRef.current;verifiedFocusSessionIdRef.current=null;if(sessionId&&user&&supabase&&isOnline)void cancelVerifiedFocusSession(sessionId).catch(()=>undefined);setFocusRemaining(focusMinutes*60);clearFocusDraft(user?.id, offlineProfile?.id);consumeFocusResumePending(user?.id, offlineProfile?.id);setNotice('');void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
+      {view==='Focus'&&<FocusPage data={data} minutes={focusMinutes} remaining={focusRemaining} running={focusRunning} completed={focusCompleted} focusApps={focusApps} setFocusApps={setFocusApps} knownApps={[...protectionApps, ...runningApps.filter(app => !protectionApps.some(installed => installed.exe.toLowerCase() === app.exe.toLowerCase()))]} runningAppsLoading={runningAppsLoading} runningAppsError={runningAppsError} onRefreshApps={refreshRunningApps} onDuration={v=>{if(verifiedFocusSessionIdRef.current){const id=verifiedFocusSessionIdRef.current;verifiedFocusSessionIdRef.current=null;if(user&&supabase&&isOnline)void cancelVerifiedFocusSession(id).catch(()=>undefined);}setFocusMinutes(v);setFocusRemaining(v*60)}} onChangeMode={changeMode} onStart={startFocus} onPause={pauseFocus} onReset={()=>{focusCompletionLockRef.current=false;focusEndAtRef.current=null;setFocusRunning(false);const sessionId=verifiedFocusSessionIdRef.current;verifiedFocusSessionIdRef.current=null;if(sessionId&&user&&supabase&&isOnline)void cancelVerifiedFocusSession(sessionId).catch(()=>undefined);setFocusRemaining(focusMinutes*60);clearFocusDraft(user?.id, offlineProfile?.id);consumeFocusResumePending(user?.id, offlineProfile?.id);setNotice('');void setFocusProtection(false,focusApps,data.settings.mode).then(()=>restoreFocusWindow()).catch(()=>restoreFocusWindow())}} onToggleFullscreen={toggleFocusFullscreen} fullscreen={focusFullscreen}/>}
       {view==='Insights'&&<Insights data={data} weekly={weekly} topApps={topApps}/>}
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity} onTogglePause={()=>void toggleActivityPause()}/>}
@@ -4389,8 +4389,6 @@ function Overview({data,score,today,topApps,streak,onStartFocus,onGo,currentRema
 
 function FocusPage({
   data,
-  recoveryNotice,
-  onDismissRecoveryNotice,
   minutes: focusMinutes,
   remaining,
   running,
@@ -4410,8 +4408,6 @@ function FocusPage({
   fullscreen
 }: {
   data: TrackerData;
-  recoveryNotice: string;
-  onDismissRecoveryNotice: () => void;
   minutes: number;
   remaining: number;
   running: boolean;
@@ -4500,13 +4496,6 @@ function FocusPage({
             <button type="button" className="ghost-btn small" onClick={onToggleFullscreen}>{fullscreen ? 'Exit fullscreen' : 'Fullscreen'}</button>
           </div>
         </header>
-
-        {recoveryNotice && (
-          <div role="status" aria-live="polite" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, padding: '13px 16px', margin: '0 0 18px', border: '1px solid rgba(255, 190, 110, 0.38)', borderRadius: 12, background: 'rgba(255, 190, 110, 0.10)', color: 'var(--text-primary, #f4f6fb)' }}>
-            <span>{recoveryNotice}</span>
-            <button type="button" className="ghost-btn small" onClick={onDismissRecoveryNotice} aria-label="Dismiss Focus recovery message">Dismiss</button>
-          </div>
-        )}
 
         <section className="focus-mode-deck" data-onboarding-target="focus-modes" aria-label="Choose your Focus mode">
           <div className="focus-mode-deck-heading">
