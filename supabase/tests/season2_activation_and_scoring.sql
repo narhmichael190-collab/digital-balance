@@ -98,4 +98,5 @@ begin
 end;
 $$;
 
+select 'PASS: Second Light configuration, event-time scoring, and First Light milestone isolation verified' as result;
 rollback;
