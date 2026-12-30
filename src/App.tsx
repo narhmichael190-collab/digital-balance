@@ -3156,6 +3156,12 @@ function App() {
   }
 
 
+  useEffect(() => {
+    const requestSeasonGiftDelivery = () => { void syncPendingSeasonWalletRewardGrants(); };
+    window.addEventListener('season-transition-gift-created', requestSeasonGiftDelivery);
+    return () => window.removeEventListener('season-transition-gift-created', requestSeasonGiftDelivery);
+  }, [user?.id, isOnline]);
+
   async function claimProgressRewards(current: TrackerData) {
     if (!user || !supabase) return current;
     // The server owns the locked daily target snapshot and all reward eligibility.
