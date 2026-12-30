@@ -5441,7 +5441,10 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
         const pointsClaim = await claimChallengePoints(currentChallenge.type);
         if (pointsClaim.claimed) leaderboardNotice = ` +${pointsClaim.points} LBPTS and Season Points`;
         else if (pointsClaim.alreadyClaimed) leaderboardNotice = ' Leaderboard points for this period were already claimed.';
-        else leaderboardNotice = ' The Balance Coin reward was claimed, but this challenge could not be verified for leaderboard points.';
+        else {
+          queuePendingChallengePointClaim(userId, currentChallenge.type);
+          leaderboardNotice = ' Balance Coins were claimed; leaderboard verification is pending and will retry.';
+        }
       } catch (pointsError) {
         console.warn('Challenge leaderboard point claim failed:', pointsError);
         queuePendingChallengePointClaim(userId, currentChallenge.type);
