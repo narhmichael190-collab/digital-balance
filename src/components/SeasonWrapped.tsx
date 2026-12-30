@@ -26,20 +26,24 @@ function deviceId() {
   return id;
 }
 
-async function load(): Promise<{ userId: string; data: Wrapped } | null> {
+async function load(): Promise<{ userId: string; data: Wrapped; summaryWarning: string | null } | null> {
   if (!supabase) return null;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return null;
   const [tracker, wellbeing] = await Promise.all([getTrackerData(), invoke<{ completedAt: string }[]>('get_wellbeing_records')]);
   const summary = buildSeasonSummary(tracker.focus_sessions, wellbeing);
   // Never replace an earlier upload with an empty one (for example after local data was deleted).
+  let summaryWarning: string | null = null;
   if (Object.keys(summary.days).length || summary.wellbeingBreaks) {
-    const { error } = await supabase.rpc('submit_season_summary', { p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks });
+    const { data: accepted, error } = await supabase.rpc('submit_season_summary', { p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks });
     if (error) throw error;
+    if (accepted === false) {
+      summaryWarning = 'This device’s Season 01 activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included in this Wrapped. Your server-recorded Season Points and ranking are unaffected.';
+    }
   }
   const { data, error } = await supabase.rpc('get_season_wrapped');
   if (error) throw error;
-  return { userId: session.user.id, data: data as Wrapped };
+  return { userId: session.user.id, data: data as Wrapped, summaryWarning };
 }
 
 function slidesFor(d: Wrapped): Slide[] {
@@ -79,7 +83,7 @@ async function saveCard(d: Wrapped) {
 }
 
 function Story() {
-  const [result, setResult] = useState<{ userId: string; data: Wrapped } | null>(null);
+  const [result, setResult] = useState<{ userId: string; data: Wrapped; summaryWarning: string | null } | null>(null);
   const [preview, setPreview] = useState(false);
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
@@ -137,6 +141,7 @@ function Story() {
     <section className="wr-slide" key={index}>
       <span>{slide.kicker}</span><strong>{slide.big}</strong><h2>{slide.title}</h2>
       {slide.lines.map(line => <p key={line}>{line}</p>)}
+      {!preview && index === 0 && result?.summaryWarning && <p className="wr-warning" role="status">{result.summaryWarning}</p>}
       {preview && <p><em>Preview with sample numbers</em></p>}
       {index === last && <button onClick={() => void saveCard(data).then(() => setNote('Card copied. Paste it anywhere.'), () => setNote('Could not copy the card.'))}>Copy my share card</button>}
       {index === last && note && <p role="status">{note}</p>}
