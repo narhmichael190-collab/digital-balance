@@ -3778,7 +3778,7 @@ function App() {
         ? ` +${wellbeingLeaderboardPoints} LBPTS${wellbeingSeasonPointsAwarded ? ' and +1 Season Point' : ''}.`
         : '';
       const seasonGapMessage = wellbeingLeaderboardPoints > 0 && !wellbeingSeasonPointsAwarded
-        ? ' No Season Point was added because no season is currently active.'
+        ? ' No Season Point was added because this activity fell outside an eligible season window.'
         : '';
       setNotice(result.coins > 0
         ? `${activity.title} complete — +${result.coins} Balance Coins secured.${verifiedPointMessage}${seasonGapMessage}`
