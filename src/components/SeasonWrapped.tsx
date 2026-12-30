@@ -6,6 +6,7 @@ import { buildSeasonSummary } from '../lib/seasonSummary';
 import './SeasonWrapped.css';
 
 type Wrapped = {
+  season_id: string; season_name: string;
   ready: boolean; goal: number; points: number | null; rank: number | null; players: number | null;
   reward_claimed: boolean | null; seen: boolean; wellbeing_breaks: number; synced_sessions: number;
   transition_gift: { eligible: boolean; coins: number; leaderboard_points: number; delivered: boolean };
@@ -28,7 +29,7 @@ function deviceId() {
   return id;
 }
 
-async function load(): Promise<{ userId: string; data: Wrapped; summaryWarning: string | null } | null> {
+async function load(seasonId = 'season-01-first-light'): Promise<{ userId: string; data: Wrapped; summaryWarning: string | null } | null> {
   if (!supabase) return null;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return null;
@@ -36,23 +37,21 @@ async function load(): Promise<{ userId: string; data: Wrapped; summaryWarning: 
   const summary = buildSeasonSummary(tracker.focus_sessions, wellbeing);
   // Never replace an earlier upload with an empty one (for example after local data was deleted).
   let summaryWarning: string | null = null;
-  if (Object.keys(summary.days).length || summary.wellbeingBreaks) {
+  if (seasonId === 'season-01-first-light' && (Object.keys(summary.days).length || summary.wellbeingBreaks)) {
     const { data: accepted, error } = await supabase.rpc('submit_season_summary', { p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks });
     if (error) throw error;
     if (accepted === false) {
       summaryWarning = 'This device’s Season 01 activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included in this Wrapped. Your server-recorded Season Points and ranking are unaffected.';
     }
   }
-  const [{ data, error }, { data: gift, error: giftError }] = await Promise.all([
-    supabase.rpc('get_season_wrapped'),
-    supabase.rpc('get_season_transition_gift'),
-  ]);
-  if (error) throw error;
-  if (giftError) throw giftError;
-  if (gift?.eligible && !gift?.delivered) {
-    window.dispatchEvent(new Event('season-transition-gift-created'));
+  if (seasonId === 'season-01-first-light') {
+    const { data: gift, error: giftError } = await supabase.rpc('get_season_transition_gift');
+    if (giftError) throw giftError;
+    if (gift?.eligible && !gift?.delivered) window.dispatchEvent(new Event('season-transition-gift-created'));
   }
-  return { userId: session.user.id, data: { ...(data as Omit<Wrapped, 'transition_gift'>), transition_gift: gift } as Wrapped, summaryWarning };
+  const { data, error } = await supabase.rpc('get_season_wrapped', { p_season_id: seasonId });
+  if (error) throw error;
+  return { userId: session.user.id, data: data as Wrapped, summaryWarning };
 }
 
 function slidesFor(d: Wrapped): Slide[] {
@@ -141,6 +140,9 @@ function Story() {
   const [open, setOpen] = useState(false);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState('');
+  const [archive, setArchive] = useState<{season_id:string;season_name:string;goal:number;points:number;rank:number;players:number;seen:boolean}[]>([]);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveBusy, setArchiveBusy] = useState(false);
   const dialogRef = useRef<HTMLDivElement>(null);
   const firstFocusRef = useRef<HTMLButtonElement>(null);
   const data = preview ? SAMPLE : result?.data;
@@ -174,7 +176,7 @@ function Story() {
     setOpen(false);
     if (!preview && result) {
       localStorage.setItem(`liba-wrapped-seen:${result.userId}`, '1');
-      void supabase?.rpc('mark_season_wrapped_seen').then(({ error }) => { if (error) console.warn(error); });
+      void supabase?.rpc('mark_season_wrapped_seen', { p_season_id: result.data.season_id }).then(({ error }) => { if (error) console.warn(error); });
     }
     setPreview(false);
   };
@@ -205,9 +207,29 @@ function Story() {
 
   const slide = slides[Math.min(index, last)];
   if (!open || !data || !slide) {
-    return result?.data.ready ? <button className="wr-launch" onClick={() => { setIndex(0); setNote(''); setOpen(true); }}>✦ Season 01 Wrapped</button> : null;
+    return result?.data.ready ? <div className="wr-archive-launcher">
+      <button className="wr-launch" onClick={async () => {
+        setArchiveBusy(true); setArchiveOpen(true);
+        const { data: rows, error } = await supabase!.rpc('list_season_wrapped_archive');
+        setArchiveBusy(false);
+        if (error) { console.warn('Season archive unavailable:', error); return; }
+        setArchive(rows ?? []);
+      }}>✦ Season Archive</button>
+      {archiveOpen && <div className="wr-archive-panel" role="dialog" aria-label="Season Archive">
+        <div className="wr-archive-head"><strong>Season Archive</strong><button onClick={() => setArchiveOpen(false)}>Close</button></div>
+        {archiveBusy ? <p>Loading your seasons…</p> : archive.length ? archive.map(item => <button key={item.season_id} className="wr-archive-item" onClick={async () => {
+          setArchiveBusy(true);
+          const selected = await load(item.season_id);
+          setArchiveBusy(false);
+          if (selected?.data.ready) { setResult(selected); setIndex(0); setNote(''); setOpen(true); setArchiveOpen(false); }
+        }}>
+          <span><strong>{item.season_name}</strong><small>{item.points.toLocaleString()} points · #{item.rank} of {item.players}</small></span>
+          <em>{item.seen ? 'Replay' : 'View Wrapped'} →</em>
+        </button>) : <p>No completed seasons are in your archive yet.</p>}
+      </div>}
+    </div> : null;
   }
-  return <div ref={dialogRef} className="wr" role="dialog" aria-modal="true" aria-label="Season 01 Wrapped" style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}
+  return <div ref={dialogRef} className="wr" role="dialog" aria-modal="true" aria-label={`${data.season_name} Wrapped`} style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}
     onKeyDown={e => {
       if (e.key !== 'Tab') return;
       const buttons = e.currentTarget.querySelectorAll<HTMLButtonElement>('button:not([disabled])');
