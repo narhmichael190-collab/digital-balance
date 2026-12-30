@@ -62,6 +62,11 @@ begin
     raise exception 'FAIL: legacy Focus point awards still hard-code First Light';
   end if;
 
+  if has_function_privilege('authenticated', 'public.award_focus_points(integer)'::regprocedure, 'EXECUTE')
+     or has_function_privilege('anon', 'public.award_focus_points(integer)'::regprocedure, 'EXECUTE') then
+    raise exception 'FAIL: legacy client-asserted Focus point RPC must remain revoked';
+  end if;
+
   select pg_get_functiondef('public.exchange_balance_coins_for_points(integer,uuid)'::regprocedure)
     into v_exchange_def;
   if position('public.add_season_points' in v_exchange_def) = 0
