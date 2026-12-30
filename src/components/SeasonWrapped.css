@@ -41,8 +41,8 @@
 .wr button:focus-visible,.wr-launch:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
 .wr button:disabled{opacity:.4;cursor:default}
 .wr-slide>button{margin-top:12px}
-.wr-launch{display:none;position:fixed;right:24px;bottom:24px;z-index:40;box-shadow:0 8px 24px #0004;background:linear-gradient(100deg,#ffd98a,#f49a9a)}
-.app-shell[data-view="Season"] ~ .wr-launch{display:block}
+.wr-launch{display:inline-flex;align-items:center;justify-content:center;position:relative;z-index:40;box-shadow:0 8px 24px #0004;background:linear-gradient(100deg,#ffd98a,#f49a9a)}
+.app-shell:not([data-view="Season"]) .wr-archive-launcher{display:none}
 @keyframes wr-open{from{opacity:0}}
 @keyframes wr-rise{from{opacity:0;transform:translateY(22px) scale(.97)}}
 @keyframes wr-grow{from{transform:scaleX(0)}}
