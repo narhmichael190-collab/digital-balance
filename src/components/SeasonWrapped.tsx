@@ -8,12 +8,14 @@ import './SeasonWrapped.css';
 type Wrapped = {
   ready: boolean; goal: number; points: number | null; rank: number | null; players: number | null;
   reward_claimed: boolean | null; seen: boolean; wellbeing_breaks: number; synced_sessions: number;
+  transition_gift: { eligible: boolean; coins: number; leaderboard_points: number; delivered: boolean };
   focus: { sessions: number; casual: number; smart: number; deep: number; active_days: number; best_day_minutes: number; longest_streak: number };
 };
 type Slide = { kind: 'intro' | 'journey' | 'focus' | 'rhythm' | 'standing' | 'gift' | 'next'; kicker: string; big: string; title: string; lines: string[]; count?: number; viz?: ReactNode };
 
 // Development builds only: Ctrl+Shift+W shows the story with made-up numbers.
 const SAMPLE: Wrapped = { ready: true, goal: 6000, points: 3450, rank: 4, players: 22, reward_claimed: false, seen: false, wellbeing_breaks: 11, synced_sessions: 38,
+  transition_gift: { eligible: true, coins: 750, leaderboard_points: 75, delivered: true },
   focus: { sessions: 38, casual: 240, smart: 610, deep: 420, active_days: 17, best_day_minutes: 185, longest_streak: 6 } };
 
 const time = (m: number) => (m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}m`);
@@ -41,9 +43,13 @@ async function load(): Promise<{ userId: string; data: Wrapped; summaryWarning: 
       summaryWarning = 'This device’s Season 01 activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included in this Wrapped. Your server-recorded Season Points and ranking are unaffected.';
     }
   }
-  const { data, error } = await supabase.rpc('get_season_wrapped');
+  const [{ data, error }, { data: gift, error: giftError }] = await Promise.all([
+    supabase.rpc('get_season_wrapped'),
+    supabase.rpc('get_season_transition_gift'),
+  ]);
   if (error) throw error;
-  return { userId: session.user.id, data: data as Wrapped, summaryWarning };
+  if (giftError) throw giftError;
+  return { userId: session.user.id, data: { ...(data as Omit<Wrapped, 'transition_gift'>), transition_gift: gift } as Wrapped, summaryWarning };
 }
 
 function slidesFor(d: Wrapped): Slide[] {
@@ -60,8 +66,13 @@ function slidesFor(d: Wrapped): Slide[] {
   if (f.sessions) slides.push({ kind: 'rhythm', kicker: 'YOUR RHYTHM', big: String(f.longest_streak), title: f.longest_streak === 1 ? 'day best streak' : 'days in a row at your best',
     lines: [many(f.active_days, 'active day'), `Biggest day: ${time(f.best_day_minutes)}`, ...(d.wellbeing_breaks ? [many(d.wellbeing_breaks, 'Wellbeing break')] : [])] });
   if (d.rank != null) slides.push({ kind: 'standing', kicker: 'YOUR STANDING', big: `#${d.rank}`, title: `of ${many(d.players ?? 0, 'player')}`, lines: ['Final Season 01 ranking'] });
-  slides.push({ kind: 'gift', kicker: 'YOUR FIRST LIGHT', big: '✦', title: d.reward_claimed ? 'The First Light cache is yours' : reached ? 'Your cache is waiting' : 'Thank you for being here',
-    lines: [d.reward_claimed ? 'Claimed and counted.' : reached ? 'Open it on the Season page.' : 'You were part of the very first season.'] });
+  const gift = d.transition_gift;
+  slides.push({ kind: 'gift', kicker: 'YOUR FIRST LIGHT', big: '✦',
+    title: gift?.delivered ? 'Your First Light gift is yours' : gift?.eligible ? 'Your First Light gift is ready' : 'Thank you for being here',
+    lines: gift?.eligible
+      ? [`${gift.coins.toLocaleString()} Balance Coins + ${gift.leaderboard_points.toLocaleString()} LBPTS`,
+          gift.delivered ? 'Your progress-based season gift has been delivered.' : 'Your gift is being securely delivered.']
+      : ['You were part of the very first season.', 'Your final progress did not reach the gift threshold.'] });
   slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '02', title: 'Second Light', lines: ['Season 2 starts 31 December 2026, 23:59:59 UTC.', 'Your next chapter starts soon.'] });
   return slides;
 }
@@ -145,7 +156,13 @@ function Story() {
       if (event === 'SIGNED_IN') window.setTimeout(refresh, 0);
     });
     window.addEventListener('online', refresh);
-    return () => { alive = false; auth?.data.subscription.unsubscribe(); window.removeEventListener('online', refresh); };
+    window.addEventListener('season-reward-grant-updated', refresh);
+    return () => {
+      alive = false;
+      auth?.data.subscription.unsubscribe();
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('season-reward-grant-updated', refresh);
+    };
   }, []);
 
   const slides = data ? slidesFor(data) : [];
