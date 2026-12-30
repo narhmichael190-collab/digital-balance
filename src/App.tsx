@@ -9,6 +9,7 @@ import { getCurrentWindow, LogicalSize } from '@tauri-apps/api/window';
 import { getVersion } from '@tauri-apps/api/app';
 import { clearDiagnostics, getDiagnosticReport, recordDiagnosticEvent, reportDiagnostic, setDiagnosticContext } from './lib/diagnostics';
 import WellbeingVisual from './components/WellbeingVisual';
+import SeasonWrapped from './components/SeasonWrapped';
 import { resolveResource } from '@tauri-apps/api/path';
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification';
 import { check, type Update } from '@tauri-apps/plugin-updater';
@@ -5424,6 +5425,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,o
     </section>}
 
     <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light's 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01. Second Light runs from 31 Dec 2026, 23:59:59 UTC through 31 Jan 2027, 23:59:59 UTC, with its own 72-hour sync grace.</p></section>
+    <SeasonWrapped />
   </div>;
 }
 
