@@ -138,6 +138,7 @@ declare
   v_count bigint := 0;
   v_coins bigint := 0;
   v_points bigint := 0;
+  v_updated_profiles bigint := 0;
   v_balance bigint;
   v_version bigint;
 begin
@@ -194,23 +195,19 @@ begin
   ), totals as (
     select user_id, sum(points)::integer as points
     from inserted_points group by user_id
-  )
-  select coalesce(sum(points), 0) into v_points from totals;
-
-  if v_points > 0 then
+  ), updated_profiles as (
     update public.profiles p
       set points = p.points + totals.points, updated_at = now()
-    from (
-      select user_id, sum(points)::integer as points
-      from public.season_reward_points_ledger
-      where user_id = v_user
-        and created_at >= now() - interval '1 minute'
-      group by user_id
-    ) totals
-    where p.id = totals.user_id;
-    if not found then
-      raise exception 'Could not apply season reward leaderboard points to the profile';
-    end if;
+    from totals
+    where p.id = totals.user_id
+    returning p.id
+  )
+  select coalesce(sum(totals.points), 0), count(updated_profiles.id)
+    into v_points, v_updated_profiles
+  from totals left join updated_profiles on updated_profiles.id = totals.user_id;
+
+  if v_points > 0 and v_updated_profiles = 0 then
+    raise exception 'Could not apply season reward leaderboard points to the profile';
   end if;
 
   return query select v_count, v_coins, v_points, v_balance, v_version;
