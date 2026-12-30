@@ -3139,7 +3139,9 @@ function App() {
 
       const seasonRewardSync = await syncDeliveredSeasonRewardGrants();
       if (seasonRewardSync.credited_points > 0) void refreshLeaderboard();
-      window.dispatchEvent(new Event('season-reward-grant-updated'));
+      if (seasonRewardSync.credited_count > 0 || seasonRewardSync.credited_points > 0) {
+        window.dispatchEvent(new Event('season-reward-grant-updated'));
+      }
       deliveryCompleted = true;
     } catch (error) {
       console.warn('Season reward grant delivery will retry:', error);
