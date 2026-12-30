@@ -673,7 +673,7 @@ export async function markActivityRewardNotificationSent(grantId: string, device
 }
 
 export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency'): Promise<ActivityRewardResult> {
-  if (!supabase) return { points: 0, coins: 0, claimed: false, alreadyClaimed: false };
+  if (!supabase) return { points: 0, coins: 0, claimed: false, alreadyClaimed: false, seasonPointsAwarded: false };
   const { data, error } = await supabase.rpc('claim_activity_reward', { p_action: action });
   if (error) throw error;
   const row = (data ?? {}) as Record<string, unknown>;
