@@ -3588,33 +3588,69 @@ function App() {
     // Existing session IDs are resumed after a pause or app restart. The server's
     // verified remaining time is authoritative because stale recovery deliberately
     // discards the interval after the last heartbeat.
+    const recoveringExistingSession = Boolean(verifiedFocusSessionIdRef.current);
     if (user && supabase && isOnline) {
       try {
-        let previousSessionRejected = false;
         if (verifiedFocusSessionIdRef.current) {
-          const resumed = await resumeVerifiedFocusSession(verifiedFocusSessionIdRef.current);
+          const sessionId = verifiedFocusSessionIdRef.current;
+          const resumed = await resumeVerifiedFocusSession(sessionId);
           if (!resumed.resumed) {
-            verifiedFocusSessionIdRef.current = null;
-            previousSessionRejected = true;
-          } else if (resumed.remainingSeconds !== null) {
-            nextRemaining = Math.max(0, Math.min(focusMinutes * 60, resumed.remainingSeconds));
-            setFocusRemaining(nextRemaining);
+            // The server may have committed completion while the response was
+            // lost. Completion is idempotent, so check it before retaining the
+            // pending session. Never fall through into a fresh local session.
+            const recoveredPoints = await completeVerifiedFocusSession(sessionId);
+            if (recoveredPoints > 0) {
+              verifiedFocusSessionIdRef.current = null;
+              applyLeaderboardPointsDelta(recoveredPoints);
+              void refreshLeaderboard();
+              await refreshSeasonProgress();
+              await claimProgressRewards(data);
+              return;
+            }
+
+            setFocusRemaining(1);
+            focusCompletionLockRef.current = false;
+            saveFocusDraft(1);
+            setNotice('Your previous Focus session is not resumable yet. No new session was started; your pending recovery has been kept.');
+            return;
           }
-        }
-        if (!verifiedFocusSessionIdRef.current && nextRemaining === focusMinutes * 60) {
+
+          if (resumed.remainingSeconds === null) {
+            setFocusRemaining(1);
+            focusCompletionLockRef.current = false;
+            saveFocusDraft(1);
+            setNotice('The server did not return the remaining time for your previous Focus session. No new session was started; please retry while online.');
+            return;
+          }
+
+          // Resume only the server-authoritative remainder. This may be close
+          // to the original duration if the connection was lost before the
+          // server received enough heartbeats; it is still the same session.
+          nextRemaining = Math.max(0, Math.min(focusMinutes * 60, resumed.remainingSeconds));
+          setFocusRemaining(nextRemaining);
+        } else {
           verifiedFocusSessionIdRef.current = await startVerifiedFocusSession(data.settings.mode, focusMinutes);
-          if (previousSessionRejected && verifiedFocusSessionIdRef.current) {
-            setNotice('Your previous Focus session expired. A fresh verified session has started.');
-          }
-        } else if (previousSessionRejected) {
-          setNotice('Your previous verified Focus session expired or could not be recovered. You can continue with the saved time, but this session will not earn leaderboard points.');
         }
       } catch (error) {
         console.warn('Could not start or resume a server-verified Focus session:', error);
+        if (recoveringExistingSession) {
+          focusCompletionLockRef.current = false;
+          setFocusRemaining(1);
+          saveFocusDraft(1);
+          setNotice('Could not reach the server to recover your previous Focus session. No new session was started; retry when online.');
+          return;
+        }
         verifiedFocusSessionIdRef.current = null;
         setNotice('Focus will run normally, but leaderboard points need an online verified session.');
       }
     } else {
+      if (recoveringExistingSession) {
+        focusCompletionLockRef.current = false;
+        setFocusRemaining(1);
+        saveFocusDraft(1);
+        setNotice('Your previous verified Focus session is still pending. Reconnect to the internet to recover it; no new session was started.');
+        return;
+      }
       verifiedFocusSessionIdRef.current = null;
     }
 
