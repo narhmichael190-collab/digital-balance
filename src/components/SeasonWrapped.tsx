@@ -85,25 +85,28 @@ async function load(seasonId = 'season-01-first-light'): Promise<{ userId: strin
 function slidesFor(d: Wrapped): Slide[] {
   const f = d.focus, minutes = f.casual + f.smart + f.deep, points = d.points ?? 0, reached = points >= d.goal;
   const mode = [['Casual', f.casual], ['Smart', f.smart], ['Deep Focus', f.deep]].sort((a, b) => Number(b[1]) - Number(a[1]))[0][0];
-  const slides: Slide[] = [{ kind: 'intro', kicker: 'LIBA BILANCIA PRESENTS', big: '01', title: 'Your Season 01 Wrapped', lines: ['Your journey. Your progress. Your season.'] }];
+  const isFirstLight = d.season_id === 'season-01-first-light';
+  const slides: Slide[] = [{ kind: 'intro', kicker: 'LIBA BILANCIA PRESENTS', big: isFirstLight ? '01' : '✦', title: `Your ${d.season_name} Wrapped`, lines: ['Your journey. Your progress. Your season.'] }];
   if (d.points != null) slides.push({ kind: 'journey', kicker: 'YOUR JOURNEY', big: points.toLocaleString(), count: points, title: 'Season Points',
     viz: <div className="wr-goal" aria-hidden="true"><i style={{ width: `${Math.min(100, points / d.goal * 100)}%` }} /></div>,
-    lines: [`${Math.min(100, Math.floor(points / d.goal * 100))}% of the ${d.goal.toLocaleString()} target`, reached ? 'You reached it. First Light is complete.' : 'Every one of them was earned.'] });
+    lines: [`${Math.min(100, Math.floor(points / d.goal * 100))}% of the ${d.goal.toLocaleString()} target`, reached ? `You reached it. ${d.season_name} is complete.` : 'Every one of them was earned.'] });
   if (f.sessions) slides.push({ kind: 'focus', kicker: 'YOUR FOCUS', big: time(minutes), title: 'spent in Focus',
     viz: <div className="wr-modes">{([['Casual', f.casual], ['Smart', f.smart], ['Deep Focus', f.deep]] as const).map(([name, m]) =>
       <div key={name}><em>{name}</em><span><i style={{ width: `${minutes ? m / minutes * 100 : 0}%` }} /></span><b>{time(m)}</b></div>)}</div>,
     lines: [many(f.sessions, 'session'), `You leaned on ${mode} mode`] });
   if (f.sessions) slides.push({ kind: 'rhythm', kicker: 'YOUR RHYTHM', big: String(f.longest_streak), title: f.longest_streak === 1 ? 'day best streak' : 'days in a row at your best',
     lines: [many(f.active_days, 'active day'), `Biggest day: ${time(f.best_day_minutes)}`, ...(d.wellbeing_breaks ? [many(d.wellbeing_breaks, 'Wellbeing break')] : [])] });
-  if (d.rank != null) slides.push({ kind: 'standing', kicker: 'YOUR STANDING', big: `#${d.rank}`, title: `of ${many(d.players ?? 0, 'player')}`, lines: ['Final Season 01 ranking'] });
-  const gift = d.transition_gift;
-  slides.push({ kind: 'gift', kicker: 'YOUR FIRST LIGHT', big: '✦',
-    title: gift?.delivered ? 'Your First Light gift is yours' : gift?.eligible ? 'Your First Light gift is ready' : 'Thank you for being here',
-    lines: gift?.eligible
-      ? [`${gift.coins.toLocaleString()} Balance Coins + ${gift.leaderboard_points.toLocaleString()} LBPTS`,
-          gift.delivered ? 'Your progress-based season gift has been delivered.' : 'Your gift is being securely delivered.']
-      : ['You were part of the very first season.', 'Your final progress did not reach the gift threshold.'] });
-  slides.push({ kind: 'next', kicker: 'SEASON 01 COMPLETE', big: '✦', title: 'Your next chapter is ready', lines: ['Thank you for being part of the beginning.', 'Your next chapter will be revealed when you close your Wrapped.'] });
+  if (d.rank != null) slides.push({ kind: 'standing', kicker: 'YOUR STANDING', big: `#${d.rank}`, title: `of ${many(d.players ?? 0, 'player')}`, lines: [`Final ${d.season_name} ranking`] });
+  if (isFirstLight) {
+    const gift = d.transition_gift;
+    slides.push({ kind: 'gift', kicker: 'YOUR FIRST LIGHT', big: '✦',
+      title: gift?.delivered ? 'Your First Light gift is yours' : gift?.eligible ? 'Your First Light gift is ready' : 'Thank you for being here',
+      lines: gift?.eligible
+        ? [`${gift.coins.toLocaleString()} Balance Coins + ${gift.leaderboard_points.toLocaleString()} LBPTS`,
+            gift.delivered ? 'Your progress-based season gift has been delivered.' : 'Your gift is being securely delivered.']
+        : ['You were part of the very first season.', 'Your final progress did not reach the gift threshold.'] });
+  }
+  slides.push({ kind: 'next', kicker: `${d.season_name.toUpperCase()} COMPLETE`, big: '✦', title: 'Your next chapter is ready', lines: ['Thank you for being part of this season.', 'Your next chapter will be revealed when it begins.'] });
   return slides;
 }
 
@@ -121,7 +124,7 @@ function drawCard(d: Wrapped) {
   c.fillStyle = '#ffd98a'; c.beginPath(); c.arc(540, 1350, 190, 0, Math.PI * 2); c.fill();
   c.textAlign = 'center';
   const write = (text: string, x: number, y: number, size: number, color = '#fff') => { c.fillStyle = color; c.font = `800 ${size}px "Open Sans", "Segoe UI", sans-serif`; c.fillText(text, x, y); };
-  write('LIBA BILANCIA', 540, 120, 32, '#9cc7ff'); write('SEASON 01', 540, 240, 110); write('FIRST LIGHT  ·  WRAPPED', 540, 305, 34, '#ffd98a');
+  write('LIBA BILANCIA', 540, 120, 32, '#9cc7ff'); write('SEASON WRAPPED', 540, 240, 92); write(`${d.season_name.toUpperCase()}  ·  WRAPPED`, 540, 305, 34, '#ffd98a');
   const f = d.focus, minutes = f.casual + f.smart + f.deep;
   const stats: [string, string][] = [];
   if (d.points != null) stats.push([d.points.toLocaleString(), 'season points']);
