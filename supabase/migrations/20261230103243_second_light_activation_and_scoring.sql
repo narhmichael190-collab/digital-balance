@@ -104,7 +104,7 @@ end
 $function$;
 
 revoke all on function public.award_focus_points(integer) from public, anon;
-grant execute on function public.award_focus_points(integer) to authenticated;
+revoke all on function public.award_focus_points(integer) from public, anon, authenticated;
 
 -- Preserve the exchange receipt and daily cap while routing its season score
 -- through the same event-time selector.
