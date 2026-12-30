@@ -3971,7 +3971,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       />}
     </main>
 
-    <SeasonWrapped />
+    <SeasonWrapped showArchive={view === 'Season'} />
     {paletteOpen&&<CommandPalette onClose={()=>setPaletteOpen(false)} onGo={go} onStartFocus={()=>{setPaletteOpen(false);void startFocus();}}/>}
     {showOnboarding&&user&&<Onboarding onDone={finishOnboarding} onNavigate={go} currentView={view}/>}
     {closePrompt&&<ClosePrompt onDismiss={()=>setClosePrompt(false)} onBackground={async()=>{setClosePrompt(false);try{await hideToTray();}catch(error){setNotice(error instanceof Error?error.message:'Could not move Liba Bilancia to the system tray.');}}} onQuit={async()=>{setClosePrompt(false);saveFocusDraft();markFocusResumePending(user?.id, offlineProfile?.id);allowCloseRef.current=true;try{await quitApp();}catch(error){setNotice(error instanceof Error?error.message:'Could not close Liba Bilancia.');}}}/>}
@@ -5379,53 +5379,94 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,u
     window.addEventListener('season-wrapped-viewed', onWrappedViewed);
     return () => window.removeEventListener('season-wrapped-viewed', onWrappedViewed);
   }, [userId]);
+
+  const now=Date.now();
+  const seasonStarted=now>=SECOND_LIGHT_START.getTime();
+  const daysLeft=Math.max(0,Math.ceil((SECOND_LIGHT_END.getTime()-now)/(1000*60*60*24)));
+  const revealSecondLight=seasonStarted && firstLightWrappedSeen;
+
+  const firstLightGoal=FIRST_LIGHT_GOAL;
+  const firstLightPoints=Math.max(0,firstLightProgress.points);
+  const firstLightPercent=Math.min(100,Math.round(firstLightPoints/firstLightGoal*100));
+  const firstLightMilestones=[
+    {points:1000,label:'First signal',copy:'Your First Light journey is underway.',icon:'✦'},
+    {points:2500,label:'Steady momentum',copy:'Build your consistency.',icon:'⚡'},
+    {points:4000,label:'Strong signal',copy:'The finish line is getting closer.',icon:'◈'},
+    {points:firstLightGoal,label:'First Light complete',copy:'Reach the 6,000-point season goal.',icon:'✧'},
+  ];
+
   const goal=CURRENT_SEASON_GOAL;
   const points=Math.max(0,progress.points);
   const percent=Math.min(100,Math.round(points/goal*100));
-  const now=Date.now();
-  const startsIn=Math.max(0,Math.ceil((SECOND_LIGHT_START.getTime()-now)/(1000*60*60*24)));
-  const daysLeft=Math.max(0,Math.ceil((SECOND_LIGHT_END.getTime()-now)/(1000*60*60*24)));
-  const seasonStarted=now>=SECOND_LIGHT_START.getTime();
-  const revealSecondLight=seasonStarted && firstLightWrappedSeen;
-  const milestones=[
+  const secondLightMilestones=[
     {points:1000,label:'First signal',copy:'Your season is underway.',icon:'✦'},
     {points:2500,label:'Steady momentum',copy:'Build your consistency.',icon:'⚡'},
     {points:4000,label:'Strong signal',copy:'The goal is getting closer.',icon:'◈'},
-    {points:goal,label:'Second Light',copy:'Reach the 7,000-point season goal.',icon:'✧'},
+    {points:goal,label:'Season goal',copy:'Reach the 7,000-point season goal.',icon:'✧'},
   ];
-  const firstLightReached=firstLightProgress.points>=FIRST_LIGHT_GOAL;
+  const firstLightReached=firstLightPoints>=FIRST_LIGHT_GOAL;
   const firstLightClaimed=firstLightProgress.rewardClaimed;
+
   return <div className="season-page">
-    {revealSecondLight&&<>
-    <section className="season-hero panel" data-onboarding-target="season">
-      <div className="season-hero-copy">
-        <span className="section-label">LIBA BILANCIA · SEASON 02</span>
-        <div className="season-kicker">{seasonStarted?'A NEW SIGNAL HAS ARRIVED':'A NEW SIGNAL IS ALMOST HERE'}</div>
-        <h2>SECOND LIGHT</h2>
-        <p>A fresh chapter. Build your Season Score through verified Focus sessions and eligible activity rewards. Every point moves the signal forward.</p>
-        <div className="season-dates"><span>31 DEC 2026</span><i/> <span>31 JAN 2027</span><b>{seasonStarted?`${daysLeft} days left`:`Starts in ${startsIn} days`}</b></div>
-      </div>
-      <div className="season-emblem" aria-hidden="true"><span>✦</span><i/><b>02</b></div>
-    </section>
+    {!revealSecondLight&&<>
+      <section className="season-hero panel" data-onboarding-target="season">
+        <div className="season-hero-copy">
+          <span className="section-label">LIBA BILANCIA · SEASON 01</span>
+          <div className="season-kicker">THE FIRST CHAPTER</div>
+          <h2>FIRST LIGHT</h2>
+          <p>The season that started it all. Build your Season Score through verified Focus sessions and eligible activity rewards. Every point counts.</p>
+          <div className="season-dates"><span>SEASON ONE</span><i/> <span>6,000-POINT GOAL</span><b>First Light</b></div>
+        </div>
+        <div className="season-emblem" aria-hidden="true"><span>✦</span><i/><b>01</b></div>
+      </section>
 
-    <section className="season-progress-card panel">
-      <div className="season-progress-head">
-        <div><span className="section-label">YOUR SECOND LIGHT SCORE</span><h3>{points.toLocaleString()} <span>/ {goal.toLocaleString()} points</span></h3></div>
-        <strong className="season-percent">{percent}%</strong>
-      </div>
-      <div className="season-track" role="progressbar" aria-label="Second Light progress" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(goal,points)}><span style={{width:`${percent}%`}}/></div>
-      <div className="season-progress-foot"><span>{Math.max(0,goal-points).toLocaleString()} points to the season goal</span><button className="text-btn" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh progress'}</button></div>
-      {!online&&<p className="season-offline-note">Connect to the internet to sync Season Points. Offline sessions remain local until the normal cloud reward flow runs.</p>}
-      {error&&<p className="season-error-note">Season data could not load: {error}. Check the season configuration in Supabase Testing.</p>}
-    </section>
+      <section className="season-progress-card panel">
+        <div className="season-progress-head">
+          <div><span className="section-label">YOUR FIRST LIGHT SCORE</span><h3>{firstLightPoints.toLocaleString()} <span>/ {firstLightGoal.toLocaleString()} points</span></h3></div>
+          <strong className="season-percent">{firstLightPercent}%</strong>
+        </div>
+        <div className="season-track" role="progressbar" aria-label="First Light progress" aria-valuemin={0} aria-valuemax={firstLightGoal} aria-valuenow={Math.min(firstLightGoal,firstLightPoints)}><span style={{width:`${firstLightPercent}%`}}/></div>
+        <div className="season-progress-foot"><span>{Math.max(0,firstLightGoal-firstLightPoints).toLocaleString()} points to the First Light goal</span><button className="text-btn" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh progress'}</button></div>
+        {!online&&<p className="season-offline-note">Connect to the internet to sync Season Points. Offline sessions remain local until the normal cloud reward flow runs.</p>}
+        {error&&<p className="season-error-note">Season data could not load: {error}. Check the season configuration in Supabase Testing.</p>}
+      </section>
 
-    <section className="season-milestones panel">
-      <div className="panel-head"><div><span className="section-label">THE PATH</span><h3>Season milestones</h3></div><span className="mini-pill">4 milestones</span></div>
-      <div className="season-milestone-list">{milestones.map((milestone)=>{const reached=points>=milestone.points;return <div className={`season-milestone ${reached?'reached':''}`} key={milestone.points}><span className="season-milestone-icon">{reached?'✓':milestone.icon}</span><div className="season-milestone-copy"><strong>{milestone.label}</strong><small>{milestone.copy}</small></div><b>{milestone.points.toLocaleString()}</b></div>})}</div>
-    </section>
-
+      <section className="season-milestones panel">
+        <div className="panel-head"><div><span className="section-label">THE FIRST LIGHT PATH</span><h3>Season milestones</h3></div><span className="mini-pill">4 milestones</span></div>
+        <div className="season-milestone-list">{firstLightMilestones.map((milestone)=>{const reached=firstLightPoints>=milestone.points;return <div className={`season-milestone ${reached?'reached':''}`} key={milestone.points}><span className="season-milestone-icon">{reached?'✓':milestone.icon}</span><div className="season-milestone-copy"><strong>{milestone.label}</strong><small>{milestone.copy}</small></div><b>{milestone.points.toLocaleString()}</b></div>})}</div>
+      </section>
     </>}
-    {(firstLightReached||firstLightClaimed)&&<section className={`season-cache panel ${firstLightReached?'unlocked':''} ${firstLightClaimed?'claimed':''}`}>
+
+    {revealSecondLight&&<>
+      <section className="season-hero panel" data-onboarding-target="season">
+        <div className="season-hero-copy">
+          <span className="section-label">LIBA BILANCIA · SEASON 02</span>
+          <div className="season-kicker">A NEW SIGNAL HAS ARRIVED</div>
+          <h2>SECOND LIGHT</h2>
+          <p>A fresh chapter. Build your Season Score through verified Focus sessions and eligible activity rewards. Every point moves the signal forward.</p>
+          <div className="season-dates"><span>31 DEC 2026</span><i/> <span>31 JAN 2027</span><b>{daysLeft} days left</b></div>
+        </div>
+        <div className="season-emblem" aria-hidden="true"><span>✦</span><i/><b>02</b></div>
+      </section>
+
+      <section className="season-progress-card panel">
+        <div className="season-progress-head">
+          <div><span className="section-label">YOUR SECOND LIGHT SCORE</span><h3>{points.toLocaleString()} <span>/ {goal.toLocaleString()} points</span></h3></div>
+          <strong className="season-percent">{percent}%</strong>
+        </div>
+        <div className="season-track" role="progressbar" aria-label="Second Light progress" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(goal,points)}><span style={{width:`${percent}%`}}/></div>
+        <div className="season-progress-foot"><span>{Math.max(0,goal-points).toLocaleString()} points to the season goal</span><button className="text-btn" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh progress'}</button></div>
+        {!online&&<p className="season-offline-note">Connect to the internet to sync Season Points. Offline sessions remain local until the normal cloud reward flow runs.</p>}
+        {error&&<p className="season-error-note">Season data could not load: {error}. Check the season configuration in Supabase Testing.</p>}
+      </section>
+
+      <section className="season-milestones panel">
+        <div className="panel-head"><div><span className="section-label">THE PATH</span><h3>Season milestones</h3></div><span className="mini-pill">4 milestones</span></div>
+        <div className="season-milestone-list">{secondLightMilestones.map((milestone)=>{const reached=points>=milestone.points;return <div className={`season-milestone ${reached?'reached':''}`} key={milestone.points}><span className="season-milestone-icon">{reached?'✓':milestone.icon}</span><div className="season-milestone-copy"><strong>{milestone.label}</strong><small>{milestone.copy}</small></div><b>{milestone.points.toLocaleString()}</b></div>})}</div>
+      </section>
+    </>}
+
+    {firstLightReached&&<section className={`season-cache panel ${firstLightReached?'unlocked':''} ${firstLightClaimed?'claimed':''}`}>
       <div className="season-cache-seal" aria-hidden="true">{firstLightClaimed?'✓':'✦'}</div>
       <div className="season-cache-copy">
         <span className="section-label">{firstLightClaimed?'MILESTONE CLAIMED':'FIRST LIGHT · MILESTONE UNLOCKED'}</span>
@@ -5437,7 +5478,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,u
       <div className="season-cache-side"><span>SEASON 01 MILESTONE</span><strong>{firstLightClaimed?'CLAIMED':'READY'}</strong><small>{firstLightClaimed?'Added to your Balance Coins':'Separate from the next season'}</small></div>
     </section>}
 
-    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light's 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01.</p></section>
+    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light’s 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01.</p></section>
   </div>;
 }
 
