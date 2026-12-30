@@ -17,3 +17,5 @@
 .app-shell[data-view="Season"] ~ .wr-launch{display:block}
 @keyframes wr-in{from{opacity:0;transform:translateY(18px)}}
 @media (prefers-reduced-motion:reduce){.wr-slide{animation:none}.wr-sun{transition:none}}
+
+.wr-warning{max-width:680px;margin-top:14px!important;padding:12px 16px;border:1px solid #ffffff70;border-radius:14px;background:#171a4a99;font-size:14px!important;line-height:1.45;text-shadow:none!important}
