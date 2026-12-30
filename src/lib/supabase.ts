@@ -899,6 +899,7 @@ export type WellbeingPointResult = {
   alreadyCompleted: boolean;
   points: number;
   remainingSeconds: number;
+  seasonPointsAwarded: boolean;
 };
 
 export async function startWellbeingPointSession(activityId: string): Promise<string> {
@@ -942,5 +943,6 @@ export async function completeWellbeingPointSession(sessionId: string): Promise<
     alreadyCompleted: row.already_completed === true,
     points: Number(row.points ?? 0),
     remainingSeconds: Number(row.remaining_seconds ?? 0),
+    seasonPointsAwarded: row.season_points_awarded === true,
   };
 }
