@@ -114,6 +114,20 @@ type PendingFocusRewardClaim = { action: PendingFocusRewardAction; periodKey: st
 const PENDING_FOCUS_REWARDS_KEY = 'liba-bilancia:pending-focus-rewards:v1';
 
 const PENDING_CHALLENGE_POINTS_KEY = 'liba-bilancia:pending-challenge-points:v1';
+
+const PENDING_WELLBEING_POINTS_KEY = 'liba-bilancia:pending-wellbeing-points:v1';
+function queuePendingWellbeingPointCompletion(userId: string, sessionId: string) {
+  try {
+    const key = PENDING_WELLBEING_POINTS_KEY + ':' + userId;
+    const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? '[]');
+    const pending = Array.isArray(parsed) ? parsed.filter((value): value is string => typeof value === 'string') : [];
+    if (!pending.includes(sessionId)) pending.push(sessionId);
+    localStorage.setItem(key, JSON.stringify(pending));
+  } catch (error) {
+    console.warn('Could not save pending wellbeing point completion:', error);
+  }
+}
+
 type PendingChallengePointClaim = { challengeType: string; periodKey: string };
 const WEEKLY_CHALLENGE_TYPES = new Set([
   'five-days-week','three-sessions-week','five-sessions-week','one-eighty-minutes-week','ten-sessions-week'
@@ -1491,6 +1505,39 @@ function App() {
   const [updateError, setUpdateError] = useState('');
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
+
+  useEffect(() => {
+    if (!user?.id || !supabase || !isOnline) return;
+    const storageKey = PENDING_WELLBEING_POINTS_KEY + ':' + user.id;
+    let active = true;
+    const syncPendingWellbeingPoints = async () => {
+      let pending: string[] = [];
+      try {
+        const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+        if (Array.isArray(parsed)) pending = parsed.filter((value): value is string => typeof value === 'string');
+      } catch { pending = []; }
+      if (!active || !pending.length) return;
+      const remaining: string[] = [];
+      for (const sessionId of pending) {
+        try {
+          const result = await completeWellbeingPointSession(sessionId);
+          if (!result.completed && !result.alreadyCompleted) remaining.push(sessionId);
+        } catch (error) {
+          console.warn('Pending wellbeing point completion will retry:', error);
+          remaining.push(sessionId);
+        }
+      }
+      if (active) {
+        try {
+          if (remaining.length) localStorage.setItem(storageKey, JSON.stringify(remaining));
+          else localStorage.removeItem(storageKey);
+        } catch {}
+      }
+    };
+    void syncPendingWellbeingPoints();
+    const retry = window.setInterval(() => void syncPendingWellbeingPoints(), 60_000);
+    return () => { active = false; window.clearInterval(retry); };
+  }, [user?.id, isOnline]);
   useEffect(() => {
     if (!user?.id || !supabase || !isOnline) return;
     const storageKey = pendingChallengePointsStorageKey(user.id);
@@ -3711,7 +3758,8 @@ function App() {
             return;
           }
         } catch (serverError) {
-          console.warn('Wellbeing leaderboard point verification failed:', serverError);
+          console.warn('Wellbeing leaderboard point verification failed; completion will retry:', serverError);
+          queuePendingWellbeingPointCompletion(user.id, activitySession.serverSessionId);
         }
       }
       const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletUserId: walletUserIdForLocalReward() });
