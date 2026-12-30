@@ -3749,14 +3749,17 @@ function App() {
     try {
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
       let wellbeingLeaderboardPoints = 0;
+      let wellbeingSeasonPointsAwarded = false;
       if (activitySession.serverSessionId && user && supabase) {
         if (!isOnline) {
           queuePendingWellbeingPointCompletion(user.id, activitySession.serverSessionId);
         } else {
           try {
             const pointResult = await completeWellbeingPointSession(activitySession.serverSessionId);
-            if (pointResult.completed) wellbeingLeaderboardPoints = pointResult.points;
-            else if (pointResult.remainingSeconds > 0) {
+            if (pointResult.completed) {
+              wellbeingLeaderboardPoints = pointResult.points;
+              wellbeingSeasonPointsAwarded = pointResult.seasonPointsAwarded;
+            } else if (pointResult.remainingSeconds > 0) {
               setNotice(`The server timer still needs ${Math.ceil(pointResult.remainingSeconds / 60)} more minute(s) before leaderboard points can be verified.`);
               return;
             }
@@ -3771,8 +3774,14 @@ function App() {
       const nextData = await getTrackerData();
       setActivityRecords(records);
       setData(nextData);
+      const verifiedPointMessage = wellbeingLeaderboardPoints > 0
+        ? ` +${wellbeingLeaderboardPoints} LBPTS${wellbeingSeasonPointsAwarded ? ' and +1 Season Point' : ''}.`
+        : '';
+      const seasonGapMessage = wellbeingLeaderboardPoints > 0 && !wellbeingSeasonPointsAwarded
+        ? ' No Season Point was added because no season is currently active.'
+        : '';
       setNotice(result.coins > 0
-        ? `${activity.title} complete — +${result.coins} Balance Coins secured.${wellbeingLeaderboardPoints > 0 ? ` +${wellbeingLeaderboardPoints} LBPTS and Season Points.` : ''}`
+        ? `${activity.title} complete — +${result.coins} Balance Coins secured.${verifiedPointMessage}${seasonGapMessage}`
         : !walletOwnerMatches
           ? `${activity.title} complete. Balance Coins were not added because this device wallet belongs to another account.`
           : `${activity.title} complete. Today's wellbeing reward cap has been reached.`);
