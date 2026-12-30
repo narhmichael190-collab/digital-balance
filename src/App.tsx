@@ -52,6 +52,8 @@ import {
   removeProfileAvatar,
   submitFeedback,
   fetchCurrentSeasonProgress,
+  fetchFirstLightProgress,
+  FIRST_LIGHT_GOAL,
   CURRENT_SEASON_GOAL,
   CURRENT_SEASON_FINALE_COINS,
   claimCurrentSeasonReward,
@@ -1370,6 +1372,7 @@ function App() {
   const [leaderboardLoading, setLeaderboardLoading] = useState(false);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(()=>new Set());
   const [seasonProgress, setSeasonProgress] = useState({ points: 0, rewardClaimed: false });
+  const [firstLightProgress, setFirstLightProgress] = useState({ points: 0, rewardClaimed: false });
   const [seasonLoading, setSeasonLoading] = useState(false);
   const [seasonError, setSeasonError] = useState('');
   const [seasonClaimBusy, setSeasonClaimBusy] = useState(false);
@@ -2992,17 +2995,24 @@ function App() {
     if (!user || !supabase || !isOnline) return;
     setSeasonLoading(true);
     setSeasonError('');
-    try { setSeasonProgress(await fetchCurrentSeasonProgress()); }
+    try {
+      const [current, firstLight] = await Promise.all([
+        fetchCurrentSeasonProgress(),
+        fetchFirstLightProgress(),
+      ]);
+      setSeasonProgress(current);
+      setFirstLightProgress(firstLight);
+    }
     catch (error) {
       console.error('Could not load season progress:', error);
-      setSeasonError(error instanceof Error ? error.message : 'Season progress could not be loaded. Check that the Season 01 SQL setup has been run.');
+      setSeasonError(error instanceof Error ? error.message : 'Season progress could not be loaded. Check the season configuration in Testing.');
     }
     finally { setSeasonLoading(false); }
   }
   useEffect(() => { if (view === 'Season' && user) void refreshSeasonProgress(); }, [view, user, isOnline]);
 
   async function claimSeasonFinale() {
-    if (!data || seasonClaimBusy || seasonProgress.points < CURRENT_SEASON_GOAL || seasonProgress.rewardClaimed) return;
+    if (!data || seasonClaimBusy || firstLightProgress.points < FIRST_LIGHT_GOAL || firstLightProgress.rewardClaimed) return;
     setSeasonClaimBusy(true);
     try {
       if (!await ensureServerWalletBootstrap()) {
@@ -3012,7 +3022,7 @@ function App() {
       const result = await claimCurrentSeasonReward();
       if (!result.claimed) {
         await refreshSeasonProgress();
-        setNotice(result.alreadyClaimed ? 'The First Light cache has already been claimed on this account.' : `Reach ${CURRENT_SEASON_GOAL.toLocaleString()} Season Points before opening the cache.`);
+        setNotice(result.alreadyClaimed ? 'The First Light milestone has already been claimed on this account.' : `Reach ${FIRST_LIGHT_GOAL.toLocaleString()} Season Points in First Light to claim this milestone.`);
         return;
       }
       await syncPendingSeasonWalletRewardGrants();
@@ -3919,7 +3929,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity} onTogglePause={()=>void toggleActivityPause()}/>}
       {view==='Challenges'&&<ChallengesPage userId={user?.id ?? offlineProfile?.id ?? 'local-user'} data={data} setData={setData} streak={streak}/>}
-      {view==='Season'&&<SeasonPage progress={seasonProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
+      {view==='Season'&&<SeasonPage progress={seasonProgress} firstLightProgress={firstLightProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
       {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
       {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData} onSpend={spendCoinsForOfflinePurchase}/>}
@@ -5355,39 +5365,45 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
   </div>;
 }
 
-const SEASON_ONE_END = new Date('2026-12-28T23:59:59');
-function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{progress:{points:number;rewardClaimed:boolean};loading:boolean;error:string;online:boolean;claiming:boolean;onRefresh:()=>Promise<void>;onClaim:()=>Promise<void>}){
+const SECOND_LIGHT_START = new Date('2026-12-31T23:59:59Z');
+const SECOND_LIGHT_END = new Date('2027-01-31T23:59:59Z');
+function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,onRefresh,onClaim}:{progress:{points:number;rewardClaimed:boolean};firstLightProgress:{points:number;rewardClaimed:boolean};loading:boolean;error:string;online:boolean;claiming:boolean;onRefresh:()=>Promise<void>;onClaim:()=>Promise<void>}){
   const goal=CURRENT_SEASON_GOAL;
   const points=Math.max(0,progress.points);
   const percent=Math.min(100,Math.round(points/goal*100));
-  const daysLeft=Math.max(0,Math.ceil((SEASON_ONE_END.getTime()-Date.now())/(1000*60*60*24)));
+  const now=Date.now();
+  const startsIn=Math.max(0,Math.ceil((SECOND_LIGHT_START.getTime()-now)/(1000*60*60*24)));
+  const daysLeft=Math.max(0,Math.ceil((SECOND_LIGHT_END.getTime()-now)/(1000*60*60*24)));
+  const seasonStarted=now>=SECOND_LIGHT_START.getTime();
   const milestones=[
     {points:1000,label:'First signal',copy:'Your season is underway.',icon:'✦'},
-    {points:2500,label:'Steady momentum',copy:'Halfway to the cache.',icon:'⚡'},
-    {points:4000,label:'Almost there',copy:'The final signal is close.',icon:'◈'},
-    {points:goal,label:'The First Light cache',copy:'A season finale reward is ready.',icon:'✧'},
+    {points:2500,label:'Steady momentum',copy:'Build your consistency.',icon:'⚡'},
+    {points:4000,label:'Strong signal',copy:'The goal is getting closer.',icon:'◈'},
+    {points:goal,label:'Second Light',copy:'Reach the 7,000-point season goal.',icon:'✧'},
   ];
+  const firstLightReached=firstLightProgress.points>=FIRST_LIGHT_GOAL;
+  const firstLightClaimed=firstLightProgress.rewardClaimed;
   return <div className="season-page">
     <section className="season-hero panel" data-onboarding-target="season">
       <div className="season-hero-copy">
-        <span className="section-label">LIBA BILANCIA · SEASON 01</span>
-        <div className="season-kicker">A NEW SIGNAL HAS ARRIVED</div>
-        <h2>FIRST LIGHT</h2>
-        <p>Build your season score through verified Focus sessions and earned activity rewards. Every point moves the signal forward.</p>
-        <div className="season-dates"><span>28 NOV 2026</span><i/> <span>28 DEC 2026</span><b>{daysLeft} days left</b></div>
+        <span className="section-label">LIBA BILANCIA · SEASON 02</span>
+        <div className="season-kicker">{seasonStarted?'A NEW SIGNAL HAS ARRIVED':'A NEW SIGNAL IS ALMOST HERE'}</div>
+        <h2>SECOND LIGHT</h2>
+        <p>A fresh chapter. Build your Season Score through verified Focus sessions and eligible activity rewards. Every point moves the signal forward.</p>
+        <div className="season-dates"><span>31 DEC 2026</span><i/> <span>31 JAN 2027</span><b>{seasonStarted?`${daysLeft} days left`:`Starts in ${startsIn} days`}</b></div>
       </div>
-      <div className="season-emblem" aria-hidden="true"><span>✦</span><i/><b>01</b></div>
+      <div className="season-emblem" aria-hidden="true"><span>✦</span><i/><b>02</b></div>
     </section>
 
     <section className="season-progress-card panel">
       <div className="season-progress-head">
-        <div><span className="section-label">YOUR SEASON SCORE</span><h3>{points.toLocaleString()} <span>/ {goal.toLocaleString()} points</span></h3></div>
+        <div><span className="section-label">YOUR SECOND LIGHT SCORE</span><h3>{points.toLocaleString()} <span>/ {goal.toLocaleString()} points</span></h3></div>
         <strong className="season-percent">{percent}%</strong>
       </div>
-      <div className="season-track" role="progressbar" aria-label="Season progress" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(goal,points)}><span style={{width:`${percent}%`}}/></div>
-      <div className="season-progress-foot"><span>{Math.max(0,goal-points).toLocaleString()} points to the finale</span><button className="text-btn" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh progress'}</button></div>
+      <div className="season-track" role="progressbar" aria-label="Second Light progress" aria-valuemin={0} aria-valuemax={goal} aria-valuenow={Math.min(goal,points)}><span style={{width:`${percent}%`}}/></div>
+      <div className="season-progress-foot"><span>{Math.max(0,goal-points).toLocaleString()} points to the season goal</span><button className="text-btn" onClick={()=>void onRefresh()} disabled={loading}>{loading?'Refreshing…':'Refresh progress'}</button></div>
       {!online&&<p className="season-offline-note">Connect to the internet to sync Season Points. Offline sessions remain local until the normal cloud reward flow runs.</p>}
-      {error&&<p className="season-error-note">Season data could not load: {error}. Make sure the Season 01 SQL setup has been run in Supabase.</p>}
+      {error&&<p className="season-error-note">Season data could not load: {error}. Check the season configuration in Supabase Testing.</p>}
     </section>
 
     <section className="season-milestones panel">
@@ -5395,19 +5411,19 @@ function SeasonPage({progress,loading,error,online,claiming,onRefresh,onClaim}:{
       <div className="season-milestone-list">{milestones.map((milestone)=>{const reached=points>=milestone.points;return <div className={`season-milestone ${reached?'reached':''}`} key={milestone.points}><span className="season-milestone-icon">{reached?'✓':milestone.icon}</span><div className="season-milestone-copy"><strong>{milestone.label}</strong><small>{milestone.copy}</small></div><b>{milestone.points.toLocaleString()}</b></div>})}</div>
     </section>
 
-    <section className={`season-cache panel ${points>=goal?'unlocked':''} ${progress.rewardClaimed?'claimed':''}`}>
-      <div className="season-cache-seal" aria-hidden="true">{progress.rewardClaimed?'✓':points>=goal?'✦':'?'}</div>
+    {(firstLightReached||firstLightClaimed)&&<section className={`season-cache panel ${firstLightReached?'unlocked':''} ${firstLightClaimed?'claimed':''}`}>
+      <div className="season-cache-seal" aria-hidden="true">{firstLightClaimed?'✓':'✦'}</div>
       <div className="season-cache-copy">
-        <span className="section-label">{progress.rewardClaimed?'CACHE OPENED':points>=goal?'SIGNAL DECODED':'SEALED TRANSMISSION'}</span>
-        <h3>{progress.rewardClaimed?'The First Light cache is yours.':points>=goal?'The signal is ready.':`Something is waiting at ${goal.toLocaleString()}.`}</h3>
-        <p>{progress.rewardClaimed?'You have claimed the Season 01 finale reward on this account.':points>=goal?'You reached the season goal. Open the cache to reveal your reward.':'Keep earning verified points. The contents stay hidden until the season goal is reached.'}</p>
-        {points>=goal&&!progress.rewardClaimed&&<button className="primary-btn season-reveal-btn" onClick={()=>void onClaim()} disabled={claiming}>{claiming?'Opening cache…':'Reveal season reward'}</button>}
-        {progress.rewardClaimed&&<div className="season-reward-revealed"><strong>+{CURRENT_SEASON_FINALE_COINS.toLocaleString()} Balance Coins</strong><span>FIRST LIGHT · SEASON 01 · SEASON CHAMPION</span></div>}
+        <span className="section-label">{firstLightClaimed?'MILESTONE CLAIMED':'FIRST LIGHT · MILESTONE UNLOCKED'}</span>
+        <h3>{firstLightClaimed?'Your First Light milestone is claimed.':'You reached 6,000 Season Points in First Light.'}</h3>
+        <p>{firstLightClaimed?'The separate Season 01 milestone reward has already been claimed on this account.':'This reward is separate from your Second Light progress and the Season 01 progress-based transition gift.'}</p>
+        {!firstLightClaimed&&<button className="primary-btn season-reveal-btn" onClick={()=>void onClaim()} disabled={claiming}>{claiming?'Claiming…':'Claim First Light milestone'}</button>}
+        {firstLightClaimed&&<div className="season-reward-revealed"><strong>+{CURRENT_SEASON_FINALE_COINS.toLocaleString()} Balance Coins</strong><span>FIRST LIGHT · 6,000-POINT MILESTONE</span></div>}
       </div>
-      <div className="season-cache-side"><span>FINALE REWARD</span><strong>{progress.rewardClaimed?'REVEALED':points>=goal?'READY':'???'}</strong><small>{progress.rewardClaimed?'Added to your Balance Coins':points>=goal?'Your signal has been decoded':`Locked until ${goal.toLocaleString()} points`}</small></div>
-    </section>
+      <div className="season-cache-side"><span>SEASON 01 MILESTONE</span><strong>{firstLightClaimed?'CLAIMED':'READY'}</strong><small>{firstLightClaimed?'Added to your Balance Coins':'Separate from Second Light'}</small></div>
+    </section>}
 
-    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. For Season 01, verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC could finish during the 72-hour sync grace (through 31 Dec 2026, 23:59:59 UTC) and still count. Sessions started after the deadline do not count toward Season 01; valid completed sessions still add lifetime points.</p></section>
+    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light's 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01. Second Light runs from 31 Dec 2026, 23:59:59 UTC through 31 Jan 2027, 23:59:59 UTC, with its own 72-hour sync grace.</p></section>
   </div>;
 }
 
