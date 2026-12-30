@@ -874,6 +874,7 @@ export type ChallengePointClaimResult = {
   claimed: boolean;
   alreadyClaimed: boolean;
   points: number;
+  seasonPointsAwarded: boolean;
 };
 
 export async function claimChallengePoints(challengeType: string): Promise<ChallengePointClaimResult> {
@@ -891,6 +892,7 @@ export async function claimChallengePoints(challengeType: string): Promise<Chall
     claimed: row.claimed === true,
     alreadyClaimed: row.already_claimed === true,
     points: Number(row.points ?? 0),
+    seasonPointsAwarded: row.season_points_awarded === true,
   };
 }
 
