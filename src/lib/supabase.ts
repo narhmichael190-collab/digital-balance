@@ -133,17 +133,19 @@ export async function importLegacyWalletBalance(amount: number, importId: string
 export async function syncDeliveredSeasonRewardGrants(): Promise<{
   credited_count: number;
   credited_coins: number;
+  credited_points: number;
   account_balance: number;
   wallet_version: number;
 }> {
   if (!supabase) throw new Error('Supabase is not configured.');
-  const { data, error } = await supabase.rpc('wallet_sync_delivered_reward_grants');
+  const { data, error } = await supabase.rpc('wallet_sync_delivered_reward_grants_v2');
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) throw new Error('The server did not return the season reward wallet sync result.');
   return {
     credited_count: Number(row.credited_count),
     credited_coins: Number(row.credited_coins),
+    credited_points: Number(row.credited_points),
     account_balance: Number(row.account_balance),
     wallet_version: Number(row.wallet_version),
   };
@@ -581,16 +583,17 @@ export async function setDailyFocusRewardTarget(dailyFocusTargetMinutes: number,
 
 export type ActivityRewardGrant = { grant_id: string; action: string; amount: number };
 
-export type SeasonWalletRewardGrant = { grant_id: string; kind: string; amount: number };
+export type SeasonWalletRewardGrant = { grant_id: string; kind: string; amount: number; leaderboard_points: number };
 
 export async function reserveSeasonWalletRewardGrants(deviceId: string): Promise<SeasonWalletRewardGrant[]> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  const { data, error } = await supabase.rpc('reserve_reward_grants', { p_device: deviceId });
+  const { data, error } = await supabase.rpc('reserve_reward_grants_with_points', { p_device: deviceId });
   if (error) throw error;
   return (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
     grant_id: String(row.grant_id),
     kind: String(row.kind),
     amount: Number(row.amount),
+    leaderboard_points: Number(row.leaderboard_points ?? 0),
   }));
 }
 
