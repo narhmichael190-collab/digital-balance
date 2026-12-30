@@ -253,7 +253,7 @@ function Story() {
           <em>{item.seen ? 'Replay' : 'View Wrapped'} →</em>
         </button>) : <p>No completed seasons are in your archive yet.</p>}
       </div>}
-    </div> : null;
+    </div>;
   }
   return <div ref={dialogRef} className="wr" role="dialog" aria-modal="true" aria-label={`${data.season_name} Wrapped`} style={{ '--dawn': index / Math.max(1, last) } as CSSProperties}
     onKeyDown={e => {
