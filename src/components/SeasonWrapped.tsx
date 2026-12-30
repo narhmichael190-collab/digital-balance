@@ -49,7 +49,9 @@ async function load(): Promise<{ userId: string; data: Wrapped; summaryWarning: 
   ]);
   if (error) throw error;
   if (giftError) throw giftError;
-  window.dispatchEvent(new Event('season-transition-gift-created'));
+  if (gift?.eligible && !gift?.delivered) {
+    window.dispatchEvent(new Event('season-transition-gift-created'));
+  }
   return { userId: session.user.id, data: { ...(data as Omit<Wrapped, 'transition_gift'>), transition_gift: gift } as Wrapped, summaryWarning };
 }
 
