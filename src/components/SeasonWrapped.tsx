@@ -40,11 +40,11 @@ async function load(seasonId = 'season-01-first-light'): Promise<{ userId: strin
   // Parse the configured grace per season instead of hardcoding its duration.
   const intervalMilliseconds = (value: string) => {
     const text = value.trim();
-    const clock = text.match(/(\\d+):(\\d{2}):(\\d{2}(?:\\.\\d+)?)/);
-    const days = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+days?/i);
-    const hours = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+hours?/i);
-    const minutes = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+minutes?/i);
-    const seconds = text.match(/(-?\\d+(?:\\.\\d+)?)\\s+seconds?/i);
+    const clock = text.match(/(\d+):(\d{2}):(\d{2}(?:\.\d+)?)/);
+    const days = text.match(/(-?\d+(?:\.\d+)?)\s+days?/i);
+    const hours = text.match(/(-?\d+(?:\.\d+)?)\s+hours?/i);
+    const minutes = text.match(/(-?\d+(?:\.\d+)?)\s+minutes?/i);
+    const seconds = text.match(/(-?\d+(?:\.\d+)?)\s+seconds?/i);
     return (Number(days?.[1] ?? 0) * 86400
       + Number(hours?.[1] ?? 0) * 3600
       + Number(minutes?.[1] ?? 0) * 60
