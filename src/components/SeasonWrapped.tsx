@@ -34,14 +34,24 @@ async function load(seasonId = 'season-01-first-light'): Promise<{ userId: strin
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) return null;
   const [tracker, wellbeing] = await Promise.all([getTrackerData(), invoke<{ completedAt: string }[]>('get_wellbeing_records')]);
-  const summary = buildSeasonSummary(tracker.focus_sessions, wellbeing);
-  // Never replace an earlier upload with an empty one (for example after local data was deleted).
   let summaryWarning: string | null = null;
-  if (seasonId === 'season-01-first-light' && (Object.keys(summary.days).length || summary.wellbeingBreaks)) {
-    const { data: accepted, error } = await supabase.rpc('submit_season_summary', { p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks });
-    if (error) throw error;
-    if (accepted === false) {
-      summaryWarning = 'This device’s Season 01 activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included in this Wrapped. Your server-recorded Season Points and ranking are unaffected.';
+  // Submit the current season's own device summary. Historical replay never rewrites
+  // another season's summary or replaces it with an empty local dataset.
+  const { data: activeSeason, error: seasonError } = await supabase
+    .from('seasons').select('id,starts_at,ends_at')
+    .lte('starts_at', new Date().toISOString()).gte('ends_at', new Date().toISOString())
+    .order('starts_at', { ascending: false }).limit(1).maybeSingle();
+  if (seasonError) throw seasonError;
+  if (activeSeason) {
+    const summary = buildSeasonSummary(tracker.focus_sessions, wellbeing, activeSeason.starts_at, activeSeason.ends_at);
+    if (Object.keys(summary.days).length || summary.wellbeingBreaks) {
+      const { data: accepted, error } = await supabase.rpc('submit_season_summary', {
+        p_season_id: activeSeason.id, p_device_id: deviceId(), p_days: summary.days, p_wellbeing: summary.wellbeingBreaks
+      });
+      if (error) throw error;
+      if (accepted === false) {
+        summaryWarning = 'This device’s activity summary is already linked to another account. Focus and Wellbeing totals from this device were not included. Your server-recorded Season Points and ranking are unaffected.';
+      }
     }
   }
   if (seasonId === 'season-01-first-light') {
