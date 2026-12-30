@@ -5430,7 +5430,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,u
       <div className="season-cache-copy">
         <span className="section-label">{firstLightClaimed?'MILESTONE CLAIMED':'FIRST LIGHT · MILESTONE UNLOCKED'}</span>
         <h3>{firstLightClaimed?'Your First Light milestone is claimed.':'You reached 6,000 Season Points in First Light.'}</h3>
-        <p>{firstLightClaimed?'The separate Season 01 milestone reward has already been claimed on this account.':'This reward is separate from the next season's progress and the Season 01 progress-based transition gift.'}</p>
+        <p>{firstLightClaimed?'The separate Season 01 milestone reward has already been claimed on this account.':"This reward is separate from the next season’s progress and the Season 01 progress-based transition gift."}</p>
         {!firstLightClaimed&&<button className="primary-btn season-reveal-btn" onClick={()=>void onClaim()} disabled={claiming}>{claiming?'Claiming…':'Claim First Light milestone'}</button>}
         {firstLightClaimed&&<div className="season-reward-revealed"><strong>+{CURRENT_SEASON_FINALE_COINS.toLocaleString()} Balance Coins</strong><span>FIRST LIGHT · 6,000-POINT MILESTONE</span></div>}
       </div>
