@@ -5372,6 +5372,7 @@ const SECOND_LIGHT_END = new Date('2027-01-31T23:59:59Z');
 function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,userId,onRefresh,onClaim}:{progress:{points:number;rewardClaimed:boolean};firstLightProgress:{points:number;rewardClaimed:boolean};loading:boolean;error:string;online:boolean;claiming:boolean;userId:string;onRefresh:()=>Promise<void>;onClaim:()=>Promise<void>}){
   const [firstLightWrappedSeen,setFirstLightWrappedSeen] = useState(() => Boolean(userId && localStorage.getItem(`liba-wrapped-seen:${userId}:season-01-first-light`)));
   useEffect(() => {
+    setFirstLightWrappedSeen(Boolean(userId && localStorage.getItem(`liba-wrapped-seen:${userId}:season-01-first-light`)));
     const onWrappedViewed = (event: Event) => {
       const detail = (event as CustomEvent<{userId?:string;seasonId?:string}>).detail;
       if (detail?.userId === userId && detail?.seasonId === 'season-01-first-light') setFirstLightWrappedSeen(true);
