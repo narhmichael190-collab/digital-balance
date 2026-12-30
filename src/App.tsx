@@ -113,6 +113,40 @@ type PendingFocusRewardAction = 'daily_checkin' | 'daily_focus_goal' | 'three_fo
 type PendingFocusRewardClaim = { action: PendingFocusRewardAction; periodKey: string };
 const PENDING_FOCUS_REWARDS_KEY = 'liba-bilancia:pending-focus-rewards:v1';
 
+const PENDING_CHALLENGE_POINTS_KEY = 'liba-bilancia:pending-challenge-points:v1';
+type PendingChallengePointClaim = { challengeType: string; periodKey: string };
+const WEEKLY_CHALLENGE_TYPES = new Set([
+  'five-days-week','three-sessions-week','five-sessions-week','one-eighty-minutes-week','ten-sessions-week'
+]);
+function challengePointPeriodKey(challengeType: string, now = new Date()) {
+  const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  if (WEEKLY_CHALLENGE_TYPES.has(challengeType)) {
+    const day = date.getDay();
+    date.setDate(date.getDate() + (day === 0 ? -6 : 1 - day));
+  }
+  return String(date.getFullYear()) + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0');
+}
+function pendingChallengePointsStorageKey(userId: string) {
+  return PENDING_CHALLENGE_POINTS_KEY + ':' + userId;
+}
+function queuePendingChallengePointClaim(userId: string, challengeType: string) {
+  try {
+    const key = pendingChallengePointsStorageKey(userId);
+    const parsed = JSON.parse(localStorage.getItem(key) ?? '[]') as PendingChallengePointClaim[];
+    const pending = Array.isArray(parsed) ? parsed.filter(item =>
+      item && typeof item.challengeType === 'string' && typeof item.periodKey === 'string'
+    ) : [];
+    const periodKey = challengePointPeriodKey(challengeType);
+    if (!pending.some(item => item.challengeType === challengeType && item.periodKey === periodKey)) {
+      pending.push({ challengeType, periodKey });
+    }
+    localStorage.setItem(key, JSON.stringify(pending));
+  } catch (error) {
+    console.warn('Could not save pending challenge point claim:', error);
+  }
+}
+
+
 function focusRewardPeriodKey(action: PendingFocusRewardAction, now = new Date()) {
   const date = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   if (action === 'weekly_consistency') {
@@ -1456,6 +1490,45 @@ function App() {
   const [updatePhase, setUpdatePhase] = useState<'idle' | 'downloading' | 'ready' | 'installing'>('idle');
   const [updateError, setUpdateError] = useState('');
   const [isOnline, setIsOnline] = useState(() => navigator.onLine);
+
+  useEffect(() => {
+    if (!user?.id || !supabase || !isOnline) return;
+    const storageKey = pendingChallengePointsStorageKey(user.id);
+    let active = true;
+    const syncPendingChallengePoints = async () => {
+      let pending: PendingChallengePointClaim[] = [];
+      try {
+        const parsed: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]');
+        if (Array.isArray(parsed)) pending = parsed.filter((item): item is PendingChallengePointClaim =>
+          Boolean(item) && typeof item === 'object' &&
+          typeof (item as PendingChallengePointClaim).challengeType === 'string' &&
+          typeof (item as PendingChallengePointClaim).periodKey === 'string' &&
+          (item as PendingChallengePointClaim).periodKey === challengePointPeriodKey((item as PendingChallengePointClaim).challengeType)
+        );
+      } catch { pending = []; }
+      if (!active || !pending.length) return;
+      const remaining: PendingChallengePointClaim[] = [];
+      for (const item of pending) {
+        try {
+          const result = await claimChallengePoints(item.challengeType);
+          if (!result.claimed && !result.alreadyClaimed && !result.eligible) remaining.push(item);
+        } catch (error) {
+          console.warn('Pending challenge point claim will retry:', error);
+          remaining.push(item);
+        }
+      }
+      if (active) {
+        try {
+          if (remaining.length) localStorage.setItem(storageKey, JSON.stringify(remaining));
+          else localStorage.removeItem(storageKey);
+        } catch {}
+      }
+    };
+    void syncPendingChallengePoints();
+    const retry = window.setInterval(() => void syncPendingChallengePoints(), 60_000);
+    return () => { active = false; window.clearInterval(retry); };
+  }, [user?.id, isOnline]);
+
   const previewTimerRef = useRef<number | null>(null);
   const activityCheckinClaimedRef = useRef(false);
   const activityCheckinInFlightRef = useRef(false);
@@ -5319,7 +5392,8 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
         else leaderboardNotice = ' The Balance Coin reward was claimed, but this challenge could not be verified for leaderboard points.';
       } catch (pointsError) {
         console.warn('Challenge leaderboard point claim failed:', pointsError);
-        leaderboardNotice = ' Balance Coins were claimed; leaderboard points could not be verified right now.';
+        queuePendingChallengePointClaim(userId, currentChallenge.type);
+        leaderboardNotice = ' Balance Coins were claimed; the leaderboard point claim is saved to retry when the server is available.';
       }
       setData(nextData);
 
