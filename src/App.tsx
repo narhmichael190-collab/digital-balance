@@ -3281,15 +3281,21 @@ function App() {
       if (verifiedSessionId && user && supabase) {
         try {
           const awardedPoints = await completeVerifiedFocusSession(verifiedSessionId);
-          verifiedFocusSessionIdRef.current = null;
           if (awardedPoints > 0) {
+            verifiedFocusSessionIdRef.current = null;
             applyLeaderboardPointsDelta(awardedPoints);
             nextData = await claimProgressRewards(nextData);
             await refreshSeasonProgress();
             void refreshLeaderboard();
             cloudMessage = `${coinMessage} and +${awardedPoints} verified leaderboard points secured.`;
           } else {
-            cloudMessage = `${coinMessage}. This session could not be verified for leaderboard points.`;
+            // A zero result can mean the server safely paused a stale session.
+            // Preserve its ID so the user can resume the remaining verified time.
+            verificationPending = true;
+            setFocusRemaining(1);
+            focusCompletionLockRef.current = false;
+            saveFocusDraft(1);
+            cloudMessage = `${coinMessage}. Leaderboard points are pending verification; resume this session online to continue with server-verified time.`;
           }
         } catch (error) {
           console.warn('Verified Focus completion failed; preserving the server session for recovery:', error);
