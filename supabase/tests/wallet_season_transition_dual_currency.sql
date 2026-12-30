@@ -129,7 +129,7 @@ begin
   ) then
     raise exception 'Delivered transition gift was reserved again';
   end if;
-end $$;
+end $test$;
 
 select 'PASS: Season 01 transition gift awards coins + LBPTS exactly once' as result;
 rollback;
