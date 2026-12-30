@@ -21,6 +21,12 @@ import {
   completeVerifiedFocusSession,
   cancelVerifiedFocusSession,
   claimActivityReward,
+  claimChallengePoints,
+  startWellbeingPointSession,
+  pauseWellbeingPointSession,
+  resumeWellbeingPointSession,
+  cancelWellbeingPointSession,
+  completeWellbeingPointSession,
   syncActivityRewardSettings,
   setDailyFocusRewardTarget,
   reserveActivityRewardGrants,
@@ -1433,7 +1439,7 @@ function App() {
   const [focusFullscreen, setFocusFullscreen] = useState(false);
   const modeChangeRef = useRef(0);
   const [activityRecords, setActivityRecords] = useState<ActivityRecord[]>([]);
-  const [activitySession, setActivitySession] = useState<{id:string;startedAt:number;elapsed:number;step:number;paused:boolean} | null>(null);
+  const [activitySession, setActivitySession] = useState<{id:string;startedAt:number;elapsed:number;step:number;paused:boolean;serverSessionId:string|null} | null>(null);
   useEffect(() => {
     setDiagnosticContext({ activeWellbeingActivity: activitySession?.id ?? null });
   }, [activitySession?.id]);
@@ -3566,13 +3572,18 @@ function App() {
     try {
       recordDiagnosticEvent('wellbeing.start.requested', { activityId: id, view: 'Wellbeing' });
       const started = await invoke<{ id:string; durationSecs:number; completedSteps:number; progress:number }>('start_wellbeing_activity', { id });
-      recordDiagnosticEvent('wellbeing.start.returned', { activityId: id, completedSteps: started.completedSteps });
+      let serverSessionId: string | null = null;
+      if (user && supabase && isOnline) {
+        try { serverSessionId = await startWellbeingPointSession(id); }
+        catch (serverError) { console.warn('Wellbeing leaderboard session could not start; local activity and Balance Coin rewards remain available:', serverError); }
+      }
+      recordDiagnosticEvent('wellbeing.start.returned', { activityId: id, completedSteps: started.completedSteps, serverVerified: Boolean(serverSessionId) });
       activityBackendStepRef.current = started.completedSteps;
       activityBackendSyncRef.current = false;
       const startedAt = Date.now();
       setPaletteOpen(false);
       setView('Wellbeing');
-      setActivitySession({id, startedAt, elapsed:0, step:started.completedSteps, paused:false});
+      setActivitySession({id, startedAt, elapsed:0, step:started.completedSteps, paused:false, serverSessionId});
     } catch (error) {
       void reportDiagnostic('wellbeing.start', error, { activityId: id });
       setNotice(wellbeingErrorMessage(error));
@@ -3583,6 +3594,8 @@ function App() {
     activityTimerRef.current = null;
     activityBackendStepRef.current = 0;
     activityBackendSyncRef.current = false;
+    const serverSessionId = activitySession?.serverSessionId;
+    if (serverSessionId && user && supabase && isOnline) void cancelWellbeingPointSession(serverSessionId).catch(error => console.warn('Could not cancel server wellbeing session:', error));
     setActivitySession(null);
     void invoke('cancel_wellbeing_activity').catch(error => console.warn('Could not cancel wellbeing activity:', error));
   }
@@ -3590,8 +3603,22 @@ function App() {
     if(!activitySession)return;
     const paused=!activitySession.paused;
     try{
+      let serverSessionId = activitySession.serverSessionId;
+      if (serverSessionId && user && supabase && isOnline) {
+        try {
+          const synced = paused
+            ? await pauseWellbeingPointSession(serverSessionId)
+            : await resumeWellbeingPointSession(serverSessionId);
+          if (!synced) serverSessionId = null;
+        } catch (serverError) {
+          console.warn('Wellbeing server timer sync failed; this activity will not earn leaderboard points:', serverError);
+          serverSessionId = null;
+        }
+      } else if (serverSessionId && !isOnline) {
+        serverSessionId = null;
+      }
       const elapsed=await invoke<number>('set_wellbeing_paused',{paused});
-      setActivitySession(current=>current?{...current,elapsed,paused,startedAt:paused?current.startedAt:Date.now()-elapsed*1000}:current);
+      setActivitySession(current=>current?{...current,elapsed,paused,serverSessionId,startedAt:paused?current.startedAt:Date.now()-elapsed*1000}:current);
     }catch(error){setNotice(wellbeingErrorMessage(error,'Could not pause this activity. Please try again.'));}
   }
   async function completeActivity() {
@@ -3601,13 +3628,26 @@ function App() {
     if (activitySession.elapsed < required || activityBackendStepRef.current < 3) { setNotice('Stay with the guided activity until the timer is complete.'); return; }
     try {
       const walletOwnerMatches = walletOwnerMatchesCurrentUser();
+      let wellbeingLeaderboardPoints = 0;
+      if (activitySession.serverSessionId && user && supabase && isOnline) {
+        try {
+          const pointResult = await completeWellbeingPointSession(activitySession.serverSessionId);
+          if (pointResult.completed) wellbeingLeaderboardPoints = pointResult.points;
+          else if (pointResult.remainingSeconds > 0) {
+            setNotice(`The server timer still needs ${Math.ceil(pointResult.remainingSeconds / 60)} more minute(s) before leaderboard points can be verified.`);
+            return;
+          }
+        } catch (serverError) {
+          console.warn('Wellbeing leaderboard point verification failed:', serverError);
+        }
+      }
       const result = await invoke<{ coins:number; record:ActivityRecord; data:TrackerData }>('complete_wellbeing_activity', { transactionId: crypto.randomUUID(), walletUserId: walletUserIdForLocalReward() });
       const records = await invoke<ActivityRecord[]>('get_wellbeing_records');
       const nextData = await getTrackerData();
       setActivityRecords(records);
       setData(nextData);
       setNotice(result.coins > 0
-        ? `${activity.title} complete — +${result.coins} Balance Coins secured.`
+        ? `${activity.title} complete — +${result.coins} Balance Coins secured.${wellbeingLeaderboardPoints > 0 ? ` +${wellbeingLeaderboardPoints} LBPTS and Season Points.` : ''}`
         : !walletOwnerMatches
           ? `${activity.title} complete. Balance Coins were not added because this device wallet belongs to another account.`
           : `${activity.title} complete. Today's wellbeing reward cap has been reached.`);
@@ -5271,6 +5311,16 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
         reward,
         userId,
       );
+      let leaderboardNotice = '';
+      try {
+        const pointsClaim = await claimChallengePoints(currentChallenge.type);
+        if (pointsClaim.claimed) leaderboardNotice = ` +${pointsClaim.points} LBPTS and Season Points`;
+        else if (pointsClaim.alreadyClaimed) leaderboardNotice = ' Leaderboard points for this period were already claimed.';
+        else leaderboardNotice = ' The Balance Coin reward was claimed, but this challenge could not be verified for leaderboard points.';
+      } catch (pointsError) {
+        console.warn('Challenge leaderboard point claim failed:', pointsError);
+        leaderboardNotice = ' Balance Coins were claimed; leaderboard points could not be verified right now.';
+      }
       setData(nextData);
 
       const currentTypes = challengeRotation.slots.map(
@@ -5312,7 +5362,7 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
 
       setData(nextData);
       setNoticeForChallenge(
-        `Challenge complete — +${reward} Balance Coins. A new challenge is ready.`
+        `Challenge complete — +${reward} Balance Coins.${leaderboardNotice} A new challenge is ready.`
       );
     } catch (error) {
       console.error('Challenge reward claim failed:', error);
