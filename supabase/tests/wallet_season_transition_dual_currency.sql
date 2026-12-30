@@ -24,7 +24,56 @@ on conflict(user_id,season_id) do update
 set final_points=excluded.final_points,final_rank=excluded.final_rank,
     ranked_players=excluded.ranked_players;
 
-do $$
+do $
+declare
+  sample record;
+  grant_row record;
+begin
+  for sample in
+    select * from (values
+      (100,250,25), (999,250,25),
+      (1000,500,50), (2499,500,50),
+      (2500,750,75), (3999,750,75),
+      (4000,1000,100), (5999,1000,100),
+      (6000,1500,150), (9000,1500,150)
+    ) as t(final_points, coins, points)
+  loop
+    update public.season_results
+      set final_points=sample.final_points
+    where user_id=auth.uid() and season_id='season-01-first-light';
+
+    select * into grant_row
+    from public.reserve_reward_grants_with_points(
+      '77777777-7777-4777-8777-777777777777'::uuid
+    )
+    where kind='season_transition_gift';
+
+    if grant_row.grant_id is null
+       or grant_row.amount<>sample.coins
+       or grant_row.leaderboard_points<>sample.points then
+      raise exception 'Wrong gift for % Season Points: expected % coins + % LBPTS, got %',
+        sample.final_points, sample.coins, sample.points, row_to_json(grant_row);
+    end if;
+
+    delete from public.balance_reward_grants where id=grant_row.grant_id;
+  end loop;
+
+  update public.season_results set final_points=99
+  where user_id=auth.uid() and season_id='season-01-first-light';
+
+  if exists (
+    select 1 from public.reserve_reward_grants_with_points(
+      '77777777-7777-4777-8777-777777777777'::uuid
+    ) where kind='season_transition_gift'
+  ) then
+    raise exception 'A user below 100 Season Points must not receive a transition gift';
+  end if;
+
+  update public.season_results set final_points=3450
+  where user_id=auth.uid() and season_id='season-01-first-light';
+end $;
+
+do $
 declare
   g record;
   r record;
