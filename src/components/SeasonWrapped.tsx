@@ -144,7 +144,7 @@ function CountUp({ to }: { to: number }) {
   return <>{value.toLocaleString()}</>;
 }
 
-function Story() {
+function Story({ showArchive }: { showArchive: boolean }) {
   const [result, setResult] = useState<{ userId: string; data: Wrapped; summaryWarning: string | null } | null>(null);
   const [preview, setPreview] = useState(false);
   const [open, setOpen] = useState(false);
@@ -234,6 +234,7 @@ function Story() {
 
   const slide = slides[Math.min(index, last)];
   if (!open || !data || !slide) {
+    if (!showArchive) return null;
     return <div className="wr-archive-launcher">
       <button className="wr-launch" onClick={async () => {
         setArchiveBusy(true); setArchiveOpen(true);
@@ -288,8 +289,8 @@ function Story() {
 }
 
 // A problem in Wrapped must never take the rest of the app down.
-export default class SeasonWrapped extends Component<object, { failed: boolean }> {
+export default class SeasonWrapped extends Component<{ showArchive: boolean }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render(): ReactNode { return this.state.failed ? null : <Story />; }
+  render(): ReactNode { return this.state.failed ? null : <Story showArchive={this.props.showArchive} />; }
 }
