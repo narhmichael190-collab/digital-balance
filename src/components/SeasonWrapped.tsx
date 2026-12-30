@@ -233,7 +233,7 @@ function Story() {
 
   const slide = slides[Math.min(index, last)];
   if (!open || !data || !slide) {
-    return result?.data.ready ? <div className="wr-archive-launcher">
+    return result ? <div className="wr-archive-launcher">
       <button className="wr-launch" onClick={async () => {
         setArchiveBusy(true); setArchiveOpen(true);
         const { data: rows, error } = await supabase!.rpc('list_season_wrapped_archive');
