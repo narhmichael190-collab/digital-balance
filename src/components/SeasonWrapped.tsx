@@ -15,7 +15,7 @@ type Wrapped = {
 type Slide = { kind: 'intro' | 'journey' | 'focus' | 'rhythm' | 'standing' | 'gift' | 'next'; kicker: string; big: string; title: string; lines: string[]; count?: number; viz?: ReactNode };
 
 // Development builds only: Ctrl+Shift+W shows the story with made-up numbers.
-const SAMPLE: Wrapped = { ready: true, goal: 6000, points: 3450, rank: 4, players: 22, reward_claimed: false, seen: false, wellbeing_breaks: 11, synced_sessions: 38,
+const SAMPLE: Wrapped = { season_id: 'season-01-first-light', season_name: 'First Light', ready: true, goal: 6000, points: 3450, rank: 4, players: 22, reward_claimed: false, seen: false, wellbeing_breaks: 11, synced_sessions: 38,
   transition_gift: { eligible: true, coins: 750, leaderboard_points: 75, delivered: true },
   focus: { sessions: 38, casual: 240, smart: 610, deep: 420, active_days: 17, best_day_minutes: 185, longest_streak: 6 } };
 
