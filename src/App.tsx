@@ -5430,11 +5430,11 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,u
       <div className="season-cache-copy">
         <span className="section-label">{firstLightClaimed?'MILESTONE CLAIMED':'FIRST LIGHT · MILESTONE UNLOCKED'}</span>
         <h3>{firstLightClaimed?'Your First Light milestone is claimed.':'You reached 6,000 Season Points in First Light.'}</h3>
-        <p>{firstLightClaimed?'The separate Season 01 milestone reward has already been claimed on this account.':'This reward is separate from your Second Light progress and the Season 01 progress-based transition gift.'}</p>
+        <p>{firstLightClaimed?'The separate Season 01 milestone reward has already been claimed on this account.':'This reward is separate from the next season's progress and the Season 01 progress-based transition gift.'}</p>
         {!firstLightClaimed&&<button className="primary-btn season-reveal-btn" onClick={()=>void onClaim()} disabled={claiming}>{claiming?'Claiming…':'Claim First Light milestone'}</button>}
         {firstLightClaimed&&<div className="season-reward-revealed"><strong>+{CURRENT_SEASON_FINALE_COINS.toLocaleString()} Balance Coins</strong><span>FIRST LIGHT · 6,000-POINT MILESTONE</span></div>}
       </div>
-      <div className="season-cache-side"><span>SEASON 01 MILESTONE</span><strong>{firstLightClaimed?'CLAIMED':'READY'}</strong><small>{firstLightClaimed?'Added to your Balance Coins':'Separate from Second Light'}</small></div>
+      <div className="season-cache-side"><span>SEASON 01 MILESTONE</span><strong>{firstLightClaimed?'CLAIMED':'READY'}</strong><small>{firstLightClaimed?'Added to your Balance Coins':'Separate from the next season'}</small></div>
     </section>}
 
     <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light's 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01.</p></section>
