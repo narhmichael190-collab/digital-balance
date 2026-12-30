@@ -26,6 +26,10 @@ begin
   insert into public.profiles(id,username,display_name,points,timezone_name)
   values(v_user,'lbtest_'||replace(v_user::text,'-',''),'Reward Test',0,'UTC');
 
+  insert into public.seasons(id,name,starts_at,ends_at,sync_grace,goal)
+  values('test-reward-'||replace(v_user::text,'-',''),'Temporary reward test season',
+    now()-interval '1 day',now()+interval '1 day',interval '72 hours',100);
+
   insert into public.verified_focus_sessions(
     user_id,mode,planned_minutes,status,started_at,
     accumulated_seconds,points_awarded,completed_at
@@ -71,6 +75,15 @@ begin
   select points into v_points from public.profiles where id=v_user;
   if v_points <> 3 then
     raise exception 'Expected exactly 3 total profile points (2 Challenge + 1 Wellbeing), got %',v_points;
+  end if;
+
+  if not exists (
+    select 1 from public.season_progress
+    where user_id=v_user
+      and season_id='test-reward-'||replace(v_user::text,'-','')
+      and season_points=3
+  ) then
+    raise exception 'Expected the 2 Challenge + 1 Wellbeing points to be routed into the event-time season';
   end if;
 
   raise notice 'PASS: Challenge eligibility, duplicate protection, Wellbeing duration and duplicate protection.';
