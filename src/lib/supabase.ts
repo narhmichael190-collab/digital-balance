@@ -867,3 +867,80 @@ export async function getWalletPurchaseInventory(): Promise<WalletPurchaseInvent
     purchased_at: String(row.purchased_at ?? ''),
   }));
 }
+
+
+export type ChallengePointClaimResult = {
+  eligible: boolean;
+  claimed: boolean;
+  alreadyClaimed: boolean;
+  points: number;
+};
+
+export async function claimChallengePoints(challengeType: string): Promise<ChallengePointClaimResult> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error('Sign in to claim leaderboard points.');
+  const { data, error } = await supabase.rpc('claim_challenge_points', {
+    p_challenge_type: challengeType,
+  });
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    eligible: row.eligible === true,
+    claimed: row.claimed === true,
+    alreadyClaimed: row.already_claimed === true,
+    points: Number(row.points ?? 0),
+  };
+}
+
+export type WellbeingPointResult = {
+  completed: boolean;
+  alreadyCompleted: boolean;
+  points: number;
+  remainingSeconds: number;
+};
+
+export async function startWellbeingPointSession(activityId: string): Promise<string> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('start_wellbeing_point_session', {
+    p_activity_id: activityId,
+  });
+  if (error) throw error;
+  if (typeof data !== 'string' || !data) throw new Error('The server did not create a wellbeing session.');
+  return data;
+}
+
+export async function pauseWellbeingPointSession(sessionId: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('pause_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function resumeWellbeingPointSession(sessionId: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('resume_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function cancelWellbeingPointSession(sessionId: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('cancel_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function completeWellbeingPointSession(sessionId: string): Promise<WellbeingPointResult> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('complete_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    completed: row.completed === true,
+    alreadyCompleted: row.already_completed === true,
+    points: Number(row.points ?? 0),
+    remainingSeconds: Number(row.remaining_seconds ?? 0),
+  };
+}
