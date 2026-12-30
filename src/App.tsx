@@ -3608,17 +3608,19 @@ function App() {
               return;
             }
 
+            focusRemainingRef.current = 1;
             setFocusRemaining(1);
             focusCompletionLockRef.current = false;
-            saveFocusDraft(1);
+            saveFocusDraft();
             setNotice('Your previous Focus session is not resumable yet. No new session was started; your pending recovery has been kept.');
             return;
           }
 
           if (resumed.remainingSeconds === null) {
+            focusRemainingRef.current = 1;
             setFocusRemaining(1);
             focusCompletionLockRef.current = false;
-            saveFocusDraft(1);
+            saveFocusDraft();
             setNotice('The server did not return the remaining time for your previous Focus session. No new session was started; please retry while online.');
             return;
           }
@@ -3635,8 +3637,9 @@ function App() {
         console.warn('Could not start or resume a server-verified Focus session:', error);
         if (recoveringExistingSession) {
           focusCompletionLockRef.current = false;
+          focusRemainingRef.current = 1;
           setFocusRemaining(1);
-          saveFocusDraft(1);
+          saveFocusDraft();
           setNotice('Could not reach the server to recover your previous Focus session. No new session was started; retry when online.');
           return;
         }
@@ -3646,8 +3649,9 @@ function App() {
     } else {
       if (recoveringExistingSession) {
         focusCompletionLockRef.current = false;
+        focusRemainingRef.current = 1;
         setFocusRemaining(1);
-        saveFocusDraft(1);
+        saveFocusDraft();
         setNotice('Your previous verified Focus session is still pending. Reconnect to the internet to recover it; no new session was started.');
         return;
       }
