@@ -159,12 +159,28 @@ function Story() {
 
   useEffect(() => {
     let alive = true;
-    const refresh = () => load().then(next => {
-      if (!alive) return;
-      setResult(next);
-      const d = next?.data;
-      if (next && d?.ready && !d.seen && (d.points != null || d.focus.sessions > 0) && !localStorage.getItem(`liba-wrapped-seen:${next.userId}`)) { setIndex(0); setOpen(true); }
-    }).catch(error => console.warn('Season Wrapped is not available yet:', error));
+    const refresh = async () => {
+      try {
+        const next = await load();
+        if (!alive || !next) return;
+        const { data: rows, error: archiveError } = await supabase!.rpc('list_season_wrapped_archive');
+        if (archiveError) throw archiveError;
+        if (!alive) return;
+        setArchive(rows ?? []);
+        const unseen = (rows ?? []).find((item: {season_id:string;seen:boolean;points:number}) =>
+          !item.seen && !localStorage.getItem(`liba-wrapped-seen:${next.userId}:${item.season_id}`));
+        const selected = unseen ? await load(unseen.season_id) : next;
+        if (!alive) return;
+        setResult(selected);
+        const d = selected?.data;
+        if (selected && d?.ready && !d.seen && (d.points != null || d.focus.sessions > 0)
+          && !localStorage.getItem(`liba-wrapped-seen:${selected.userId}:${d.season_id}`)) {
+          setIndex(0); setOpen(true);
+        }
+      } catch (error) {
+        console.warn('Season Wrapped is not available yet:', error);
+      }
+    };
     void refresh();
     const auth = supabase?.auth.onAuthStateChange(event => {
       if (event === 'SIGNED_OUT') { setResult(null); setOpen(false); }
@@ -185,7 +201,7 @@ function Story() {
   const close = () => {
     setOpen(false);
     if (!preview && result) {
-      localStorage.setItem(`liba-wrapped-seen:${result.userId}`, '1');
+      localStorage.setItem(`liba-wrapped-seen:${result.userId}:${result.data.season_id}`, '1');
       void supabase?.rpc('mark_season_wrapped_seen', { p_season_id: result.data.season_id }).then(({ error }) => { if (error) console.warn(error); });
     }
     setPreview(false);
