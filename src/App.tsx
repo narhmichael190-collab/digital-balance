@@ -1403,10 +1403,10 @@ function App() {
   useEffect(() => { focusAppsRef.current = focusApps; }, [focusApps]);
   useEffect(() => { if (data?.settings.mode) focusModeRef.current = data.settings.mode; }, [data?.settings.mode]);
 
-  function saveFocusDraft() {
+  function saveFocusDraft(remainingOverride?: number) {
     const owner = user?.id ?? offlineProfile?.id ?? 'local-device';
     const minutes = Math.max(5, Math.min(480, Math.floor(focusMinutesRef.current)));
-    let remaining = Math.max(0, Math.min(minutes * 60, Math.floor(focusRemainingRef.current)));
+    let remaining = Math.max(0, Math.min(minutes * 60, Math.floor(remainingOverride ?? focusRemainingRef.current)));
     if (focusRunningRef.current && focusEndAtRef.current) {
       remaining = Math.max(0, Math.ceil((focusEndAtRef.current - Date.now()) / 1000));
     }
@@ -3277,10 +3277,10 @@ function App() {
         : 'No Balance Coins were added because this device wallet belongs to another account';
       let cloudMessage = `${coinMessage}.`;
       const verifiedSessionId = verifiedFocusSessionIdRef.current;
-      verifiedFocusSessionIdRef.current = null;
       if (verifiedSessionId && user && supabase) {
         try {
           const awardedPoints = await completeVerifiedFocusSession(verifiedSessionId);
+          verifiedFocusSessionIdRef.current = null;
           if (awardedPoints > 0) {
             applyLeaderboardPointsDelta(awardedPoints);
             nextData = await claimProgressRewards(nextData);
@@ -3291,8 +3291,15 @@ function App() {
             cloudMessage = `${coinMessage}. This session could not be verified for leaderboard points.`;
           }
         } catch (error) {
-          console.warn('Verified Focus completion failed; local Balance Coins were still saved:', error);
-          cloudMessage = `${coinMessage}. Leaderboard points were not verified because the server could not be reached.`;
+          console.warn('Verified Focus completion failed; preserving the server session for recovery:', error);
+          // Keep the server session ID and a tiny local placeholder. On the next
+          // Resume, the server supplies the authoritative remaining time. If the
+          // completion committed but its response was lost, retrying completion
+          // is idempotent and returns the points already awarded.
+          setFocusRemaining(1);
+          focusCompletionLockRef.current = false;
+          saveFocusDraft(1);
+          cloudMessage = `${coinMessage}. Leaderboard points are pending server verification; resume this session online to recover it.`;
         }
       } else {
         cloudMessage = `${coinMessage}. Offline or guest sessions do not earn leaderboard points.`;
@@ -3441,8 +3448,25 @@ function App() {
       try {
         let previousSessionRejected = false;
         if (verifiedFocusSessionIdRef.current) {
-          const resumed = await resumeVerifiedFocusSession(verifiedFocusSessionIdRef.current);
+          const sessionId = verifiedFocusSessionIdRef.current;
+          const resumed = await resumeVerifiedFocusSession(sessionId);
           if (!resumed.resumed) {
+            // The server may have committed completion while the response was
+            // lost. Completion is idempotent, so check it before discarding ID.
+            const recoveredPoints = await completeVerifiedFocusSession(sessionId);
+            if (recoveredPoints > 0) {
+              verifiedFocusSessionIdRef.current = null;
+              applyLeaderboardPointsDelta(recoveredPoints);
+              void refreshLeaderboard();
+              await refreshSeasonProgress();
+              clearFocusDraft(user?.id, offlineProfile?.id);
+              setFocusRemaining(focusMinutes * 60);
+              setFocusCompleted(true);
+              setNotice(`Your previous Focus completion was recovered — +${recoveredPoints} verified leaderboard points secured.`);
+              void notifyFocusCompletion(focusMinutes, equippedFocusAlarmId);
+              void claimProgressRewards(data);
+              return;
+            }
             verifiedFocusSessionIdRef.current = null;
             previousSessionRejected = true;
           } else if (resumed.remainingSeconds !== null) {
