@@ -289,8 +289,8 @@ function Story({ showArchive }: { showArchive: boolean }) {
 }
 
 // A problem in Wrapped must never take the rest of the app down.
-export default class SeasonWrapped extends Component<{ showArchive: boolean }, { failed: boolean }> {
+export default class SeasonWrapped extends Component<{ showArchive?: boolean }, { failed: boolean }> {
   state = { failed: false };
   static getDerivedStateFromError() { return { failed: true }; }
-  render(): ReactNode { return this.state.failed ? null : <Story showArchive={this.props.showArchive} />; }
+  render(): ReactNode { return this.state.failed ? null : <Story showArchive={this.props.showArchive ?? false} />; }
 }
