@@ -100,6 +100,10 @@ begin
   );
   if not v_ok then raise exception 'Gift grant could not be confirmed'; end if;
 
+  if (public.get_season_transition_gift()->>'delivered')::boolean then
+    raise exception 'Wrapped must not show the gift as delivered before server sync';
+  end if;
+
   select * into r from public.wallet_sync_delivered_reward_grants_v2();
   if r.credited_count<>1 or r.credited_coins<>750 or r.credited_points<>75
      or r.account_balance<>1750 then
@@ -109,6 +113,10 @@ begin
   select points into v_points from public.profiles where id=auth.uid();
   if v_points<>1075 then
     raise exception 'Expected profile leaderboard points 1075, got %', v_points;
+  end if;
+
+  if not (public.get_season_transition_gift()->>'delivered')::boolean then
+    raise exception 'Wrapped should show the gift as delivered after both ledgers sync';
   end if;
 
   select * into r from public.wallet_sync_delivered_reward_grants_v2();
