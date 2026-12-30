@@ -1387,6 +1387,7 @@ function App() {
     const focusAlarmAudioRef = useRef<HTMLAudioElement | null>(null);
   const focusEndAtRef = useRef<number | null>(null);
   const focusCompletionLockRef = useRef(false);
+  const focusStartInFlightRef = useRef(false);
   const verifiedFocusSessionIdRef = useRef<string | null>(null);
   const [focusApps, setFocusApps] = useState<string[]>([]);
   const focusRemainingRef = useRef(focusRemaining);
@@ -3425,8 +3426,11 @@ function App() {
       }
     }
   async function startFocus() {
-    if(activitySession){ setNotice('Finish the current wellbeing activity before starting Focus.'); return; }
-    if(!data)return;
+    if (focusStartInFlightRef.current) return;
+    focusStartInFlightRef.current = true;
+    try {
+      if(activitySession){ setNotice('Finish the current wellbeing activity before starting Focus.'); return; }
+      if(!data)return;
     let nextRemaining = focusRemaining > 0 ? Math.min(focusMinutes * 60, focusRemaining) : focusMinutes * 60;
 
     // A server session is created only for a fresh, signed-in, online session.
@@ -3473,6 +3477,9 @@ function App() {
     setFocusRunning(true);
     saveFocusDraft();
     await setFocusProtection(true,focusApps,data.settings.mode).then(setData).catch(()=>undefined);
+    } finally {
+      focusStartInFlightRef.current = false;
+    }
   }
   async function pauseFocus() {
     if (focusEndAtRef.current) {
