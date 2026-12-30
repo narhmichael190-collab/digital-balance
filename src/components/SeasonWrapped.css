@@ -50,3 +50,15 @@
 @media (prefers-reduced-motion:reduce){.wr,.wr *,.wr *:before,.wr-launch{animation:none!important;transition:none!important}}
 
 .wr-slide .wr-warning{max-width:680px;margin-top:14px;padding:12px 16px;border:1px solid #ffffff70;border-radius:14px;background:#171a4acc;font-size:14px;line-height:1.45;text-shadow:none}
+
+
+.wr-archive-launcher{position:relative;display:inline-flex;align-items:center;justify-content:center}
+.wr-archive-panel{position:absolute;z-index:10001;right:0;top:calc(100% + 10px);width:min(420px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:16px;border:1px solid var(--border);border-radius:18px;background:var(--panel, #171b2b);color:var(--text, #fff);box-shadow:0 18px 60px #0008}
+.wr-archive-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.wr-archive-head strong{font-size:17px}
+.wr-archive-panel button{color:inherit}
+.wr-archive-item{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:13px 10px;border:0;border-top:1px solid #ffffff20;background:transparent;text-align:left;cursor:pointer}
+.wr-archive-item span{display:grid;gap:4px}
+.wr-archive-item small{opacity:.72}
+.wr-archive-item em{font-size:12px;font-style:normal;color:#ffd98a;white-space:nowrap}
+.wr-archive-panel p{margin:10px 0;opacity:.8}
