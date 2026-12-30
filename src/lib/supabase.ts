@@ -654,13 +654,19 @@ export async function confirmActivityRewardDelivery(grantId: string, deviceId: s
   return data === true;
 }
 
-export type ActivityRewardNotification = { grant_id: string; action: string; points: number; coins: number };
+export type ActivityRewardNotification = { grant_id: string; action: string; points: number; coins: number; season_points_awarded: boolean };
 
 export async function reserveActivityRewardNotifications(deviceId: string): Promise<ActivityRewardNotification[]> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
   const { data, error } = await supabase.rpc('reserve_activity_reward_notifications', { p_device: deviceId });
   if (error) throw error;
-  return (Array.isArray(data) ? data : []) as ActivityRewardNotification[];
+  return (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
+    grant_id: String(row.grant_id),
+    action: String(row.action),
+    points: Number(row.points ?? 0),
+    coins: Number(row.coins ?? 0),
+    season_points_awarded: row.season_points_awarded === true,
+  }));
 }
 
 export async function markActivityRewardNotificationSent(grantId: string, deviceId: string) {
