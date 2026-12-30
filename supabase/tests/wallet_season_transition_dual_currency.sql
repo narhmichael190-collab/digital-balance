@@ -24,7 +24,7 @@ on conflict(user_id,season_id) do update
 set final_points=excluded.final_points,final_rank=excluded.final_rank,
     ranked_players=excluded.ranked_players;
 
-do $
+do $test$
 declare
   sample record;
   grant_row record;
@@ -71,9 +71,9 @@ begin
 
   update public.season_results set final_points=3450
   where user_id=auth.uid() and season_id='season-01-first-light';
-end $;
+end $test$;
 
-do $
+do $test$
 declare
   g record;
   r record;
