@@ -3214,7 +3214,7 @@ function App() {
       const pendingNotifications = await reserveActivityRewardNotifications(deviceId);
       for (const reward of pendingNotifications) {
         const title = rewardDetails[reward.action] ?? 'Activity reward received!';
-        setNotice(`${title} +${reward.points} LBpts and +${reward.coins} Bpts added.`);
+        setNotice(`${title} +${reward.points} LBPTS and +${reward.coins} Balance Coins added.${reward.season_points_awarded ? ' Season Points were also added.' : ' No Season Points were added because this reward fell outside an eligible season window.'}`);
         const currentData = dataRef.current ?? data;
 
         if (currentData?.settings.notificationsEnabled) {
@@ -3224,7 +3224,7 @@ function App() {
             if (granted) {
               await sendNotification({
                 title,
-                body: `+${reward.points} leaderboard points and +${reward.coins} Balance Coins added.`,
+                body: `+${reward.points} leaderboard points and +${reward.coins} Balance Coins added.${reward.season_points_awarded ? ' Season Points were also added.' : ' No Season Points were added because this reward fell outside an eligible season window.'}`,
               });
             }
           } catch (error) {
