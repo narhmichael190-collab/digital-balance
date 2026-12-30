@@ -547,7 +547,7 @@ export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
 
 export async function claimCurrentSeasonReward(): Promise<{ claimed: boolean; alreadyClaimed: boolean; coins: number }> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  const { data, error } = await supabase.rpc('claim_season_reward', { p_season_id: CURRENT_SEASON_ID });
+  const { data, error } = await supabase.rpc('claim_season_reward_with_wallet', { p_season_id: CURRENT_SEASON_ID });
   if (error) throw error;
   const result = (data ?? {}) as Record<string, unknown>;
   return {
