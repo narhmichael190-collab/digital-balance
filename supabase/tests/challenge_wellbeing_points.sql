@@ -10,6 +10,9 @@ declare
   v_repeat jsonb;
   v_ineligible jsonb;
   v_wellbeing uuid;
+  v_open uuid;
+  v_replacement uuid;
+  v_open_status text;
   v_wellbeing_result jsonb;
   v_wellbeing_repeat jsonb;
   v_points integer;
@@ -70,6 +73,22 @@ begin
   v_wellbeing_repeat := public.complete_wellbeing_point_session(v_wellbeing);
   if v_wellbeing_repeat->>'already_completed' <> 'true' then
     raise exception 'Wellbeing idempotency test failed: %',v_wellbeing_repeat;
+  end if;
+
+  v_open := public.start_wellbeing_point_session('desk-reset');
+  if public.pause_wellbeing_point_session(v_open) is not true then
+    raise exception 'Wellbeing pause test failed';
+  end if;
+  if public.resume_wellbeing_point_session(v_open) is not true then
+    raise exception 'Wellbeing resume test failed';
+  end if;
+  v_replacement := public.start_wellbeing_point_session('march-break');
+  select status into v_open_status from public.wellbeing_point_sessions where id=v_open;
+  if v_open_status <> 'cancelled' then
+    raise exception 'A previous open wellbeing session was not retired when a replacement started';
+  end if;
+  if not exists (select 1 from public.wellbeing_point_sessions where id=v_replacement and status='active') then
+    raise exception 'Replacement wellbeing session was not created';
   end if;
 
   select points into v_points from public.profiles where id=v_user;
