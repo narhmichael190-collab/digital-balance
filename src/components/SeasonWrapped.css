@@ -52,7 +52,7 @@
 
 
 .wr-archive-launcher{position:fixed;right:28px;bottom:26px;z-index:120;display:inline-flex;align-items:center;justify-content:center}
-.wr-archive-panel{position:absolute;z-index:10001;right:0;top:calc(100% + 10px);width:min(420px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:16px;border:1px solid var(--border);border-radius:18px;background:var(--panel, #171b2b);color:var(--text, #fff);box-shadow:0 18px 60px #0008}
+.wr-archive-panel{position:absolute;z-index:10001;right:0;bottom:calc(100% + 10px);top:auto;width:min(420px,calc(100vw - 32px));max-height:min(70vh,520px);overflow:auto;padding:16px;border:1px solid var(--border);border-radius:18px;background:var(--panel, #171b2b);color:var(--text, #fff);box-shadow:0 18px 60px #0008}
 .wr-archive-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
 .wr-archive-head strong{font-size:17px}
 .wr-archive-panel button{color:inherit}
