@@ -524,12 +524,14 @@ export async function updateProfileUsername(username: string) {
 }
 
 
-export const CURRENT_SEASON_ID = 'season-01-first-light';
-export const CURRENT_SEASON_GOAL = 6000;
+export const CURRENT_SEASON_ID = 'season-02-second-light';
+export const CURRENT_SEASON_GOAL = 7000;
+export const FIRST_LIGHT_SEASON_ID = 'season-01-first-light';
+export const FIRST_LIGHT_GOAL = 6000;
 export const CURRENT_SEASON_FINALE_COINS = 5000;
 
 export type SeasonProgress = { points: number; rewardClaimed: boolean };
-export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
+async function fetchSeasonProgressForId(seasonId: string): Promise<SeasonProgress> {
   if (!supabase) return { points: 0, rewardClaimed: false };
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
@@ -538,7 +540,7 @@ export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
     .from('season_progress')
     .select('season_points, reward_claimed')
     .eq('user_id', auth.user.id)
-    .eq('season_id', CURRENT_SEASON_ID)
+    .eq('season_id', seasonId)
     .maybeSingle();
   if (error) throw error;
   return {
@@ -547,9 +549,19 @@ export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
   };
 }
 
+export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
+  return fetchSeasonProgressForId(CURRENT_SEASON_ID);
+}
+
+export async function fetchFirstLightProgress(): Promise<SeasonProgress> {
+  return fetchSeasonProgressForId(FIRST_LIGHT_SEASON_ID);
+}
+
 export async function claimCurrentSeasonReward(): Promise<{ claimed: boolean; alreadyClaimed: boolean; coins: number }> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  const { data, error } = await supabase.rpc('claim_season_reward_with_wallet', { p_season_id: CURRENT_SEASON_ID });
+  // The 6,000-point milestone is permanently tied to Season 01, even after
+  // Second Light becomes the active season.
+  const { data, error } = await supabase.rpc('claim_season_reward_with_wallet', { p_season_id: FIRST_LIGHT_SEASON_ID });
   if (error) throw error;
   const result = (data ?? {}) as Record<string, unknown>;
   return {
