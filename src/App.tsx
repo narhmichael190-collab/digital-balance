@@ -3930,7 +3930,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Control'&&<ControlPage data={data} topApps={appOptions} runningApps={runningApps} protectionApps={protectionApps} protectionAppsLoading={protectionAppsLoading} protectionAppsError={protectionAppsError} onRefreshProtectionApps={refreshProtectionApps} onSaveLimit={saveLimit} onRemoveLimit={removeLimit} focusApps={focusApps} setFocusApps={setFocusApps}/>}
       {view==='Wellbeing'&&<WellbeingPage records={activityRecords} todayRecords={activityTodayRecords} todayPoints={activityPointsToday} session={activitySession} onStart={startActivity} onComplete={completeActivity} onCancel={stopActivity} onTogglePause={()=>void toggleActivityPause()}/>}
       {view==='Challenges'&&<ChallengesPage userId={user?.id ?? offlineProfile?.id ?? 'local-user'} data={data} setData={setData} streak={streak}/>}
-      {view==='Season'&&<SeasonPage progress={seasonProgress} firstLightProgress={firstLightProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/>}
+      {view==='Season'&&<SeasonPage progress={seasonProgress} firstLightProgress={firstLightProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} userId={user?.id ?? ''} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/> }
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
       {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
       {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData} onSpend={spendCoinsForOfflinePurchase}/>}
@@ -3971,6 +3971,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       />}
     </main>
 
+    <SeasonWrapped />
     {paletteOpen&&<CommandPalette onClose={()=>setPaletteOpen(false)} onGo={go} onStartFocus={()=>{setPaletteOpen(false);void startFocus();}}/>}
     {showOnboarding&&user&&<Onboarding onDone={finishOnboarding} onNavigate={go} currentView={view}/>}
     {closePrompt&&<ClosePrompt onDismiss={()=>setClosePrompt(false)} onBackground={async()=>{setClosePrompt(false);try{await hideToTray();}catch(error){setNotice(error instanceof Error?error.message:'Could not move Liba Bilancia to the system tray.');}}} onQuit={async()=>{setClosePrompt(false);saveFocusDraft();markFocusResumePending(user?.id, offlineProfile?.id);allowCloseRef.current=true;try{await quitApp();}catch(error){setNotice(error instanceof Error?error.message:'Could not close Liba Bilancia.');}}}/>}
@@ -5368,7 +5369,16 @@ function ChallengesPage({userId,data,setData,streak}:{userId:string;data:Tracker
 
 const SECOND_LIGHT_START = new Date('2026-12-31T23:59:59Z');
 const SECOND_LIGHT_END = new Date('2027-01-31T23:59:59Z');
-function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,onRefresh,onClaim}:{progress:{points:number;rewardClaimed:boolean};firstLightProgress:{points:number;rewardClaimed:boolean};loading:boolean;error:string;online:boolean;claiming:boolean;onRefresh:()=>Promise<void>;onClaim:()=>Promise<void>}){
+function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,userId,onRefresh,onClaim}:{progress:{points:number;rewardClaimed:boolean};firstLightProgress:{points:number;rewardClaimed:boolean};loading:boolean;error:string;online:boolean;claiming:boolean;userId:string;onRefresh:()=>Promise<void>;onClaim:()=>Promise<void>}){
+  const [firstLightWrappedSeen,setFirstLightWrappedSeen] = useState(() => Boolean(userId && localStorage.getItem(`liba-wrapped-seen:${userId}:season-01-first-light`)));
+  useEffect(() => {
+    const onWrappedViewed = (event: Event) => {
+      const detail = (event as CustomEvent<{userId?:string;seasonId?:string}>).detail;
+      if (detail?.userId === userId && detail?.seasonId === 'season-01-first-light') setFirstLightWrappedSeen(true);
+    };
+    window.addEventListener('season-wrapped-viewed', onWrappedViewed);
+    return () => window.removeEventListener('season-wrapped-viewed', onWrappedViewed);
+  }, [userId]);
   const goal=CURRENT_SEASON_GOAL;
   const points=Math.max(0,progress.points);
   const percent=Math.min(100,Math.round(points/goal*100));
@@ -5376,6 +5386,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,o
   const startsIn=Math.max(0,Math.ceil((SECOND_LIGHT_START.getTime()-now)/(1000*60*60*24)));
   const daysLeft=Math.max(0,Math.ceil((SECOND_LIGHT_END.getTime()-now)/(1000*60*60*24)));
   const seasonStarted=now>=SECOND_LIGHT_START.getTime();
+  const revealSecondLight=seasonStarted && firstLightWrappedSeen;
   const milestones=[
     {points:1000,label:'First signal',copy:'Your season is underway.',icon:'✦'},
     {points:2500,label:'Steady momentum',copy:'Build your consistency.',icon:'⚡'},
@@ -5385,6 +5396,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,o
   const firstLightReached=firstLightProgress.points>=FIRST_LIGHT_GOAL;
   const firstLightClaimed=firstLightProgress.rewardClaimed;
   return <div className="season-page">
+    {revealSecondLight&&<>
     <section className="season-hero panel" data-onboarding-target="season">
       <div className="season-hero-copy">
         <span className="section-label">LIBA BILANCIA · SEASON 02</span>
@@ -5412,6 +5424,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,o
       <div className="season-milestone-list">{milestones.map((milestone)=>{const reached=points>=milestone.points;return <div className={`season-milestone ${reached?'reached':''}`} key={milestone.points}><span className="season-milestone-icon">{reached?'✓':milestone.icon}</span><div className="season-milestone-copy"><strong>{milestone.label}</strong><small>{milestone.copy}</small></div><b>{milestone.points.toLocaleString()}</b></div>})}</div>
     </section>
 
+    </>}
     {(firstLightReached||firstLightClaimed)&&<section className={`season-cache panel ${firstLightReached?'unlocked':''} ${firstLightClaimed?'claimed':''}`}>
       <div className="season-cache-seal" aria-hidden="true">{firstLightClaimed?'✓':'✦'}</div>
       <div className="season-cache-copy">
@@ -5424,8 +5437,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,o
       <div className="season-cache-side"><span>SEASON 01 MILESTONE</span><strong>{firstLightClaimed?'CLAIMED':'READY'}</strong><small>{firstLightClaimed?'Added to your Balance Coins':'Separate from Second Light'}</small></div>
     </section>}
 
-    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light's 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01. Second Light runs from 31 Dec 2026, 23:59:59 UTC through 31 Jan 2027, 23:59:59 UTC, with its own 72-hour sync grace.</p></section>
-    <SeasonWrapped />
+    <section className="season-footnote"><span>✦</span><p>Only points actually awarded by Liba Bilancia count. Balance Coins, purchases and journal activity do not increase your Season Score. First Light's 72-hour sync grace allowed verified Focus sessions started by 28 Dec 2026, 23:59:59 UTC to finish by 31 Dec 2026, 23:59:59 UTC and still count toward Season 01.</p></section>
   </div>;
 }
 
