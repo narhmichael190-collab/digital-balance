@@ -150,3 +150,11 @@ Live Production has `public.user_notifications`, `profiles.is_verified`, `profil
 ### Season claim ACL is intentionally different
 
 Production `claim_season_reward(text)` remains authenticated-executable and retains the legacy 5,000-coin response. Testing revokes that legacy RPC and the current app source calls `claim_season_reward_with_wallet(text)`. This is a client-version compatibility boundary: only retire the Production legacy claim after the compatible wallet-aware client is deployed and existing claim state is reconciled.
+
+
+### Profile-verification trigger drift and candidate repair (2026-12-31)
+
+- Production has `sync_profile_verification_after_auth_user` on `auth.users`.
+- Testing has neither that trigger nor `public.sync_profile_verification()`, even though `profiles.is_verified` exists.
+- Candidate repair: `20261231150000_restore_profile_verification_sync.sql` (new source migration). It recreates the function using an empty `search_path`, revokes direct API-role execution, and restores the Auth trigger. This repairs the incomplete Testing state and hardens the Production function definition when included in the coordinated cutover.
+- This migration is **not applied** to either database. Verify the trigger/function after an approved Testing apply; do not infer successful application from the source file or migration ledger.
