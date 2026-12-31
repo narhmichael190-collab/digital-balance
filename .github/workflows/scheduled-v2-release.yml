@@ -41,6 +41,7 @@ jobs:
           grep -Eq '^version = "2\\.0\\.0"$' src-tauri/Cargo.toml
           grep -A2 -E '^name = "digital-balance"$' src-tauri/Cargo.lock | grep -q '^version = "2\\.0\\.0"$'
           [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "Missing TAURI_SIGNING_PRIVATE_KEY repository secret."; exit 1; }
+          [[ -n "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}" ]] || { echo "Missing TAURI_SIGNING_PRIVATE_KEY_PASSWORD repository secret."; exit 1; }
           [[ -n "$VITE_SUPABASE_URL" ]] || { echo "Missing VITE_SUPABASE_URL repository secret."; exit 1; }
           [[ -n "$VITE_SUPABASE_PUBLISHABLE_KEY" ]] || { echo "Missing VITE_SUPABASE_PUBLISHABLE_KEY repository secret."; exit 1; }
           if git ls-remote --exit-code --tags origin refs/tags/v2.0.0 >/dev/null 2>&1; then
