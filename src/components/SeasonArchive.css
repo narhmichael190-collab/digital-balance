@@ -11,25 +11,44 @@
 @media (hover:none){.sa-slot .sa-tab{width:190px}.sa-spine{display:none}.sa-label{opacity:1;transform:none}}
 
 .sa-veil{position:fixed;inset:0;z-index:9000;display:grid;place-items:center;padding:24px;background:#070912c7;backdrop-filter:blur(6px);animation:sa-fade .25s ease}
-.sa-panel{position:relative;width:min(820px,100%);max-height:88vh;overflow:auto;padding:30px;border:1px solid #ffd98a55;border-radius:24px;color:#fff;background:linear-gradient(165deg,#12162f,#3b2660 55%,#8a477f 85%,#c97569);box-shadow:0 30px 80px #000a;animation:sa-rise .35s cubic-bezier(.2,.8,.2,1)}
+.sa-panel{position:relative;display:flex;flex-direction:column;width:min(900px,100%);max-height:88vh;overflow-y:auto;overscroll-behavior:contain;padding:34px;border:1px solid #ffd98a55;border-radius:26px;color:#fff;background:radial-gradient(ellipse at 92% 100%,#bd6e7955,transparent 42%),linear-gradient(165deg,#12162f,#3b2660 55%,#704276 82%,#98516e);box-shadow:0 30px 80px #000a;animation:sa-rise .35s cubic-bezier(.2,.8,.2,1);scrollbar-width:thin;scrollbar-color:#ffd98a88 #ffffff10}
+.sa-panel::-webkit-scrollbar{width:9px}
+.sa-panel::-webkit-scrollbar-track{background:#ffffff0b;border-radius:20px;margin:18px}
+.sa-panel::-webkit-scrollbar-thumb{background:#ffd98a77;border:2px solid transparent;border-radius:20px;background-clip:padding-box}
 .sa-kicker{font-size:11px;font-weight:800;letter-spacing:.32em;color:#ffd98a}
-.sa-panel h2{margin:6px 0 2px;font-size:32px;color:#fff}
+.sa-panel h2{margin:7px 0 3px;font-size:34px;line-height:1.15;color:#fff}
 .sa-panel p{margin:4px 0;color:#f3ecf7}
-.sa-panel button{border:0;border-radius:999px;padding:9px 18px;font:inherit;font-weight:800;cursor:pointer;background:#fff;color:#2a1d4f;transition:transform .15s}
-.sa-panel button:hover:not(:disabled){transform:translateY(-2px)}
+.sa-panel button{border:0;border-radius:999px;padding:10px 19px;font:inherit;font-weight:800;cursor:pointer;background:#fff;color:#2a1d4f;transition:transform .15s,box-shadow .15s}
+.sa-panel button:hover:not(:disabled){transform:translateY(-2px);box-shadow:0 7px 18px #09071955}
 .sa-panel button:disabled{opacity:.55;cursor:default}
 .sa-panel button:focus-visible{outline:3px solid #60a5fa;outline-offset:3px}
-.sa-panel .sa-back{position:absolute;top:22px;right:22px;background:#ffffff24;color:#fff}
+.sa-panel .sa-back{position:absolute;top:26px;right:28px;background:#ffffff20;color:#fff;border:1px solid #ffffff20}
+.sa-intro{font-size:14px;opacity:.9}
 .sa-state{margin-top:22px!important;padding:18px;border-radius:14px;background:#ffffff17;text-align:center}
-.sa-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px;margin-top:22px}
-.sa-card{position:relative;display:grid;gap:4px;justify-items:start;padding:20px;border:1px solid #ffffff2e;border-radius:18px;background:#0d102699}
-.sa-card h3{margin:0;font-size:17px;color:#ffd98a}
-.sa-card strong{font-size:34px;line-height:1.1}
-.sa-card strong small{font-size:13px;font-weight:600;opacity:.75}
-.sa-card button{margin-top:10px}
-.sa-card em{position:absolute;top:14px;right:14px;padding:3px 10px;border-radius:999px;font-size:11px;font-style:normal;font-weight:800;background:#ffffff1f}
-.sa-card em.is-new{background:#ffd98a;color:#3a1d3f}
-@media (max-width:560px){.sa-panel .sa-back{position:static;display:block;margin-bottom:14px}}
+.sa-collection{margin-top:27px}
+.sa-collection-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;color:#f8dba5;font-size:10px;font-weight:900;letter-spacing:.2em}
+.sa-collection-head span:last-child{padding:5px 9px;border:1px solid #ffffff25;border-radius:999px;color:#ffffffb8;font-size:9px;letter-spacing:.12em}
+.sa-grid{display:grid;grid-template-columns:1fr;gap:12px}
+.sa-card{position:relative;display:grid;gap:15px;padding:19px 21px;border:1px solid #ffffff27;border-radius:19px;background:linear-gradient(110deg,#101329d9,#211b3bd9 68%,#3a2446d9);box-shadow:0 8px 22px #08081720;animation:sa-card-in .35s both;animation-delay:calc(min(var(--sa-index,0),8)*35ms)}
+.sa-card:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;border-radius:19px 0 0 19px;background:linear-gradient(180deg,#ffe3a1,#ef9ab8);opacity:.9}
+.sa-card-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;min-width:0}
+.sa-card-heading{min-width:0}
+.sa-season-number{display:block;margin-bottom:4px;color:#ffe1a0;font-size:15px;font-weight:900;letter-spacing:.015em}
+.sa-card h3{margin:0;color:#ffffffb8;font-size:13px;font-weight:600;overflow-wrap:anywhere}
+.sa-status{flex:none;display:inline-flex;align-items:center;gap:5px;padding:5px 10px;border:1px solid #ffffff24;border-radius:999px;font-size:10px;font-weight:800;line-height:1.2;white-space:nowrap}
+.sa-status i{font-style:normal;font-size:10px}
+.sa-status.is-viewed{background:#ffffff12;color:#e7dfed}
+.sa-status.is-new{border-color:#ffd98a55;background:#ffd98a;color:#382347}
+.sa-card-bottom{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.sa-card-stats strong{display:block;font-size:31px;line-height:1.05;letter-spacing:-.035em}
+.sa-card-stats strong small{font-size:12px;font-weight:600;letter-spacing:0;opacity:.7}
+.sa-card-stats p{margin:6px 0 0;font-size:12px;color:#e9deef}
+.sa-card-stats p b{color:#fff}
+.sa-goal{color:#f8d89b}
+.sa-card button{flex:none;min-width:128px;padding:10px 17px}
+.sa-footnote{margin:16px 0 0!important;text-align:center;font-size:11px;color:#ffffff8c!important}
+@media (max-width:600px){.sa-veil{padding:10px}.sa-panel{max-height:92vh;padding:24px 17px;border-radius:20px}.sa-panel h2{font-size:29px}.sa-panel .sa-back{position:static;align-self:flex-end;margin-bottom:17px}.sa-collection{margin-top:22px}.sa-card{padding:17px;gap:13px}.sa-card-bottom{align-items:flex-start;flex-direction:column}.sa-card button{width:100%}.sa-card-stats strong{font-size:29px}}
+@media (prefers-reduced-motion:reduce){.sa-veil,.sa-panel,.sa-card{animation:none}.sa-slot .sa-tab,.sa-spine,.sa-label,.sa-panel button{transition:none}}
 @keyframes sa-fade{from{opacity:0}}
 @keyframes sa-rise{from{opacity:0;transform:translateY(24px) scale(.97)}}
-@media (prefers-reduced-motion:reduce){.sa-veil,.sa-panel{animation:none}.sa-slot .sa-tab,.sa-spine,.sa-label,.sa-panel button{transition:none}}
+@keyframes sa-card-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)}}
