@@ -765,3 +765,123 @@ Production can be considered for release only when all are true:
 10. The user explicitly approves the Production change window and release.
 
 **Current decision: NO-GO.** This runbook is a dependency and recovery plan only. No Production migration, RPC grant/revoke, wallet import, reward issue, season activation, deployment or release was performed.
+
+
+## Testing rehearsal: source-to-ledger reconciliation (read-only)
+
+**Rehearsal scope:** metadata, source mapping and live-definition validation only. The Testing project is already a populated QA environment with its own applied migration history and persistent account data. Replaying the entire migration set there would not be a clean rehearsal and could mutate that data. No migration was applied, reset, or rolled back in this pass. A disposable database branch would be required for a true from-zero replay; that was not created because it can incur additional charges.
+
+### Migration ledger results
+
+- Source branch `feature/wrapped-polish`: **65 SQL files** in `supabase/migrations`.
+- Testing project `qogmalgpvvrhmxpyplhb`: **61 recorded migration entries**; project status `ACTIVE_HEALTHY`.
+- Exact normalized filename-to-ledger-name matches: **53**.
+- Source files without an exact normalized ledger-name match: **12**.
+- Testing ledger entries without an exact source filename match: **8**.
+
+An exact name match establishes only a likely source-to-ledger correspondence. It does not prove the applied SQL bytes are identical to the current Git blob. Testing timestamps differ from source timestamps for many entries, so version numbers must not be copied into Production migration history.
+
+### Exact source-to-Testing name matches
+
+| Source file | Testing recorded version/name | Current Git blob SHA |
+|---|---|---|
+| `20261204000000_secure_leaderboard_exchange.sql` | `20261229105510` (`secure_leaderboard_exchange`) | `cc006faea11f66e772583f71f711ec36bf7b716e` |
+| `20261206152022_atomic_focus_and_exchange_season_points_v1.sql` | `20261229105513` (`atomic_focus_and_exchange_season_points_v1`) | `66e506e284cd90aeb45a52541add82d829863097` |
+| `20261226000100_season1_wrapped_data.sql` | `20261228010529` (`season1_wrapped_data`) | `3ca752c8d9cb2a163527cf73afd906b2bd762d56` |
+| `20261226000200_season1_reward_grants.sql` | `20261228010537` (`season1_reward_grants`) | `c0d8a5ab393c0b2274771b34efb2528d2fcf1608` |
+| `20261228000000_server_verified_focus_sessions.sql` | `20261228143530` (`server_verified_focus_sessions`) | `c89f99de9d0a020abee2f8ce4a480a2f3aed37d5` |
+| `20261228000050_revoke_unused_legacy_focus_point_rpcs.sql` | `20261228143300` (`revoke_unused_legacy_focus_point_rpcs`) | `600ab1c1ae3bc1fb40f8572a33aa160ad2557163` |
+| `20261228000100_disable_unverified_focus_sync_and_recover_sessions.sql` | `20261228143553` (`disable_unverified_focus_sync_and_recover_sessions`) | `cecdf2d088183264718e7e9eb6c8f85d6d565069` |
+| `20261228000200_recover_stale_focus_before_new_session.sql` | `20261228143645` (`recover_stale_focus_before_new_session`) | `f7348b2b53d54c30d38102824d941e75f9236b98` |
+| `20261228211110_activity_reward_claims.sql` | `20261228211733` (`activity_reward_claims`) | `2d347a12e0c25b18ebbcca4c63741080b1823602` |
+| `20261228214000_activity_reward_claim_retry_semantics.sql` | `20261228211927` (`activity_reward_claim_retry_semantics`) | `718da951de283c2d95c13733b02921a99bebce69` |
+| `20261228215000_activity_reward_season_event_time.sql` | `20261228212118` (`activity_reward_season_event_time`) | `2fb62f982ef5c1922b67ec7af547ffcef60496b3` |
+| `20261228230000_daily_focus_reward_target_snapshot.sql` | `20261228222700` (`daily_focus_reward_target_snapshot`) | `ed8afd3df5578663bb6d22721bebb3d203514363` |
+| `20261228233000_lock_reward_target_on_first_change.sql` | `20261228222936` (`lock_reward_target_on_first_change`) | `55efe28225fddf3c9f86784352c58fa1d3fe70fa` |
+| `20261228234500_activity_reward_notification_receipts.sql` | `20261228223057` (`activity_reward_notification_receipts`) | `5f76f076c1a1f1877235400fe2dc7c0ba5122370` |
+| `20261228235500_backfill_existing_reward_notifications.sql` | `20261228223139` (`backfill_existing_reward_notifications`) | `40e28358c3e53d65acb288f281342bcabd09ab2d` |
+| `20261228240000_notify_recent_delivered_rewards.sql` | `20261228223323` (`notify_recent_delivered_rewards`) | `07409fd100cd39f110b142cf0861370261022bb3` |
+| `20261229010000_daily_focus_explicit_target_semantics.sql` | `20261229014156` (`daily_focus_explicit_target_semantics`) | `5b3dd06cfdb0e7a665afa84165226193aa65e0f1` |
+| `20261229030000_server_wallet_foundation.sql` | `20261229101935` (`server_wallet_foundation`) | `0566a5baca2e3599194d2d27a2dc13cd0464dedd` |
+| `20261229031000_wallet_state_device_scope.sql` | `20261229101959` (`wallet_state_device_scope`) | `041c4c643d7e4446d192d4581181d4b862f3590f` |
+| `20261229032000_wallet_online_spend.sql` | `20261229102359` (`wallet_online_spend`) | `12c4d2493970222e720e844494d5ceb341f60d79` |
+| `20261229033000_wallet_legacy_balance_import.sql` | `20261229103620` (`wallet_legacy_balance_import`) | `1c87c71b1e8baf4be644d9b2923ec5e58917b42a` |
+| `20261229034000_wallet_activity_reward_credit_sync.sql` | `20261229103812` (`wallet_activity_reward_credit_sync`) | `dced81591f8e1f05f89ec3a219a4fd0475701139` |
+| `20261229035000_wallet_legacy_import_status.sql` | `20261229104026` (`wallet_legacy_import_status`) | `572d4fd54e9dcd716309e6f7fa428064068a5d37` |
+| `20261229036000_wallet_offline_credit_sync.sql` | `20261229104657` (`wallet_offline_credit_sync`) | `6c0aa19553e67bf1bc0a1581837f823e2294e4c3` |
+| `20261229037000_wallet_delivered_reward_grant_sync.sql` | `20261229105407` (`wallet_delivered_reward_grant_sync`) | `2735c1585d7d84f61cbb8141657779e696e2cc62` |
+| `20261229038000_wallet_leaderboard_exchange_debit.sql` | `20261229105603` (`wallet_leaderboard_exchange_debit`) | `b31337f32fdfe395daa6aa69cdb4dff1129420f5` |
+| `20261229039000_wallet_first_registered_device_import.sql` | `20261229110430` (`wallet_first_registered_device_import`) | `54cf60e42f58c8d33fa228c099ed8a3c3c3f5126` |
+| `20261229040000_wallet_import_waits_for_reward_delivery.sql` | `20261229110910` (`wallet_import_waits_for_reward_delivery`) | `523506c8f589b01109435a52db696b8c1537d42d` |
+| `20261229041000_wallet_import_reward_claim_serialization.sql` | `20261229111401` (`wallet_import_reward_claim_serialization`) | `453b0f53b863064808d2257ceefd7c4d1611bbc3` |
+| `20261229123540_wallet_purchase_catalog_validation.sql` | `20261229124047` (`wallet_purchase_catalog_validation`) | `b8213e58c2143cc2d405334f270b9b0b99b500dd` |
+| `20261229124652_wallet_purchase_receipt_reconciliation.sql` | `20261229124957` (`wallet_purchase_receipt_reconciliation`) | `b3a20074d3c1d39c1419fcb17e04c65ba1e095d0` |
+| `20261230100000_resume_fresh_active_focus_session_idempotently.sql` | `20261230003957` (`resume_fresh_active_focus_session_idempotently`) | `0a7a479b5862ee4a227b3f40ed983f72a0e6ce5c` |
+| `20261230103243_second_light_activation_and_scoring.sql` | `20261230103243` (`second_light_activation_and_scoring`) | `297f685a05b2d1b07b711f83734f380952e0720c` |
+| `20261230103628_revoke_legacy_focus_award_rpc.sql` | `20261230103628` (`revoke_legacy_focus_award_rpc`) | `486a2f585ab327aa098345f17ba09f4829fff6d1` |
+| `20261230110000_resume_focus_session_returns_authoritative_time.sql` | `20261230004613` (`resume_focus_session_returns_authoritative_time`) | `80ffc9a18d2be10e89e765efa774151540850804` |
+| `20261230120000_finalize_legacy_focus_and_exchange_rpc_revocations.sql` | `20261230080032` (`finalize_legacy_focus_and_exchange_rpc_revocations`) | `eae4553e3bebfae503f6168bb168f1a5dcac5b80` |
+| `20261230130000_legacy_exchange_upgrade_message.sql` | `20261230080104` (`legacy_exchange_upgrade_message`) | `28dbfdcd059ab0be36b951c602042cea41438bbe` |
+| `20261230140000_wallet_aware_season_finale_claim.sql` | `20261230080315` (`wallet_aware_season_finale_claim`) | `e500cc44fe62d1421a53e4b632d05ed47f43c069` |
+| `20261230150000_restore_legacy_season_claim_for_compatibility.sql` | `20261230080355` (`restore_legacy_season_claim_for_compatibility`) | `088b4190285cc77339781f603fd025872d9370e5` |
+| `20261230160000_restore_own_season_progress_read.sql` | `20261230081350` (`restore_own_season_progress_read`) | `fa2d93e18eccb1e97fa2688867a506eb8693875f` |
+| `20261230163800_activity_reward_season_award_status.sql` | `20261230163956` (`activity_reward_season_award_status`) | `a28db31914f1a968e4fda17d4c473d4cffe39488` |
+| `20261230170000_pin_legacy_reward_search_paths.sql` | `20261230083044` (`pin_legacy_reward_search_paths`) | `e7c83e1dececfa5877b2dd175add7e797be06fa6` |
+| `20261230180000_optimize_auth_rls_policy_initplans.sql` | `20261230083602` (`optimize_auth_rls_policy_initplans`) | `2d498d539c1ab948563764f0360acb71b81d0de8` |
+| `20261230190000_season_transition_gift_dual_currency.sql` | `20261230095107` (`season_transition_gift_dual_currency`) | `7dd737080fa593dfc269869f3a9c572ce17cf86a` |
+| `20261230200000_transition_gift_delivery_status.sql` | `20261230095237` (`transition_gift_delivery_status`) | `2d0af0bd7eb7501c46d3970be0588547e882060b` |
+| `20261230213000_multi_season_wrapped_archive.sql` | `20261230121638` (`multi_season_wrapped_archive`) | `d95af546397a31e068e4525a1607a4cc0a370e0a` |
+| `20261230214500_season_scoped_wrapped_summaries.sql` | `20261230121833` (`season_scoped_wrapped_summaries`) | `4fb1739803c9424ee87cb53d2fd76e6bd3d3e989` |
+| `20261230220000_challenge_wellbeing_leaderboard_points.sql` | `20261230145811` (`challenge_wellbeing_leaderboard_points`) | `5549950c31ea5f90d2325259a48bf7ac872dd3be` |
+| `20261230221500_wellbeing_stale_session_recovery.sql` | `20261230145947` (`wellbeing_stale_session_recovery`) | `8fcf86e27dae8db62b8ec8f1ada9baf968001607` |
+| `20261230223000_wellbeing_season_award_status.sql` | `20261230161011` (`wellbeing_season_award_status`) | `44bc23ad9dcf6939f52cb622f6887faf98e2976b` |
+| `20261230231000_challenge_season_award_status.sql` | `20261230162634` (`challenge_season_award_status`) | `59cb36f5c7f76dc1ac5c3e0b88e81ab5676e87e5` |
+| `20261230235000_retire_legacy_season_reward_rpcs.sql` | `20261230165404` (`retire_legacy_season_reward_rpcs`) | `dc13db71ec02b295e360794fcc829a47fe4fd71a` |
+| `20261230235500_persist_activity_reward_season_status.sql` | `20261230182808` (`persist_activity_reward_season_status`) | `2faaad2c6d65ec9968fa754d2d739530c3aa2ff6` |
+
+### Unmatched source files — require individual resolution
+
+- `20261205000000_server_backed_user_inbox.sql` — blob `9ae1b021f09e5f8fac1380a0763bffb013369097`.
+- `20261205160513_idempotent_offline_focus_and_season_goal.sql` — blob `766c36d12046214271889e55af4593adaf7d9cb3`.
+- `20261205162524_offline_focus_reset_cutoff.sql` — blob `eb1107fe6e31d6737781b35c957b9ad58735d328`.
+- `20261205163438_secure_score_rpc_and_season_goal.sql` — blob `3cba9f2af6790671c0a9fd7b2916789a1735c4fc`.
+- `20261219_v182_rewards_and_inbox.sql` — blob `ccbd545883657c5aab6be6e992d462ffc433ccea`.
+- `20261221_profile_verification_badge_v1.sql` — blob `844e9808f777cb275dc64ca1bd3bdc0567c77705`.
+- `20261226000000_season1_freeze.sql` — blob `e593ad97d62951f4136002fe1735c131ecdf209f`.
+- `20261226000050_raise_focus_event_points_limit.sql` — blob `defa6eccb301c5a61c971daeee99e96aef276f09`.
+- `20261228000300_revoke_client_asserted_focus_point_rpcs.sql` — blob `ebc3b2bd8789e363bd767bf68b2baea6de37a506`.
+- `20261229200000_expire_stale_paused_focus_sessions.sql` — blob `bfc1bfd5e197cd2066331e2c5306a417ef436a9a`.
+- `LEADERBOARD-ONLINE-VISIBILITY.sql` — blob `cd2cdd2d1d06aa15528b81997efc9279f599a560`.
+- `notification_presence_rpc_v2.sql` — blob `63d306cd03e8e9df7a562933a930bbbedc26a556`.
+
+Important interpretation:
+- The Season 1 freeze source maps to Testing's `season1_freeze_baseline` by intended purpose, not exact name. It is already part of the earlier live object comparison and must be compared by final definitions/data, not replayed.
+- The early offline Focus and scoring files are historical predecessors of the later verified Focus cutover. Do not replay them into Production as an additive batch; they create/regrant legacy client-asserted RPCs that later migrations must revoke.
+- `20261228000300_revoke_client_asserted_focus_point_rpcs.sql` is functionally represented by Testing's `revoke_all_client_asserted_focus_point_rpcs` entry and later final revocation migrations; compare final ACLs rather than treating the missing filename as missing security.
+- `20261229200000_expire_stale_paused_focus_sessions.sql` has **no exact Testing migration-ledger entry**. However, the live Testing definitions of `pause_verified_focus_session(uuid)` and `resume_verified_focus_session(uuid)` contain the 24-hour stale-pause expiry behavior from that source. This means the behavior is present in the live database but its migration provenance is not established by the recorded ledger. Do not promote this source file or mark it applied in Production until its provenance and exact final definition are reconciled.
+- The two non-timestamped legacy files `LEADERBOARD-ONLINE-VISIBILITY.sql` and `notification_presence_rpc_v2.sql` also have no exact Testing ledger names. Their objects require live-definition comparison and are not candidates for blind replay.
+
+### Testing-only ledger entries
+
+- `20261228010521` — `season1_freeze_baseline`.
+- `20261228142450` — `enable_rls_offline_focus_sync_cutoffs`.
+- `20261228142554` — `tighten_test_project_rpc_and_cutoff_access`.
+- `20261228143715` — `revoke_all_client_asserted_focus_point_rpcs`.
+- `20261228162256` — `restore_test_profile_rls_policies`.
+- `20261228163110` — `grant_test_profile_table_access`.
+- `20261229104848` — `wallet_offline_credit_sync_harden_null_validation`.
+- `20261229105135` — `wallet_offline_credit_sync_with_challenges`.
+
+These include Testing-specific profile access/RLS adjustments and wallet offline-credit hardening/challenge support. They are environment-specific or later hardening entries; none should be automatically inserted into Production migration history. For each object that is intended to be shared, compare its final live definition against the candidate source and explicitly decide whether a production migration is needed.
+
+### Live-definition rehearsal checks
+
+Read-only inspection confirmed these Testing definitions currently exist:
+- Verified Focus start, pause, resume and authoritative-time resume functions.
+- The legacy Season 1 claim still returns the historical 5,000-coin local-client contract; the wallet-aware claim exists as a separate RPC.
+- The one-argument exchange RPC now raises an upgrade-required error; the two-argument ID-bearing exchange RPC remains available.
+- The stale paused Focus expiry behavior exists in the live pause/resume definitions despite the missing exact migration-ledger entry described above.
+
+### Updated rehearsal decision
+
+**Testing schema is functionally populated, but it is not a clean migration replay environment.** The source/ledger mismatches and the stale-pause migration provenance gap are release blockers for a Production migration bundle until resolved. The next safe engineering task is to create a byte-accurate migration manifest and reconcile the unmatched objects against live definitions; do not replay the whole directory into Testing or Production.
