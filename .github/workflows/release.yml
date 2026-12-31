@@ -64,7 +64,38 @@ jobs:
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
           releaseName: Liba Bilancia ${{ inputs.tag || github.ref_name }}
-          releaseBody: Automated Liba Bilancia release.
+          releaseBody: |
+            ## ✨ Liba Bilancia 2.0.0 — A New Chapter
+
+            A new season. A fresh start. More ways to grow.
+
+            ### 🏆 Season Archive & Wrapped
+            - Revisit your previous season Wrapped.
+            - Explore your achievements and progress.
+            - Keep previous seasons accessible through the Season Archive.
+
+            ### 🌅 Second Light
+            - Introducing our second season: **Second Light**.
+            - A new target of **7,000 Season Points**.
+            - Fresh season progression and leaderboard.
+            - Its own rewards and season summary. Second Light becomes active on its scheduled server-side start.
+
+            ### 🎯 Focus improvements
+            - More reliable session recovery.
+            - Improved synchronization and reward verification.
+            - Better handling of interrupted sessions.
+
+            ### 💰 Wallet & rewards
+            - Improved wallet synchronization.
+            - More reliable reward delivery.
+            - Better leaderboard point refresh behaviour.
+
+            ### 💙 Thank you
+            Thank you for being part of Liba Bilancia.
+
+            Every focused session, every small improvement and every step forward matters.
+
+            **Your next chapter starts now.**
           releaseDraft: false
           prerelease: false
           updaterJsonPreferNsis: true
