@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { supabase } from '../lib/supabase';
 import './SeasonArchive.css';
@@ -6,8 +6,6 @@ import './SeasonArchive.css';
 type Row = { season_id: string; season_name: string; goal: number; points: number; rank: number; players: number; seen: boolean };
 type List = { status: 'loading' | 'signed-out' | 'error' } | { status: 'ready'; rows: Row[] };
 
-// SeasonPage lives in App.tsx. This keeps a host element between its first and second cards,
-// including when the page swaps from one season's cards to the next.
 function useSeasonSlot() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
@@ -27,13 +25,16 @@ function useSeasonSlot() {
 }
 
 function seasonHeading(row: Row) {
-  const match = row.season_id.match(/^season-(\\d+)-/i);
+  const match = row.season_id.match(/^season-(\d+)-/i);
   if (match) return `Season ${Number(match[1])} Wrapped`;
-  if (row.season_id.startsWith('qa-')) return 'Wrapped Preview';
+  if (row.season_id.startsWith('qa-')) return 'QA Wrapped Preview';
   return `${row.season_name} Wrapped`;
 }
 
-// onPlay opens that season's Wrapped and resolves false if it is not ready.
+function seasonSubtitle(row: Row) {
+  return row.season_id.startsWith('qa-') ? 'Temporary test season' : row.season_name;
+}
+
 export default function SeasonArchive({ onPlay }: { onPlay: (seasonId: string) => Promise<boolean> }) {
   const slot = useSeasonSlot();
   const [open, setOpen] = useState(false);
@@ -95,11 +96,11 @@ export default function SeasonArchive({ onPlay }: { onPlay: (seasonId: string) =
           {list.status === 'ready' && !!list.rows.length && <div className="sa-collection">
             <div className="sa-collection-head"><span>YOUR SEASONS</span><span>{list.rows.length} {list.rows.length === 1 ? 'STORY' : 'STORIES'}</span></div>
             <div className="sa-grid">{list.rows.map((row, index) =>
-              <article key={row.season_id} className="sa-card" style={{ '--sa-index': index } as React.CSSProperties}>
+              <article key={row.season_id} className="sa-card" style={{ '--sa-index': index } as CSSProperties}>
                 <div className="sa-card-top">
                   <div className="sa-card-heading">
                     <span className="sa-season-number">{seasonHeading(row)}</span>
-                    <h3>{row.season_name}</h3>
+                    <h3>{seasonSubtitle(row)}</h3>
                   </div>
                   <span className={`sa-status ${row.seen ? 'is-viewed' : 'is-new'}`}><i aria-hidden="true">{row.seen ? '✓' : '✦'}</i>{row.seen ? 'Viewed' : 'New'}</span>
                 </div>
