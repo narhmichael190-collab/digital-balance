@@ -13,6 +13,20 @@ revoke all on function public.sync_offline_focus_points(text, integer, timestamp
 revoke all on function public.sync_offline_focus_points_v2(text, integer, text, timestamptz)
   from public, anon, authenticated;
 
+-- Remove anonymous/API-public access from account-scoped notification and
+-- presence RPCs. Authenticated access remains available to the signed-in app.
+revoke all on function public.dismiss_user_notification(uuid)
+  from public, anon;
+
+revoke all on function public.mark_user_notification_read(uuid)
+  from public, anon;
+
+revoke all on function public.mark_all_user_notifications_read()
+  from public, anon;
+
+revoke all on function public.set_profile_online_status(boolean)
+  from public, anon;
+
 -- The legacy overload generates a new receipt UUID on every call, so retries
 -- can create a second exchange and wallet debit. Keep the signature only to
 -- return an explicit upgrade message to older clients; it performs no writes.
