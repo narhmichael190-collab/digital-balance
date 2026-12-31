@@ -562,3 +562,125 @@ The provisional table above remains the source-to-Testing navigation map. For re
 **Production release remains blocked.** CI is green, but Production still lacks the server-verified Focus, activity-reward, reward-grant and wallet schema. The remaining gates include migration dependency reconciliation, production-specific ACL hardening, old-client compatibility, account-level handling of the pre-existing Season 1 finale claim, and a controlled wallet/Focus cutover plan.
 
 No Production schema, data, grants, balances, reward claims, migration history, season dates, or rewards were changed during this refresh.
+
+
+## Object-by-object live comparison — 2026-12-31
+
+This section supersedes the earlier nine-table count in this document. It is based on fresh read-only catalog queries against Production and Testing, compared with the current migration source files on `feature/wrapped-polish`. No DDL or data changes were made.
+
+### 1. Tables and columns
+
+The live catalog query found **6 relevant tables in Production** and **18 in Testing**. The 12 relevant tables present in Testing but absent in Production are:
+
+| Object | Owning migration family | Production | Testing | Result |
+|---|---|---:|---:|---|
+| `verified_focus_sessions` | Server-verified Focus | Absent | Present | Missing prerequisite for current Focus lifecycle RPCs |
+| `activity_reward_claims` | Activity reward claims | Absent | Present | Missing; current reward claim RPC cannot operate |
+| `daily_focus_reward_targets` | Daily target snapshot | Absent | Present | Missing; current daily-target semantics unavailable |
+| `balance_reward_grants` | Season reward grants | Absent | Present | Missing; server reward delivery unavailable |
+| `wallet_accounts` | Wallet foundation | Absent | Present | Missing |
+| `wallet_devices` | Wallet foundation | Absent | Present | Missing |
+| `wallet_offline_allowances` | Wallet foundation | Absent | Present | Missing |
+| `wallet_ledger` | Wallet foundation | Absent | Present | Missing; no server-authoritative coin ledger |
+| `wallet_purchase_receipts` | Purchase validation/reconciliation | Absent | Present | Missing |
+| `challenge_point_claims` | Challenge/Wellbeing scoring | Absent | Present | Missing |
+| `season_reward_points_ledger` | Dual-currency season gifts | Absent | Present | Missing |
+| `wellbeing_point_sessions` | Server-verified Wellbeing | Absent | Present | Missing |
+
+The common Season 1 baseline tables `seasons`, `season_progress`, `season_results`, and `season_device_summaries` have matching observed column names, types, nullability and defaults in the inspected catalog output. This is column-level equivalence only; it does not certify constraints, indexes, triggers, function bodies or every policy.
+
+A further shared-table difference was found:
+- Testing `profiles` has `daily_focus_target_minutes integer NOT NULL DEFAULT 60`.
+- Production `profiles` does **not** have that column.
+- The current activity-reward settings/target migrations depend on this field. Production must receive a reviewed, data-safe schema change before those RPCs can be deployed.
+
+### 2. Function signatures and client permissions
+
+The inspected function catalog shows the following current-client functions in Testing but not Production:
+
+- Verified Focus lifecycle: `start_verified_focus_session`, `heartbeat_verified_focus_session`, `pause_verified_focus_session`, `resume_verified_focus_session`, `resume_verified_focus_session_with_time`, `complete_verified_focus_session`, `cancel_verified_focus_session`.
+- Wellbeing lifecycle: `start_wellbeing_point_session`, `pause_wellbeing_point_session`, `resume_wellbeing_point_session`, `complete_wellbeing_point_session`, `cancel_wellbeing_point_session`.
+- Reward claims/delivery: `claim_activity_reward`, `claim_challenge_points`, activity reward reservation/commit/confirmation/notification RPCs, and wallet-aware season finale claim.
+- Wallet: device registration, wallet state, legacy import, online spend, offline spend/credit, allowance reservation, purchase inventory, and delivered reward synchronization.
+- Multi-season Wrapped: `list_season_wrapped_archive()`, `get_season_wrapped(text)`, and `mark_season_wrapped_seen(text)`.
+- Season summary: Testing has both the legacy `submit_season_summary(uuid,jsonb,integer)` and the season-scoped `submit_season_summary(text,uuid,jsonb,integer)`; Production has only the legacy signature.
+- Wrapped retrieval: Testing has both `get_season_wrapped()` and `get_season_wrapped(text)`; Production has only the no-argument form.
+- Wrapped seen marker: Testing has both `mark_season_wrapped_seen()` and `mark_season_wrapped_seen(text)`; Production has only the no-argument form.
+
+The four shared Season baseline tables do not make Production compatible with the current Wrapped client: the archive and season-scoped RPC overloads are missing.
+
+### 3. Legacy Focus RPC ACL mismatch — confirmed directly
+
+The live function ACLs and definitions were compared in both projects:
+
+| RPC | Production | Testing |
+|---|---|---|
+| `award_focus_points(integer)` | `authenticated` can execute | Client roles revoked |
+| `sync_offline_focus_points(text,integer,timestamptz)` | `authenticated` can execute | Client roles revoked |
+| `sync_offline_focus_points_v2(text,integer,text,timestamptz)` | `anon` and `authenticated` can execute | Client roles revoked |
+
+The inspected `award_focus_points` and offline-v2 function bodies are materially the same in both projects; the critical difference is the Testing revocation state. Production still permits client-asserted point awards and anonymous execution of the v2 offline sync RPC. This is a high-priority security/cutover blocker.
+
+The current repository includes multiple revoke migrations because later historical migrations recreated or re-granted legacy Focus functions. Production remediation must apply the **final** revoke after any migration that can recreate those functions, and only in a coordinated compatible-client cutover. Do not apply an early revoke in isolation.
+
+### 4. Legacy exchange compatibility mismatch — confirmed
+
+The one-argument overload `exchange_balance_coins_for_points(integer)` differs:
+
+- Production implementation creates a fresh UUID and delegates to the two-argument exchange RPC. Repeated calls are not idempotent.
+- Testing implementation raises the explicit app-upgrade error and performs no exchange.
+- Testing grants authenticated execution only so old clients receive the safe upgrade error.
+- Production still has the unsafe implementation and must not receive the wallet debit trigger until compatibility has been resolved.
+
+The current two-argument overload `exchange_balance_coins_for_points(integer,uuid)` exists and is executable by authenticated users in both projects. The current app uses this ID-bearing overload. Keep the one-argument wrapper replacement and the wallet debit trigger in the same reviewed compatibility plan; do not install the trigger against Production's current wrapper.
+
+### 5. Season finale claim compatibility
+
+Both projects expose the legacy `claim_season_reward(text)` contract, which marks the First Light milestone claimed and returns 5,000 coins for the legacy client to add locally. Testing additionally exposes `claim_season_reward_with_wallet(text)`, which is absent from Production and uses the server grant path.
+
+Testing has the `record_finale_grant` trigger on `season_progress`; Production has only the existing `first_light_finale_goal_guard` trigger. Testing also has wallet-import serialization triggers on activity reward claims and season reward grants. Production has none of those because the grant/reward/wallet tables are absent.
+
+Production already has a pre-existing First Light claim for an account. It must be reconciled at account level before any server grant migration is applied. Never backfill a grant automatically or manually credit the wallet to compensate.
+
+### 6. Season and policy observations
+
+- The inspected columns for `seasons`, `season_progress`, `season_results`, and `season_device_summaries` match between the projects.
+- Both projects have authenticated SELECT access to seasons and own season progress. The policy names and expression formatting differ, but the observed predicates are semantically equivalent for those two read paths.
+- Production has `first_light_finale_goal_guard` on season progress; Testing has that goal guard plus the finale-grant trigger.
+- Testing has RLS policies for own reward-grant reads; Production has no grant table or corresponding policy.
+- This inspection did not certify every index, check constraint, foreign key, RLS policy, trigger function body, or every function definition. Those remain per-migration verification items.
+
+### 7. Revised release matrix
+
+| Capability | Production live state | Testing live state | Confidence |
+|---|---|---|---|
+| Season 1 core tables | Present; inspected columns match | Present | Column-level equivalent; deeper constraint/index review remains |
+| Season 1 freeze / Wrapped baseline RPCs | Legacy/no-arg signatures only | Legacy plus season-scoped archive signatures | Not client-equivalent |
+| Server Focus lifecycle | Required session table and RPCs absent | Present | Missing in Production |
+| Legacy Focus award hardening | Client-executable award/sync RPCs remain; v2 includes anon | All three legacy client paths revoked | Confirmed ACL mismatch |
+| Activity reward claims | Table, target table and claim/delivery RPCs absent | Present | Missing in Production |
+| Season reward grants | Grant table and wallet-aware claim absent | Present | Missing in Production; existing claim reconciliation required |
+| Server wallet | Wallet tables and RPC family absent | Present | Missing in Production |
+| Leaderboard exchange | Two-arg current overload plus unsafe one-arg wrapper | Two-arg current overload plus no-write upgrade wrapper | Confirmed compatibility mismatch |
+| Challenge/Wellbeing points | Claim/session tables and lifecycle RPCs absent | Present | Missing in Production |
+| Multi-season Wrapped | Archive and season-scoped overloads absent | Present | Missing in Production |
+
+### 8. Revised safe deployment dependency order
+
+This is a planning order, not permission to execute it:
+
+1. **Preflight and baseline:** backup/restore point, export migration history, compare all existing Season 1 and profile objects, confirm no unexpected Production dependencies.
+2. **Season grant compatibility:** reconcile the existing 5,000-coin First Light claim and old/new claim contracts before adding grant-trigger behaviour.
+3. **Verified Focus cutover:** create server session schema and lifecycle RPCs; migrate the client; then revoke all legacy Focus point-award/offline-sync RPCs in the same coordinated release window.
+4. **Activity rewards and target snapshots:** add the missing profile target column safely, then claim/retry/notification tables and RPCs; verify the 404-sensitive reward claim endpoint and all non-Focus earning paths.
+5. **Wallet foundation and delivery:** wallet account/device/ledger/allowance schema; one-device legacy import; reward delivery serialization and sync; verify idempotency before enabling spend.
+6. **Exchange and purchase receipts:** replace the unsafe one-argument exchange wrapper with the no-write upgrade response, preserve the two-argument current flow, then install wallet debit and purchase receipt validation/reconciliation.
+7. **Season and Wrapped extensions:** dual-currency gift ledger/status, multi-season archive and scoped summary RPCs, Second Light scoring, Challenge/Wellbeing season awards and recovery. Keep actual season activation/date changes behind their separate product approval.
+
+For each step, verify exact table columns, constraints, indexes, triggers, RLS policies, function bodies, SECURITY DEFINER search paths, and EXECUTE ACLs before proceeding. Use synthetic accounts and rollback-safe tests; do not use real account credits to prove a path.
+
+### Conclusion
+
+The object comparison now establishes the main Production incompatibilities: **12 missing tables, one missing profile target column, missing current Focus/Wellbeing/reward/wallet/season-archive RPC families, client-executable legacy Focus RPCs, and an unsafe one-argument exchange wrapper**. The Season 1 baseline columns are present, but that is not enough to support the current client.
+
+Production remains unchanged and release remains blocked. This section is a read-only reconciliation record, not an execution authorization.
