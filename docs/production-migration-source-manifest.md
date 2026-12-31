@@ -118,3 +118,35 @@ These are not automatically promotable. In particular, Testing-specific profile 
 - Only after all of the above, produce a Production-specific ordered bundle and a separate approval request for the change window.
 
 **Status: NO-GO.** This manifest is an inventory and decision aid, not an execution plan. No Production or Testing database changes were made.
+
+
+## Additional live-state checks (2026-12-31)
+
+### Focus points constraint is divergent
+
+The source migration `20261226000050_raise_focus_event_points_limit.sql` sets `offline_focus_point_events_points_check` to **1–960**. Live inspection confirms:
+- Production constraint: `CHECK (points >= 1 AND points <= 960)`.
+- Testing constraint: `CHECK (points >= 1 AND points <= 120)`.
+
+Thus Testing has **not** reached the intended final state for this constraint, despite the corresponding Production migration-history entry. This is direct evidence that migration ledgers cannot be treated as proof of current schema equivalence. The manifest row above should be read as "Production ledger present; Testing diverges".
+
+### Production still exposes legacy RPCs to anon
+
+The live Production `pg_proc.proacl` shows explicit `anon` and `authenticated` EXECUTE grants on:
+- `sync_offline_focus_points_v2(text, integer, text, timestamptz)`
+- `dismiss_user_notification(uuid)`
+- `mark_user_notification_read(uuid)`
+- `mark_all_user_notifications_read()`
+- `set_profile_online_status(boolean)`
+
+The legacy offline Focus function body is the same inspected body as Testing, but Testing revokes all client-role execution while Production still grants it. The function accepts client-supplied minutes, mode and event time, so authenticated callers can still invoke a client-asserted Focus scoring path. Anonymous execution is also explicitly granted, although the function's authentication check should reject a null user. Treat this as a **high-priority Production security cutover**: the current app uses server-verified Focus lifecycle RPCs, but do not revoke the legacy path until the production client rollout/cutover is confirmed. The existing candidate migration `20261230120000_finalize_legacy_focus_and_exchange_rpc_revocations.sql` contains the Focus revocations and disables the unsafe one-argument exchange wrapper; review and schedule it as a coordinated cutover, not an isolated ad-hoc change.
+
+For the notification/presence RPCs, current Production grants explicitly include `anon`, despite the historical source migrations revoking `PUBLIC` and granting `authenticated`. A future hardening migration should revoke `anon` explicitly and preserve `authenticated` access. Do not assume `REVOKE ... FROM PUBLIC` also removes an explicit `anon` grant.
+
+### Production inbox and verification objects
+
+Live Production has `public.user_notifications`, `profiles.is_verified`, `profiles.show_online_status`, and `profiles.last_seen_at`, as well as the associated inspected RPCs. Testing lacks `user_notifications` and the notification/presence RPCs, and has `profiles.is_verified` but no `sync_profile_verification()` function. This is confirmed environment drift, not missing Production functionality.
+
+### Season claim ACL is intentionally different
+
+Production `claim_season_reward(text)` remains authenticated-executable and retains the legacy 5,000-coin response. Testing revokes that legacy RPC and the current app source calls `claim_season_reward_with_wallet(text)`. This is a client-version compatibility boundary: only retire the Production legacy claim after the compatible wallet-aware client is deployed and existing claim state is reconciled.
