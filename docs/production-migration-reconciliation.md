@@ -958,7 +958,7 @@ Candidate repair added: `20261231150000_restore_profile_verification_sync.sql`. 
 
 ## Candidate source inventory refresh — 2026-12-31
 
-The candidate source inventory now contains **66 SQL files**. The new `20261231150000_restore_profile_verification_sync.sql` is recorded in `docs/production-migration-source-manifest.md` with its exact Git blob SHA and an unapplied disposition. This does not change either database or the Production release gate.
+The candidate source inventory now contains **67 SQL files**. The new `20261231150000_restore_profile_verification_sync.sql` is recorded in `docs/production-migration-source-manifest.md` with its exact Git blob SHA and an unapplied disposition. This does not change either database or the Production release gate.
 
 
 ### Optional legacy profile helpers — migration portability fix
