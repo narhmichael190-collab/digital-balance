@@ -5969,28 +5969,26 @@ body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,
 :root[data-appearance="light"] .settings-navigation{background:linear-gradient(160deg,#fff,#f7f9fd);border-color:#dce4ee}
 :root[data-appearance="light"] .settings-feature-panel{background:linear-gradient(145deg,#fff,#f5f8ff)}
 
-/* Keep sidebar actions visible on shorter windows; navigation scrolls independently. */
+/* Preserve the original sidebar spacing while allowing the navigation list to
+   scroll only when the available window height requires it. */
 .sidebar{
-  height:100vh!important;
-  height:100dvh!important;
-  min-height:0!important;
-  overflow:hidden!important;
+  overflow:hidden;
 }
 .sidebar>.brand-row{
-  flex:0 0 auto!important;
+  flex:0 0 auto;
 }
 .sidebar>.sidebar-nav-scroll{
-  flex:1 1 auto!important;
-  min-height:0!important;
-  overflow-y:auto!important;
-  overflow-x:hidden!important;
+  flex:0 1 auto;
+  min-height:0;
+  overflow-y:auto;
+  overflow-x:hidden;
   overscroll-behavior:contain;
   scrollbar-width:thin;
 }
 .sidebar>.sidebar-progress{
-  flex:0 0 auto!important;
-  margin-top:12px!important;
+  flex:0 0 auto;
 }
 .sidebar>.sidebar-bottom{
-  flex:0 0 auto!important;
+  flex:0 0 auto;
+  margin-top:auto;
 }
