@@ -954,3 +954,8 @@ The final source mapping is in `docs/production-migration-source-manifest.md`. T
 A live cross-project trigger audit found that Production has the `auth.users` trigger `sync_profile_verification_after_auth_user`, while Testing has neither that trigger nor `public.sync_profile_verification()`, despite the `profiles.is_verified` column being present. The original `20261221_profile_verification_badge_v1.sql` source creates both, but the Testing live state is incomplete.
 
 Candidate repair added: `20261231150000_restore_profile_verification_sync.sql`. It idempotently recreates the trigger function with an empty `search_path`, revokes direct API-role execution, and recreates the Auth trigger for insert/email-confirmation updates. It preserves the existing derived-badge behavior. This is a repository migration only; it has not been applied to Testing or Production. Verify the trigger and function in Testing after an approved Testing apply, then recheck Production during the coordinated cutover.
+
+
+## Candidate source inventory refresh — 2026-12-31
+
+The candidate source inventory now contains **66 SQL files**. The new `20261231150000_restore_profile_verification_sync.sql` is recorded in `docs/production-migration-source-manifest.md` with its exact Git blob SHA and an unapplied disposition. This does not change either database or the Production release gate.
