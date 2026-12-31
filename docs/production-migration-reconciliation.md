@@ -975,3 +975,44 @@ The follow-up migration `20261231160000_restore_legacy_season_claim_compatibilit
 The current wallet-aware client calls `claim_season_reward_with_wallet(text)`. Older deployed clients call `claim_season_reward(text)`. The existing conditional `record_finale_grant()` trigger must remain in place: it creates a server grant only when the transaction-local `app.wallet_season_claim` flag is set by the wallet-aware RPC. The legacy claim path therefore remains local-wallet compatible and does not create a second server grant.
 
 **Disposition:** candidate source and manifest updated; migration not applied to Testing or Production. Before any database rollout, verify the final live trigger body and client rollout order. Do not apply the retirement migration without this follow-up compatibility grant in the same ordered release.
+
+
+## Final release-gate review — 2026-12-31
+
+This section records the latest read-only cross-environment verification. It does not authorize or represent a database deployment.
+
+### Live claim-path verification
+
+The Testing database has the intended conditional `record_finale_grant()` trigger body: it returns without creating a grant unless transaction-local `app.wallet_season_claim = 'true'`. The wallet-aware claim RPC exists and is executable by `authenticated`; the legacy `claim_season_reward(text)` exists but currently has no authenticated grant. This matches the Testing migration sequence before the unapplied compatibility repair.
+
+Production has the legacy `claim_season_reward(text)` with authenticated execution, but has neither `claim_season_reward_with_wallet(text)` nor `record_finale_grant()` / its trigger. Therefore the wallet-aware client path is not deployable against the current Production schema. The compatibility migration `20261231160000_restore_legacy_season_claim_compatibility.sql` is a Testing/Production candidate only after the wallet-aware base migrations and trigger have been applied and verified; it must follow `20261230235000_retire_legacy_season_reward_rpcs.sql` if that retirement migration is included.
+
+### Latest RPC permission snapshot
+
+- Testing: legacy client-asserted Focus award/sync RPCs have no `anon` or `authenticated` EXECUTE; verified Focus lifecycle RPCs retain the intended authenticated access.
+- Production: `sync_offline_focus_points_v2(text,integer,text,timestamptz)` still grants EXECUTE to both `anon` and `authenticated`; `award_focus_points(integer)` remains authenticated-executable.
+- Production also grants `anon` on `dismiss_user_notification(uuid)`, `mark_user_notification_read(uuid)`, `mark_all_user_notifications_read()`, and `set_profile_online_status(boolean)`. Any hardening must revoke the explicit anon grants while preserving the authenticated user-facing access where required.
+- Production `ensure_profile(text)` and `handle_new_user()` remain directly executable by anon in the inspected ACL snapshot. The guarded helper-permissions candidate is not applied.
+- The profile-verification synchronizer exists in Production but is absent in Testing. The candidate repair migration remains unapplied.
+
+### Migration ledger snapshot
+
+- Candidate source manifest: 68 SQL files.
+- Testing ledger: 61 entries.
+- Production ledger: 13 entries.
+
+The different counts and live object drift confirm that neither migration history is a complete schema specification. Do not replay the source directory wholesale or use Testing as a Production schema clone.
+
+### Production cutover order — gated, not yet executable
+
+1. **Freeze the exact client release.** Confirm the released client uses verified Focus lifecycle RPCs, the wallet-aware finale claim, wallet exchange with an idempotency ID, and the current wallet delivery/import contract. Record which older client versions must retain legacy RPC compatibility.
+2. **Resolve provenance and baseline drift.** Reconcile the Production-only inbox/presence objects, the missing standalone source for `harden_online_status_rpc`, the stale-focus expiry provenance, and the v1.8.2 bundle. Compare live function bodies, triggers, constraints, indexes, RLS policies and grants—not just migration names.
+3. **Prepare shared foundations in dependency order.** Build a Production-specific migration bundle for missing tables and supporting constraints/indexes first: verified Focus, activity reward claims/targets, wallet accounts/devices/ledger/receipts, reward grants, season point ledgers, Wellbeing/Challenge sessions, and Wrapped data. Reconcile existing Production Season 1 data before any backfill or unique constraint. Do not blindly apply Testing-only profile RLS changes.
+4. **Apply and verify server-authoritative reward and wallet routines.** Add the wallet-aware claim and conditional finale-grant trigger, wallet import/spend/delivery and idempotency routines, and season-scoped reward status. Keep the legacy Season 1 claim available to old clients; verify the conditional trigger prevents legacy claims from creating duplicate server grants.
+5. **Coordinate the client/security cutover.** Only when the deployed client no longer depends on client-asserted Focus scoring or the unsafe one-argument exchange wrapper, revoke those legacy RPC grants and disable the unsafe wrapper. Revoke explicit anon grants on notification/presence RPCs while preserving authenticated access. Apply the legacy claim compatibility grant after the retirement migration if that retirement migration is part of the bundle.
+6. **Finish season and profile features.** Apply multi-season Wrapped, Wellbeing/Challenge season-award status, Second Light activation/scoring, and profile-verification trigger repair only after their dependencies and season-date/data checks pass. Keep Second Light hidden until its actual start.
+7. **Rehearse and verify before approval.** Rehearse the exact ordered bundle against a fresh disposable database, run frontend/Rust/SQL tests, capture pre/post schema and ACL snapshots, validate existing-account claim/wallet scenarios, and prepare a rollback/forward-fix plan. Then request explicit approval for the Production change window.
+
+### Release decision
+
+**Backend Production readiness remains NO-GO.** Blocking items include the absent wallet-aware claim/grant foundation, missing wallet and verified-session tables, exposed legacy Focus RPC grants, explicit anon notification/presence grants, incomplete source provenance, and existing-account/client-version reconciliation. The current source changes and audit documents are repository-only; no Testing or Production migrations, reward credits, wallet writes, or season activation were performed. CI was not run for this documentation update.
