@@ -684,3 +684,84 @@ For each step, verify exact table columns, constraints, indexes, triggers, RLS p
 The object comparison now establishes the main Production incompatibilities: **12 missing tables, one missing profile target column, missing current Focus/Wellbeing/reward/wallet/season-archive RPC families, client-executable legacy Focus RPCs, and an unsafe one-argument exchange wrapper**. The Season 1 baseline columns are present, but that is not enough to support the current client.
 
 Production remains unchanged and release remains blocked. This section is a read-only reconciliation record, not an execution authorization.
+
+
+## Production cutover runbook — draft, approval required
+
+**Status: planning only. Do not execute this section without a separately approved production change window.** The sequence below is deliberately staged so that the legacy-client compatibility decisions are made before any wallet debit or legacy Focus revocation is enabled.
+
+### A. Pre-change evidence package
+
+Before the first Production DDL:
+
+1. Freeze the candidate application commit and record its exact SHA; do not deploy a moving branch.
+2. Export the complete Production migration history and take a provider-supported recoverable backup/PITR checkpoint. Confirm the restore procedure and responsible operator.
+3. Save pre-change snapshots of:
+   - all affected table definitions, constraints, indexes, triggers and trigger-function definitions;
+   - RLS enabled/forced flags and every policy expression;
+   - every affected RPC signature, full definition, owner, SECURITY DEFINER/search_path and EXECUTE ACL;
+   - row counts and aggregate balances for affected wallet/reward/season tables (where those tables already exist);
+   - existing Season 1 claim state and any legacy local-balance compatibility evidence.
+4. Compare the live snapshot with the exact SQL files and the target Testing project. Record every difference and the approved resolution. Do not repair migration history by inserting version rows.
+5. Confirm the application rollout strategy can prevent incompatible old clients from using newly revoked or repurposed RPCs. If that cannot be guaranteed, stop.
+
+**Go/no-go:** no change window unless a restorable backup is confirmed, the exact migration bundle is frozen, and the legacy-client strategy is approved.
+
+### B. Migration bundle and dependency order
+
+The following is the source-level dependency order. It is not a command list to blindly replay: several migrations are historical revisions of the same RPC and some production-specific objects already exist. The operator must calculate the *net final state* and omit superseded intermediate definitions only after reviewing their effects.
+
+| Stage | Source migrations / object family | Prerequisites and checks | Gate |
+|---|---|---|---|
+| 0. Baseline reconciliation | Production-specific Season 1 freeze and Wrapped baseline; compare `20261225230408` / `20261226152325` history with current `season1_freeze` and `season1_wrapped_data` source | Existing tables, columns, indexes, constraints, goal guard, summary functions, RLS and grants; do not replay an equivalent migration just because the version differs | Stop on any unexplained drift |
+| 1. Reward grant foundation | `20261226000200_season1_reward_grants.sql` | Requires existing Season 1 freeze and Wrapped objects; review its draft status, all grant lifecycle RPCs, service-role correction path, RLS and idempotency constraints | Do not proceed until the existing 5,000-coin claim is reconciled account-by-account |
+| 2. Verified Focus schema | `20261228000000_server_verified_focus_sessions.sql` | Create and validate session table, indexes, constraints, RLS and server-timed start/heartbeat/pause/resume/complete/cancel RPCs | Keep legacy Focus RPCs available only during an explicitly managed compatibility window |
+| 3. Verified Focus final definitions | `20261228000100_disable_unverified_focus_sync_and_recover_sessions.sql`, `20261228000200_recover_stale_focus_before_new_session.sql`, later resume-time migrations | Apply the final session-resume/start definitions, including authoritative remaining-time return; validate paused, stale and restart recovery semantics in Testing | No client cutover until the final RPC signatures match the candidate app |
+| 4. Activity reward schema and RPCs | `20261228211110_activity_reward_claims.sql`, `20261228214000_activity_reward_claim_retry_semantics.sql`, `20261228215000_activity_reward_season_event_time.sql` | Add `profiles.daily_focus_target_minutes` and `timezone_name` with safe defaults; create claims and notification dependencies; preserve existing profile rows; validate retry idempotency and event-time season attribution | Confirm the production 404 RPC is resolved and existing daily/weekly claims are not duplicated |
+| 5. Daily target snapshot | `20261228230000_daily_focus_reward_target_snapshot.sql`, `20261228233000_lock_reward_target_on_first_change.sql`, plus later target semantics migration | Create snapshot table and final target-lock semantics; check time zones, date boundaries, existing preferences and RLS | No retroactive target reset or unexpected eligibility changes |
+| 6. Wallet foundation | `20261229030000_server_wallet_foundation.sql`, `20261229031000_wallet_state_device_scope.sql`, `20261229032000_wallet_online_spend.sql` | Create account/device/ledger/allowance tables and RPCs; confirm non-negative balance, append-only ledger, per-device escrow and idempotency; inspect every SECURITY DEFINER ACL | Do not enable coin spending or wallet-backed reward delivery yet |
+| 7. Legacy balance import and reward sync | `20261229033000_wallet_legacy_balance_import.sql`, `20261229034000_wallet_activity_reward_credit_sync.sql`, subsequent import serialization/status migrations | One registered device imports the local balance once; reconcile amount/provenance and serialize import against outstanding reward delivery; exclude pre-import claims from a second credit | No mass import or automatic balance correction; verify with synthetic accounts first |
+| 8. Wallet reward delivery | Reward-grant reserve/commit/confirm and activity-reward delivery retry/notification migrations; wallet delivery-status migrations | Confirm reserve → commit → local durable delivery → confirm flow, lease expiry, retries and duplicate protection; validate all failure windows | Stop if any retry can duplicate a coin credit or strand an unspendable grant |
+| 9. Exchange compatibility and debit | `20261229038000_wallet_leaderboard_exchange_debit.sql`, `20261230130000_legacy_exchange_upgrade_message.sql` | Replace one-argument legacy wrapper with no-write upgrade response; retain the idempotent two-argument RPC; only then install debit trigger; verify receipt-to-ledger uniqueness and offline escrow preservation | Never install wallet debit while the old one-argument wrapper can create a new exchange receipt |
+| 10. Season finale wallet compatibility | `20261230140000_wallet_aware_season_finale_claim.sql`, `20261230150000_restore_legacy_season_claim_for_compatibility.sql`, plus grant-delivery status migrations | Preserve old local-credit contract for already-released clients while new wallet-aware RPC creates exactly one grant; reconcile existing claimed accounts before enabling trigger | No duplicate 5,000-coin award and no silent loss of an already-earned claim |
+| 11. Final Focus security cutover | `20261228000050_revoke_unused_legacy_focus_point_rpcs.sql`, `20261228000300_revoke_client_asserted_focus_point_rpcs.sql`, `20261230103628_revoke_legacy_focus_award_rpc.sql`, `20261230235000_retire_legacy_season_reward_rpcs.sql` as applicable | Review all later migrations that recreate/re-grant the same signatures; apply the final revoke only after current client rollout and server RPC health are confirmed | Verify `anon`, `authenticated`, and `public` cannot execute client-asserted Focus award/sync paths |
+| 12. Season 2, Wrapped, Challenge and Wellbeing extensions | Second Light activation/scoring, `20261230213000_multi_season_wrapped_archive.sql`, `20261230214500_season_scoped_wrapped_summaries.sql`, Challenge/Wellbeing point-session and award-status migrations | Require all wallet, grant, verified Focus, and activity-reward dependencies first; validate archive overloads, season-scoped summary submission, event-time attribution, Wellbeing recovery and challenge claim idempotency | Keep real season dates/activation separate; never activate a season early as part of schema deployment |
+
+### C. Mandatory verification after each stage
+
+Run read-only checks immediately after each migration group, using the approved expected schema snapshot:
+
+- Migration history: exact applied versions; no guessed or manually inserted history entries.
+- Tables: columns, types, defaults, nullability, PK/FK/check/unique constraints and indexes.
+- Security: RLS state, policies, grants, function owner, SECURITY DEFINER and fixed search_path.
+- RPCs: exact signatures and return shapes expected by the frozen app commit; no stale overload that can bypass the new path.
+- Triggers: exactly one intended trigger per event; no duplicate wallet debit, grant, or award trigger.
+- Data: before/after counts and aggregates; no unexpected changes to profile points, season progress, existing reward claims, local-wallet import markers or ledger balances.
+- Runtime: synthetic Testing account tests first, then a narrowly scoped Production smoke test only after explicit approval. Do not use a real user's balance or claim as test data.
+
+### D. Rollback and recovery rules
+
+Database rollback is **not** assumed safe. Wallet ledgers, imported balances, reward grants and season claims are durable financial-like records; deleting or reversing them casually can create double-credit or loss.
+
+- Before data-bearing wallet/reward stages: use the verified provider restore/PITR procedure if a migration corrupts schema or data. A restore affects all writes after the restore point and requires explicit incident approval.
+- After wallet import, reward delivery, exchange debit or season grant writes: prefer a reviewed forward-fix migration. Do not drop ledger rows, reset balances, delete claims, or re-run imports to "roll back".
+- If a client cutover fails: pause further rollout and disable only the affected new entry point with an approved forward fix. Do not restore unsafe legacy Focus award permissions merely to make an old client appear to work.
+- If an idempotency/ledger invariant is violated: stop all wallet spends and reward delivery, preserve evidence, reconcile the ledger and account state, then issue a reviewed compensating ledger entry through the authorized service path. Never edit balances directly.
+- Keep a per-stage record of the exact migration SHA, applied time, operator, verification output and incident/rollback decision.
+
+### E. Release acceptance criteria
+
+Production can be considered for release only when all are true:
+
+1. Every required table, column, index, constraint, trigger and RPC is present at the reviewed final definition.
+2. No legacy client-executable Focus point-award/offline-sync path remains.
+3. The one-argument exchange wrapper cannot create an un-debited exchange receipt.
+4. Wallet import and reward delivery are idempotent across retries, restarts and multiple devices.
+5. Existing Season 1 finale claims are reconciled with no duplicate or missing award.
+6. Current client RPC signatures and return payloads match Production exactly.
+7. RLS and function ACLs match the approved security matrix.
+8. All relevant Testing integration tests pass on the exact frozen migration bundle.
+9. A backup/restore rehearsal and an operator-reviewed forward-recovery plan are complete.
+10. The user explicitly approves the Production change window and release.
+
+**Current decision: NO-GO.** This runbook is a dependency and recovery plan only. No Production migration, RPC grant/revoke, wallet import, reward issue, season activation, deployment or release was performed.
