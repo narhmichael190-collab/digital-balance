@@ -159,3 +159,9 @@ Production `claim_season_reward(text)` remains authenticated-executable and reta
 - Testing has neither that trigger nor `public.sync_profile_verification()`, even though `profiles.is_verified` exists.
 - Candidate repair: `20261231150000_restore_profile_verification_sync.sql` (new source migration). It recreates the function using an empty `search_path`, revokes direct API-role execution, and restores the Auth trigger. This repairs the incomplete Testing state and hardens the Production function definition when included in the coordinated cutover.
 - This migration is **not applied** to either database. Verify the trigger/function after an approved Testing apply; do not infer successful application from the source file or migration ledger.
+
+
+## Additional candidate migration record — 2026-12-31
+
+
+| `20261231130000_harden_profile_helper_rpc_permissions.sql` | `12425e2b1ceadb23dbdb5bc86552c87221eee487` | Candidate hardening for legacy helpers present in Production | Safely skips absent helpers in Testing | Guarded with `to_regprocedure`; not applied. |
