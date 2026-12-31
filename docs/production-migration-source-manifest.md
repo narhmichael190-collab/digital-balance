@@ -5,7 +5,7 @@
 **Snapshot date:** 2026-12-31  
 **Production project:** `aetmdiajbxsjbhvgxtva` (read-only inspection)  
 **Testing project:** `qogmalgpvvrhmxpyplhb` (read-only inspection)  
-**Source SQL files:** 67  
+**Source SQL files:** 68  
 **Production migration-history rows:** 13  
 **Testing migration-history rows:** 61
 
@@ -81,6 +81,7 @@ The SHA column is the Git blob SHA for the exact SQL file currently present on t
 | `20261230235000_retire_legacy_season_reward_rpcs.sql` | `dc13db71ec02b295e360794fcc829a47fe4fd71a` | — | `20261230165404 retire_legacy_season_reward_rpcs` | Testing only; candidate after dependency and final-definition review |
 | `20261230235500_persist_activity_reward_season_status.sql` | `2faaad2c6d65ec9968fa754d2d739530c3aa2ff6` | — | `20261230182808 persist_activity_reward_season_status` | Testing only; candidate after dependency and final-definition review |
 | `20261231150000_restore_profile_verification_sync.sql` | `7a8462e891a9055e2347d597521e0f130fdf3227` | — | — | New candidate repair for missing Testing Auth trigger; not applied; verify function/trigger after approved Testing apply and recheck Production cutover state. |
+| `20261231160000_restore_legacy_season_claim_compatibility.sql` | `7affdb6de7b5aa0515724e0568b51d551260c094` | — | — | New candidate compatibility repair; follows legacy RPC retirement and restores authenticated-only access to the legacy First Light claim for older clients. Not applied to either database. |
 | `LEADERBOARD-ONLINE-VISIBILITY.sql` | `cd2cdd2d1d06aa15528b81997efc9279f599a560` | `20261207190947 add_leaderboard_online_visibility` | — | Production ledger recorded; do not replay without live drift proof; Production ledger alias; Testing live columns exist, but complete object equivalence unverified. |
 | `notification_presence_rpc_v2.sql` | `63d306cd03e8e9df7a562933a930bbbedc26a556` | `20261207194256 notification_presence_rpc_v2` | — | Production ledger recorded; do not replay without live drift proof; Production ledger present; corresponding RPCs absent in Testing live catalog. |
 
