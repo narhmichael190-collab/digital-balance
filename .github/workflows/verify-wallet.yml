@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - feature/offline-server-wallet
+      - feature/wrapped-polish
   pull_request:
     branches:
       - main
