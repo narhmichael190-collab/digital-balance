@@ -62,7 +62,7 @@ The SHA column is the Git blob SHA for the exact SQL file currently present on t
 | `20261230103243_second_light_activation_and_scoring.sql` | `297f685a05b2d1b07b711f83734f380952e0720c` | — | `20261230103243 second_light_activation_and_scoring` | Testing only; candidate after dependency and final-definition review |
 | `20261230103628_revoke_legacy_focus_award_rpc.sql` | `486a2f585ab327aa098345f17ba09f4829fff6d1` | — | `20261230103628 revoke_legacy_focus_award_rpc` | Testing only; candidate after dependency and final-definition review |
 | `20261230110000_resume_focus_session_returns_authoritative_time.sql` | `80ffc9a18d2be10e89e765efa774151540850804` | — | `20261230004613 resume_focus_session_returns_authoritative_time` | Testing only; candidate after dependency and final-definition review |
-| `20261230120000_finalize_legacy_focus_and_exchange_rpc_revocations.sql` | `eae4553e3bebfae503f6168bb168f1a5dcac5b80` | — | `20261230080032 finalize_legacy_focus_and_exchange_rpc_revocations` | Testing only; candidate after dependency and final-definition review |
+| `20261230120000_finalize_legacy_focus_and_exchange_rpc_revocations.sql` | `aebd1f99181e9b09ea72eba227dee3b80d246f84` | `20261231133735 finalize_legacy_focus_and_exchange_rpc_revocations` | `20261230080032 finalize_legacy_focus_and_exchange_rpc_revocations` | Applied to Production; final revocations and legacy one-argument exchange upgrade guard verified. |
 | `20261230130000_legacy_exchange_upgrade_message.sql` | `28dbfdcd059ab0be36b951c602042cea41438bbe` | — | `20261230080104 legacy_exchange_upgrade_message` | Testing only; candidate after dependency and final-definition review |
 | `20261230140000_wallet_aware_season_finale_claim.sql` | `e500cc44fe62d1421a53e4b632d05ed47f43c069` | — | `20261230080315 wallet_aware_season_finale_claim` | Testing only; candidate after dependency and final-definition review |
 | `20261230150000_restore_legacy_season_claim_for_compatibility.sql` | `088b4190285cc77339781f603fd025872d9370e5` | — | `20261230080355 restore_legacy_season_claim_for_compatibility` | Testing only; candidate after dependency and final-definition review |
@@ -168,7 +168,7 @@ Production `claim_season_reward(text)` remains authenticated-executable and reta
 ## Additional candidate migration record — 2026-12-31
 
 
-| `20261231130000_harden_profile_helper_rpc_permissions.sql` | `12425e2b1ceadb23dbdb5bc86552c87221eee487` | Candidate hardening for legacy helpers present in Production | Safely skips absent helpers in Testing | Guarded with `to_regprocedure`; not applied. |
+| `20261231130000_harden_profile_helper_rpc_permissions.sql` | `12425e2b1ceadb23dbdb5bc86552c87221eee487` | `20261231133737 harden_profile_helper_rpc_permissions` | — | Applied to Production; retains authenticated `ensure_profile` and removes direct API execution from trigger-only `handle_new_user`. |
 
 
 ## Production application mapping — 2026-12-31
