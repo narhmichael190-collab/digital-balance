@@ -885,3 +885,25 @@ Read-only inspection confirmed these Testing definitions currently exist:
 ### Updated rehearsal decision
 
 **Testing schema is functionally populated, but it is not a clean migration replay environment.** The source/ledger mismatches and the stale-pause migration provenance gap are release blockers for a Production migration bundle until resolved. The next safe engineering task is to create a byte-accurate migration manifest and reconcile the unmatched objects against live definitions; do not replay the whole directory into Testing or Production.
+
+
+### Follow-up: unmatched-object live checks
+
+A second read-only catalog pass resolved several unmatched files beyond migration-history naming:
+
+| Source file | Testing live result | Classification |
+|---|---|---|
+| `20261205000000_server_backed_user_inbox.sql` | `public.user_notifications` table is absent | **Not present in Testing**; Production migration history records the inbox migration. Testing is not a complete superset of Production. |
+| `notification_presence_rpc_v2.sql` | `set_profile_online_status(boolean)` and the three notification-state RPCs from this file are absent | **Not present in Testing**; do not infer from Production history or assume equivalent RPCs exist. |
+| `20261221_profile_verification_badge_v1.sql` | `profiles.is_verified` column exists, but `sync_profile_verification()` was not found | **Partial object presence**; trigger/function behaviour needs separate reconciliation. |
+| `LEADERBOARD-ONLINE-VISIBILITY.sql` | `profiles.show_online_status` and `last_seen_at` columns exist | **Schema columns present**; this does not prove the index or presence RPC is equivalent. |
+| `20261205160513_idempotent_offline_focus_and_season_goal.sql` and `20261205162524_offline_focus_reset_cutoff.sql` | Offline event/cutoff tables and current legacy function signatures exist; legacy award/sync execution is revoked | **Superseded final state**; compare constraints, trigger and ACL rather than replaying historical definitions. |
+| `20261205163438_secure_score_rpc_and_season_goal.sql` and `20261219_v182_rewards_and_inbox.sql` | Legacy Focus RPCs remain defined but are not executable by client roles; the final Season 1 claim returns 5,000 coins | **Later final-state compatibility**; do not replay these older definitions over the current RPCs. |
+| `20261226000000_season1_freeze.sql` | Season 1 tables and columns exist; live baseline is recorded separately as Testing migration `season1_freeze_baseline` | **Functionally represented, different migration provenance**. |
+| `20261226000050_raise_focus_event_points_limit.sql` | Offline event table exists; current check constraint still needs a dedicated constraint-definition comparison | **Unverified constraint equivalence**. |
+| `20261228000300_revoke_client_asserted_focus_point_rpcs.sql` | All three inspected legacy Focus award/sync signatures are non-executable by anon/authenticated | **Security outcome verified**, though the exact source migration version is not in Testing history. |
+| `20261229200000_expire_stale_paused_focus_sessions.sql` | Live pause/resume definitions contain the 24-hour stale-pause expiry logic | **Behaviour present, migration-ledger provenance absent**. Git history shows the source migration and follow-up heartbeat-guard correction were committed on 2026-12-29, but does not prove when/how the Testing SQL was applied. |
+
+The read-only function ACL check also reconfirmed: verified Focus pause/resume functions are executable by authenticated users; legacy client-asserted Focus award and offline sync functions are not executable by anon or authenticated users; both exchange overloads are authenticated-only, with the one-argument overload returning an upgrade-required error.
+
+**Revised conclusion:** Testing is not a superset of Production. In particular, the inbox and notification-presence objects recorded in Production history are missing from Testing's inspected live catalog. The earlier phrase “Testing schema is functionally populated” must not be interpreted as “Testing contains every Production object.” Any eventual release manifest must be assembled from both live environments and source, with an explicit per-object target state.
