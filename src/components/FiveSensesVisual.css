@@ -1,0 +1,15 @@
+@media (min-width:900px){.wellbeing-guided-stage:has(.fs){grid-template-columns:minmax(0,1.35fr) minmax(0,1fr) 72px;gap:24px}}
+.fs{display:flex;flex-direction:column;align-items:center;gap:8px;width:100%;margin:0;padding:14px}
+.fs svg{display:block;width:100%;max-height:300px}
+.fs figcaption{font-size:13px;font-weight:700;color:var(--text);text-align:center}
+.fs-cue{opacity:0;transition:opacity .6s ease}
+.fs-cue.is-on{opacity:1}
+.fs-frame,.fs-wave,.fs-scent{fill:none;stroke-linecap:round;stroke-linejoin:round}
+.fs-frame{stroke:#d9487a;stroke-width:4}
+.fs-wave{stroke:#d9487a;stroke-width:4}
+.fs-scent{stroke:#8f6fd0;stroke-width:4}
+.fs-spot{fill:#f2b84b;fill-opacity:.4;stroke:#d9487a;stroke-width:2.5}
+.fs text{fill:#3d3a52;font-size:13px;font-weight:800}
+.fs-count{display:flex;gap:6px}
+.fs-count i{width:22px;height:6px;border-radius:3px;background:var(--line);transition:background .4s ease}
+.fs-count i.is-on{background:var(--accent)}

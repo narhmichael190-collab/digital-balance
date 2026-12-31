@@ -1,0 +1,64 @@
+/* Journal covers must beat the shared ".panel" surface rules in app.css, which outrank the
+   cover styles there. The cover ID alone decides these colours, in light and dark mode. */
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-classic"][data-journal-cover]{--journal-cover-a:#405b70;--journal-cover-b:#1c2d3d;--journal-cover-glow:rgba(168,211,230,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-midnight"][data-journal-cover]{--journal-cover-a:#38366f;--journal-cover-b:#15172f;--journal-cover-glow:rgba(154,142,255,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-linen"][data-journal-cover]{--journal-cover-a:#746044;--journal-cover-b:#30271e;--journal-cover-glow:rgba(246,219,166,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-dusk"][data-journal-cover]{--journal-cover-a:#713b61;--journal-cover-b:#2b1b34;--journal-cover-glow:rgba(255,151,198,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-atlas"][data-journal-cover]{--journal-cover-a:#246b70;--journal-cover-b:#142b3d;--journal-cover-glow:rgba(90,231,210,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-aurora"][data-journal-cover]{--journal-cover-a:#236c64;--journal-cover-b:#27224d;--journal-cover-glow:rgba(110,255,211,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-celestial"][data-journal-cover]{--journal-cover-a:#46447d;--journal-cover-b:#171c3a;--journal-cover-glow:rgba(185,164,255,.4)}
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover="cover-velvet"][data-journal-cover]{--journal-cover-a:#793c5a;--journal-cover-b:#301d34;--journal-cover-glow:rgba(255,164,207,.4)}
+
+.app-shell .journal-page :is(.journal-lock-card,.journal-hero)[data-journal-cover][data-journal-cover]{
+  --journal-cover-ink:#f8f7f1;
+  --journal-cover-muted:rgba(248,247,241,.82);
+  color:var(--journal-cover-ink)!important;
+  background:
+    radial-gradient(ellipse at 82% 8%,var(--journal-cover-glow),transparent 45%),
+    linear-gradient(145deg,var(--journal-cover-a),var(--journal-cover-b) 78%)!important;
+  border-color:rgba(255,255,255,.55)!important;
+  box-shadow:0 20px 55px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.18)!important;
+}
+
+.app-shell .journal-page .journal-hero[data-journal-cover] .section-label,
+.app-shell .journal-page .journal-hero[data-journal-cover] .journal-style-summary,
+.app-shell .journal-page .journal-hero[data-journal-cover] .journal-style-summary *{
+  color:rgba(248,247,241,.82)!important;
+}
+
+/* Surround follows the app theme. */
+.app-shell .journal-page:has(.journal-lock-card){background:var(--panel)!important;border:1px solid var(--line)}
+
+/* Bound-book finish for the locked cover: gold edge, corner caps, page edges, stitching, spine. */
+.app-shell .journal-page .journal-lock-card[data-journal-cover][data-journal-cover]{
+  border:2px solid color-mix(in srgb,var(--journal-cover-a) 35%,#e7c983)!important;
+  border-radius:10px 22px 22px 10px!important;
+  margin-bottom:26px;
+  background:
+    linear-gradient(225deg,#ecd08c 0 26px,rgba(0,0,0,.35) 26px 28px,transparent 29px),
+    linear-gradient(315deg,#c9a75f 0 26px,rgba(0,0,0,.35) 26px 28px,transparent 29px),
+    radial-gradient(ellipse at 82% 8%,var(--journal-cover-glow),transparent 45%),
+    linear-gradient(145deg,var(--journal-cover-a),var(--journal-cover-b) 78%)!important;
+  box-shadow:
+    5px 5px 0 -1px #efe6d2,
+    7px 7px 0 -1px #b9ad92,
+    10px 10px 0 -2px #e4d9c0,
+    15px 15px 0 -2px var(--journal-cover-b),
+    0 28px 50px rgba(0,0,0,.28),
+    inset 0 1px 0 rgba(255,255,255,.22)!important;
+}
+.app-shell .journal-page .journal-lock-card[data-journal-cover]::before{
+  inset:14px 14px 14px 46px;
+  border:2px dashed rgba(236,208,140,.55);
+  border-radius:8px 14px 14px 8px;
+}
+.app-shell .journal-page .journal-lock-card[data-journal-cover]::after{
+  left:0;top:0;bottom:0;width:32px;border-radius:0;
+  background:
+    linear-gradient(#ecd08c,#ecd08c) 0 44px/100% 4px no-repeat,
+    linear-gradient(#ecd08c,#ecd08c) 0 54px/100% 2px no-repeat,
+    linear-gradient(#ecd08c,#ecd08c) 0 calc(100% - 44px)/100% 4px no-repeat,
+    linear-gradient(#ecd08c,#ecd08c) 0 calc(100% - 54px)/100% 2px no-repeat,
+    linear-gradient(90deg,rgba(0,0,0,.42),rgba(255,255,255,.14) 55%,rgba(0,0,0,.3));
+  box-shadow:3px 0 8px rgba(0,0,0,.25);
+}

@@ -44,6 +44,7 @@ export type SessionRecord = {
 };
 
 export type FocusSession = {
+  id: string;
   minutes: number;
   points: number;
   coins: number;
@@ -51,14 +52,39 @@ export type FocusSession = {
   mode: AppMode;
 };
 
+export type WellbeingRecord = {
+  id: string;
+  completed_at: string;
+  duration_secs: number;
+  coins: number;
+};
+
+export type WalletOutboxItem = {
+  transaction_id: string;
+  transaction_type: 'pending_credit' | 'pending_debit' | 'pending_exchange';
+  source_type: string;
+  source_id: string;
+  amount: number;
+  created_at: string;
+  metadata: Record<string, unknown>;
+};
+
 export type TrackerData = {
   sessions: SessionRecord[];
   focus_sessions: FocusSession[];
+  wallet_outbox: WalletOutboxItem[];
+  wallet_offline_allowance: number;
+  wallet_owner_user_id: string | null;
+  wallet_device_blocked_user_id: string | null;
+  wallet_server_version: number | null;
+  wellbeing_records: WellbeingRecord[];
   current_app: string | null;
   current_exe: string | null;
   current_category: Category | null;
   current_session_secs: number;
   tracking_paused: boolean;
+  applied_activity_reward_grants: string[];
+  applied_wallet_credit_transactions: string[];
   settings: AppSettings;
 };
 

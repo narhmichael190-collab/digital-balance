@@ -24,19 +24,19 @@ on conflict(user_id,season_id) do update
 set final_points=excluded.final_points,final_rank=excluded.final_rank,
     ranked_players=excluded.ranked_players;
 
-do $
+do $test$
 declare
   sample record;
   grant_row record;
-  cases integer[][] := array[
-    array[100,250,25], array[999,250,25],
-    array[1000,500,50], array[2499,500,50],
-    array[2500,750,75], array[3999,750,75],
-    array[4000,1000,100], array[5999,1000,100],
-    array[6000,1500,150], array[9000,1500,150]
-  ];
 begin
-  for sample in select * from unnest(cases) as t(final_points, coins, points)
+  for sample in
+    select * from (values
+      (100,250,25), (999,250,25),
+      (1000,500,50), (2499,500,50),
+      (2500,750,75), (3999,750,75),
+      (4000,1000,100), (5999,1000,100),
+      (6000,1500,150), (9000,1500,150)
+    ) as t(final_points, coins, points)
   loop
     update public.season_results
       set final_points=sample.final_points
@@ -68,9 +68,12 @@ begin
   ) then
     raise exception 'A user below 100 Season Points must not receive a transition gift';
   end if;
-end $;
 
-do $
+  update public.season_results set final_points=3450
+  where user_id=auth.uid() and season_id='season-01-first-light';
+end $test$;
+
+do $test$
 declare
   g record;
   r record;
@@ -97,6 +100,10 @@ begin
   );
   if not v_ok then raise exception 'Gift grant could not be confirmed'; end if;
 
+  if (public.get_season_transition_gift()->>'delivered')::boolean then
+    raise exception 'Wrapped must not show the gift as delivered before server sync';
+  end if;
+
   select * into r from public.wallet_sync_delivered_reward_grants_v2();
   if r.credited_count<>1 or r.credited_coins<>750 or r.credited_points<>75
      or r.account_balance<>1750 then
@@ -106,6 +113,10 @@ begin
   select points into v_points from public.profiles where id=auth.uid();
   if v_points<>1075 then
     raise exception 'Expected profile leaderboard points 1075, got %', v_points;
+  end if;
+
+  if not (public.get_season_transition_gift()->>'delivered')::boolean then
+    raise exception 'Wrapped should show the gift as delivered after both ledgers sync';
   end if;
 
   select * into r from public.wallet_sync_delivered_reward_grants_v2();
@@ -126,7 +137,7 @@ begin
   ) then
     raise exception 'Delivered transition gift was reserved again';
   end if;
-end $$;
+end $test$;
 
 select 'PASS: Season 01 transition gift awards coins + LBPTS exactly once' as result;
 rollback;

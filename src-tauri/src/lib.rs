@@ -168,6 +168,8 @@ pub struct SessionRecord {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FocusSession {
+    #[serde(default)]
+    pub id: String,
     pub minutes: u32,
     pub points: u32,
     pub coins: u32,
@@ -176,14 +178,42 @@ pub struct FocusSession {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WalletOutboxItem {
+    pub transaction_id: String,
+    pub transaction_type: String,
+    pub source_type: String,
+    pub source_id: String,
+    pub amount: u32,
+    pub created_at: String,
+    #[serde(default)]
+    pub metadata: serde_json::Value,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TrackerData {
     pub sessions: Vec<SessionRecord>,
     pub focus_sessions: Vec<FocusSession>,
+    #[serde(default)]
+    pub wallet_outbox: Vec<WalletOutboxItem>,
+    #[serde(default)]
+    pub wallet_offline_allowance: u32,
+    #[serde(default)]
+    pub wallet_owner_user_id: Option<String>,
+    #[serde(default)]
+    pub wallet_device_blocked_user_id: Option<String>,
+    #[serde(default)]
+    pub wallet_server_version: Option<u64>,
+    #[serde(default)]
+    pub wellbeing_records: Vec<WellbeingRecord>,
     pub current_app: Option<String>,
     pub current_exe: Option<String>,
     pub current_category: Option<Category>,
     pub current_session_secs: u64,
     pub tracking_paused: bool,
+    #[serde(default)]
+    pub applied_activity_reward_grants: Vec<String>,
+    #[serde(default)]
+    pub applied_wallet_credit_transactions: Vec<String>,
     pub settings: AppSettings,
 }
 
@@ -192,11 +222,19 @@ impl Default for TrackerData {
         Self {
             sessions: Vec::new(),
             focus_sessions: Vec::new(),
+            wallet_outbox: Vec::new(),
+            wallet_offline_allowance: 0,
+            wallet_owner_user_id: None,
+            wallet_device_blocked_user_id: None,
+            wallet_server_version: None,
+            wellbeing_records: Vec::new(),
             current_app: None,
             current_exe: None,
             current_category: None,
             current_session_secs: 0,
             tracking_paused: false,
+            applied_activity_reward_grants: Vec::new(),
+            applied_wallet_credit_transactions: Vec::new(),
             settings: AppSettings::default(),
         }
     }
@@ -249,7 +287,6 @@ struct Tracker {
     warn_reopen_counts: HashMap<String, u8>,
     warning_active: Option<(String, u32)>,
     close_triggered: HashSet<String>,
-    wellbeing_records: Vec<WellbeingRecord>,
     wellbeing_active: Option<ActiveWellbeing>,
     closed_date: String,
 }
@@ -266,10 +303,12 @@ fn local_day() -> String {
 
 fn safe_exe(exe: &str) -> bool {
     let lower = exe.to_ascii_lowercase();
-    if exe.is_empty() || exe.len() > 160 {
+    if exe.is_empty() || exe.len() > 160 || !lower.ends_with(".exe") {
         return false;
     }
-    if !lower.ends_with(".exe") {
+    if lower.starts_with("unins")
+        || (lower.starts_with("inno") && (lower.contains("update") || lower.contains("setup")))
+    {
         return false;
     }
     if !exe
@@ -279,6 +318,8 @@ fn safe_exe(exe: &str) -> bool {
         return false;
     }
 
+    // These are Windows shell, settings, diagnostics, service and updater
+    // helpers, not user-facing apps that should appear in protection lists.
     !matches!(
         lower.as_str(),
         "system.exe"
@@ -320,6 +361,19 @@ fn safe_exe(exe: &str) -> bool {
             | "securityhealthservice.exe"
             | "securityhealthsystray.exe"
             | "audiodg.exe"
+            | "credentialuibroker.exe"
+            | "gamingservicesui.exe"
+            | "mmc.exe"
+            | "msdt.exe"
+            | "openwith.exe"
+            | "pcaui.exe"
+            | "pickerhost.exe"
+            | "systemsettingsadminflows.exe"
+            | "werfault.exe"
+            | "innoupdater.exe"
+            | "inno-updater.exe"
+            | "inno_updater.exe"
+            | "innoupdate.exe"
     )
 }
 
@@ -391,29 +445,98 @@ fn reward_price(id: &str) -> Option<u32> {
     }
 
     Some(match id {
-        "theme:obsidian"
-        | "theme:aurora"
-        | "theme:ember"
-        | "theme:forest"
-        | "theme:ocean"
-        | "theme:violet"
-        | "theme:rose"
-        | "theme:sunset" => 0,
+        "theme:obsidian" | "theme:aurora" | "theme:ember" | "theme:forest"
+        | "theme:ocean" | "theme:violet" | "theme:rose" | "theme:sunset" => 0,
+
         "frame:neon" => 300,
         "frame:gold" => 450,
         "frame:prism" => 900,
+        "frame:aurora" => 650,
+        "frame:ember" => 800,
+        "frame:cyber" => 1100,
+        "frame:crystal" => 1250,
+        "frame:royal" => 1450,
+        "frame:inferno" => 1350,
+        "frame:celestial" => 1650,
+        "frame:shadow" => 950,
+        "frame:electric" => 1550,
+
         "effect:orbit" => 400,
         "effect:pulse" => 350,
         "effect:matrix" => 750,
         "effect:nebula" => 1200,
         "effect:prism" => 1500,
         "effect:golden" => 1800,
+        "effect:aurora" => 1050,
+        "effect:starfield" => 1350,
+        "effect:solar" => 1450,
+        "effect:crystal" => 1600,
+        "effect:cosmic" => 1750,
+
         "focus-alarm:default" => 0,
         "focus-alarm:soft-bell" => 100,
         "focus-alarm:digital-chime" => 150,
         "focus-alarm:aurora" => 200,
+        "focus-alarm:aurora-rise" => 250,
+        "focus-alarm:calm-steps" => 250,
+        "focus-alarm:deep-chime" => 250,
+        "focus-alarm:double-bell" => 350,
+        "focus-alarm:focus-tone" => 350,
+        "focus-alarm:gentle-pulse" => 350,
+        "focus-alarm:glass-tick" => 500,
+        "focus-alarm:horizon-bell" => 500,
+        "focus-alarm:morning-glow" => 500,
+        "focus-alarm:orbit-chime" => 500,
+        "focus-alarm:quiet-echo" => 700,
+        "focus-alarm:silver-bell" => 700,
+        "focus-alarm:soft-triple" => 700,
+        "focus-alarm:starlight" => 900,
+        "focus-alarm:velvet-bloom" => 900,
+        "focus-alarm:warm-pulse" => 900,
+        "focus-alarm:zen-gong" => 900,
         _ => return None,
     })
+}
+
+fn persist_tracker_data_atomically(path: &std::path::Path, data: &TrackerData) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)
+            .map_err(|error| format!("Could not create app data directory: {}", error))?;
+    }
+
+    let raw = serde_json::to_vec_pretty(data)
+        .map_err(|error| format!("Could not serialize app data: {}", error))?;
+    let file_name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "tracker-data".to_string());
+    let temp_path = path.with_file_name(format!(
+        ".{}.{}.{}.tmp",
+        file_name,
+        std::process::id(),
+        Utc::now().timestamp_nanos_opt().unwrap_or_default()
+    ));
+
+    let mut file = fs::OpenOptions::new()
+        .create_new(true)
+        .write(true)
+        .open(&temp_path)
+        .map_err(|error| format!("Could not create temporary app data file: {}", error))?;
+
+    use std::io::Write;
+    if let Err(error) = file.write_all(&raw).and_then(|_| file.sync_all()) {
+        drop(file);
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!("Could not write temporary app data file: {}", error));
+    }
+    drop(file);
+
+    if let Err(error) = fs::rename(&temp_path, path) {
+        let _ = fs::remove_file(&temp_path);
+        return Err(format!("Could not replace app data file: {}", error));
+    }
+
+    Ok(())
 }
 
 impl Tracker {
@@ -464,19 +587,17 @@ impl Tracker {
             warn_reopen_counts: HashMap::new(),
             warning_active: None,
             close_triggered: HashSet::new(),
-            wellbeing_records: Vec::new(),
             wellbeing_active: None,
             closed_date: local_day(),
         }
     }
 
+    fn persist_checked(&self) -> Result<(), String> {
+        persist_tracker_data_atomically(&self.path, &self.data)
+    }
+
     fn persist(&self) {
-        if let Some(parent) = self.path.parent() {
-            let _ = fs::create_dir_all(parent);
-        }
-        if let Ok(raw) = serde_json::to_string_pretty(&self.data) {
-            let _ = fs::write(&self.path, raw);
-        }
+        let _ = self.persist_checked();
     }
 
     fn normalize_day(&mut self) {
@@ -669,6 +790,24 @@ impl Tracker {
         self.normalize_day();
 
         if self.data.tracking_paused {
+            return;
+        }
+
+        // Avoid enumerating every Windows process and window when there is
+        // nothing to enforce. Foreground usage tracking continues separately.
+        let has_enabled_limits = self
+            .data
+            .settings
+            .appLimits
+            .values()
+            .any(|rule| rule.enabled);
+        // Focus protection has nothing to scan when no blocked apps are selected.
+        // This keeps a plain Focus timer from triggering a full Windows process scan.
+        let has_focus_targets = self.focus_active && !self.focus_apps.is_empty();
+        if !has_focus_targets
+            && !has_enabled_limits
+            && self.warning_active.is_none()
+        {
             return;
         }
 
@@ -1349,6 +1488,11 @@ fn friendly_process_name(exe: &str) -> String {
         "discord.exe" => "Discord".into(),
         "spotify.exe" => "Spotify".into(),
         "steam.exe" => "Steam".into(),
+        "battle.net.exe" | "battlenet.exe" => "Battle.net".into(),
+        "galaxyclient.exe" => "GOG Galaxy".into(),
+        "obsidian.exe" => "Obsidian".into(),
+        "python.exe" | "pythonw.exe" => "Python".into(),
+        "fsquirt.exe" => "Bluetooth File Transfer".into(),
         _ => std::path::Path::new(exe)
             .file_stem()
             .unwrap_or_default()
@@ -1444,6 +1588,19 @@ fn running_apps_for_windows() -> Vec<RunningApp> {
             let path =
                 String::from_utf16_lossy(&buffer[..size as usize]);
 
+            // Keep built-in Windows tools out of the user app catalogue.
+            // Bluetooth File Transfer is deliberately retained as a named utility.
+            let windows_root = std::env::var("WINDIR")
+                .unwrap_or_else(|_| "C:\\Windows".to_string())
+                .to_ascii_lowercase();
+            let normalized_path = path.to_ascii_lowercase();
+            let windows_prefix = format!("{}\\", windows_root.trim_end_matches('\\'));
+            if normalized_path.starts_with(&windows_prefix)
+                && !path.to_ascii_lowercase().ends_with("\\fsquirt.exe")
+            {
+                continue;
+            }
+
             let exe = std::path::Path::new(&path)
                 .file_name()
                 .unwrap_or_default()
@@ -1520,6 +1677,45 @@ $items = foreach ($root in $roots) {
   }
 }
 
+# Add apps that register their executable in Windows uninstall metadata
+# even when they do not create a Start Menu shortcut.
+$uninstallRoots = @(
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+)
+$registryItems = foreach ($root in $uninstallRoots) {
+  if (Test-Path $root) {
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $displayName = [string]$entry.DisplayName
+        $displayIcon = [string]$entry.DisplayIcon
+        if ($displayName -and $displayIcon) {
+          $iconPath = $displayIcon.Trim()
+          if ($iconPath.StartsWith('"')) {
+            $iconPath = ($iconPath -split '"')[1]
+          } else {
+            $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+          }
+          if (
+            $iconPath -and
+            [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+            (Test-Path -LiteralPath $iconPath) -and
+            ($iconPath -notlike "$env:WINDIR\*")
+          ) {
+            $exe = [IO.Path]::GetFileName($iconPath)
+            if ($exe -notmatch '^(?i:uninstall|unins.*|setup|update|updater|bootstrapper).*\.exe$') {
+              [PSCustomObject]@{ Name = $displayName; Exe = $exe }
+            }
+          }
+        }
+      } catch {}
+    }
+  }
+}
+$items = @($items) + @($registryItems)
+
 @($items | Where-Object { $_.Exe }) |
   Sort-Object Exe -Unique |
   ConvertTo-Json -Compress
@@ -1572,12 +1768,29 @@ $items = foreach ($root in $roots) {
             .unwrap_or(exe);
 
         if safe_exe(exe) {
+            let friendly = friendly_process_name(exe);
+            let executable_label = std::path::Path::new(exe)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            let canonical_label = match exe.to_ascii_lowercase().as_str() {
+                "python.exe" | "pythonw.exe" => Some("Python"),
+                "battle.net.exe" | "battlenet.exe" => Some("Battle.net"),
+                "galaxyclient.exe" => Some("GOG Galaxy"),
+                "obsidian.exe" => Some("Obsidian"),
+                "fsquirt.exe" => Some("Bluetooth File Transfer"),
+                _ => None,
+            };
+            let display_name = if let Some(label) = canonical_label {
+                label.to_string()
+            } else if !friendly.eq_ignore_ascii_case(&executable_label) || name.trim().is_empty() {
+                friendly
+            } else {
+                name.to_string()
+            };
+
             apps.push(RunningApp {
-                name: if name.trim().is_empty() {
-                    friendly_process_name(exe)
-                } else {
-                    name.to_string()
-                },
+                name: display_name,
                 exe: exe.to_string(),
                 installed: true,
             });
@@ -1595,9 +1808,10 @@ fn installed_apps_for_windows() -> Vec<RunningApp> {
 fn protection_apps_for_windows() -> Vec<RunningApp> {
     let mut merged: HashMap<String, RunningApp> = HashMap::new();
 
-    for app in running_apps_for_windows()
+    // Prefer installed shortcut metadata when an app is both installed and running.
+    for app in installed_apps_for_windows()
         .into_iter()
-        .chain(installed_apps_for_windows())
+        .chain(running_apps_for_windows())
     {
         if !safe_exe(&app.exe) {
             continue;
@@ -1648,6 +1862,26 @@ fn protection_apps_for_windows() -> Vec<RunningApp> {
             exe: "vlc.exe".into(),
             installed: false,
         },
+        RunningApp {
+            name: "Battle.net".into(),
+            exe: "Battle.net.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "GOG Galaxy".into(),
+            exe: "GalaxyClient.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Obsidian".into(),
+            exe: "Obsidian.exe".into(),
+            installed: false,
+        },
+        RunningApp {
+            name: "Python".into(),
+            exe: "python.exe".into(),
+            installed: false,
+        },
     ] {
         merged.entry(app.exe.to_ascii_lowercase()).or_insert(app);
     }
@@ -1673,6 +1907,173 @@ async fn get_protection_apps() -> Vec<RunningApp> {
 #[tauri::command]
 fn get_running_apps() -> Vec<RunningApp> {
     running_apps_for_windows()
+}
+
+#[cfg(windows)]
+fn extract_app_icon_base64(exe: String) -> Option<String> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+
+    // safe_exe() restricts this value to simple executable filenames, so it is
+    // safe to insert into this PowerShell single-quoted assignment.
+    let script = r#"
+Add-Type -AssemblyName System.Drawing
+$path = $null
+
+# First choice: the exact executable path of a currently running app.
+try {
+  $processName = [IO.Path]::GetFileNameWithoutExtension($Exe)
+  $process = Get-Process -Name $processName -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and (Split-Path $_.Path -Leaf) -ieq $Exe } |
+    Select-Object -First 1
+  if ($process) { $path = $process.Path }
+
+  # Elevated and packaged processes may hide Get-Process.Path.
+  if (-not $path) {
+    $process = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -ieq $Exe -and $_.ExecutablePath } |
+      Select-Object -First 1
+    if ($process) { $path = $process.ExecutablePath }
+  }
+} catch {}
+
+# Resolve installed apps through the Windows App Paths registry.
+if (-not $path) {
+  $registryRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\App Paths',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\App Paths',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths'
+  )
+  foreach ($root in $registryRoots) {
+    try {
+      $candidate = (Get-ItemProperty -LiteralPath (Join-Path $root $Exe) -ErrorAction Stop).'(default)'
+      if (-not $candidate) {
+        $candidate = (Get-Item -LiteralPath (Join-Path $root $Exe) -ErrorAction Stop).GetValue('')
+      }
+      if ($candidate -and (Test-Path -LiteralPath $candidate)) { $path = $candidate; break }
+    } catch {}
+  }
+}
+
+# Resolve registered app icons when the executable has no App Paths entry.
+if (-not $path) {
+  $uninstallRoots = @(
+    'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall',
+    'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+  )
+  foreach ($root in $uninstallRoots) {
+    if (-not (Test-Path $root)) { continue }
+    foreach ($entryKey in (Get-ChildItem -Path $root -ErrorAction SilentlyContinue)) {
+      try {
+        $entry = Get-ItemProperty -LiteralPath $entryKey.PSPath -ErrorAction Stop
+        $iconText = [string]$entry.DisplayIcon
+        if ($iconText) {
+          $iconPath = $iconText.Trim()
+          if ($iconPath.StartsWith('"')) {
+            $iconPath = ($iconPath -split '"')[1]
+          } else {
+            $iconPath = $iconPath -replace ',\s*-?\d+$', ''
+          }
+          if (
+            $iconPath -and
+            [IO.Path]::GetExtension($iconPath) -ieq '.exe' -and
+            [IO.Path]::GetFileName($iconPath) -ieq $Exe -and
+            (Test-Path -LiteralPath $iconPath)
+          ) {
+            $path = $iconPath
+            break
+          }
+        }
+      } catch {}
+    }
+    if ($path) { break }
+  }
+}
+
+# Last choice: resolve a Start Menu or Desktop shortcut to its target.
+if (-not $path) {
+  $roots = @(
+    "$env:APPDATA\Microsoft\Windows\Start Menu\Programs",
+    "$env:USERPROFILE\Desktop",
+    "$env:ProgramData\Microsoft\Windows\Start Menu\Programs",
+    "$env:PUBLIC\Desktop"
+  ) | Where-Object { Test-Path -LiteralPath $_ }
+  try { $shell = New-Object -ComObject WScript.Shell } catch { $shell = $null }
+  if ($shell) {
+    foreach ($root in $roots) {
+      foreach ($file in (Get-ChildItem -LiteralPath $root -Filter '*.lnk' -File -Recurse -ErrorAction SilentlyContinue)) {
+        try {
+          $shortcut = $shell.CreateShortcut($file.FullName)
+          if ($shortcut.TargetPath -and ([IO.Path]::GetFileName($shortcut.TargetPath) -ieq $Exe)) {
+            $iconLocation = [string]$shortcut.IconLocation
+            if ($iconLocation) {
+              $iconCandidate = ($iconLocation -split ',')[0].Trim().Trim('"')
+              if ($iconCandidate -and (Test-Path -LiteralPath $iconCandidate)) {
+                $path = $iconCandidate
+              }
+            }
+            if (-not $path -and (Test-Path -LiteralPath $shortcut.TargetPath)) {
+              $path = $shortcut.TargetPath
+            }
+            if ($path) { break }
+          }
+        } catch {}
+      }
+      if ($path) { break }
+    }
+  }
+}
+
+if (-not $path -or -not (Test-Path -LiteralPath $path)) { exit 0 }
+try {
+  $icon = [Drawing.Icon]::ExtractAssociatedIcon($path)
+  if (-not $icon) { exit 0 }
+  $bitmap = $icon.ToBitmap()
+  $stream = New-Object IO.MemoryStream
+  $bitmap.Save($stream, [Drawing.Imaging.ImageFormat]::Png)
+  [Console]::Out.Write([Convert]::ToBase64String($stream.ToArray()))
+  $stream.Dispose()
+  $bitmap.Dispose()
+  $icon.Dispose()
+} catch { exit 0 }
+"#;
+
+    let command = format!("$Exe = '{}';\n{}", exe, script);
+    let output = std::process::Command::new("powershell.exe")
+        .creation_flags(CREATE_NO_WINDOW)
+        .args([
+            "-NoLogo",
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-WindowStyle",
+            "Hidden",
+            "-Command",
+            &command,
+        ])
+        .output()
+        .ok()?;
+
+    if !output.status.success() {
+        return None;
+    }
+    let value = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    if value.is_empty() || value.len() > 2_000_000 {
+        None
+    } else {
+        Some(value)
+    }
+}
+
+#[cfg(not(windows))]
+fn extract_app_icon_base64(_exe:String)->Option<String>{None}
+
+#[tauri::command]
+async fn get_app_icon(exe:String)->Option<String>{
+    if !safe_exe(&exe){return None;}
+    tauri::async_runtime::spawn_blocking(move||extract_app_icon_base64(exe)).await.unwrap_or(None)
 }
 
 #[tauri::command]
@@ -1743,30 +2144,31 @@ fn save_settings(
 }
 
 #[tauri::command]
-fn spend_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerData, String> {
-    if amount == 0 || amount > 50_000 {
-        return Err("Choose a valid Balance Coin amount.".into());
+fn apply_activity_reward_grant(
+    state: State<AppState>,
+    grant_id: String,
+    coins: u32,
+) -> Result<TrackerData, String> {
+    if grant_id.len() != 36
+        || !grant_id.chars().all(|ch| ch.is_ascii_hexdigit() || ch == '-')
+        || coins == 0
+        || coins > 10_000
+    {
+        return Err("Invalid activity reward grant.".into());
     }
 
-    let mut tracker = state.0.lock().unwrap();
-    if tracker.data.settings.coins < amount {
-        return Err("You do not have enough Balance Coins.".into());
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if tracker.data.applied_activity_reward_grants.iter().any(|id| id == &grant_id) {
+        // A previous attempt may have updated memory but failed to persist.
+        // Retry the durable save before allowing the server to confirm delivery.
+        tracker.persist_checked()?;
+        return Ok(tracker.current_data());
     }
 
-    tracker.data.settings.coins -= amount;
-    tracker.persist();
-    Ok(tracker.current_data())
-}
-
-#[tauri::command]
-fn refund_balance_coins(state: State<AppState>, amount: u32) -> Result<TrackerData, String> {
-    if amount == 0 || amount > 50_000 {
-        return Err("Choose a valid Balance Coin amount.".into());
-    }
-
-    let mut tracker = state.0.lock().unwrap();
-    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(amount);
-    tracker.persist();
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(coins);
+    tracker.data.applied_activity_reward_grants.push(grant_id);
+    // The caller confirms the server-side grant only after this durable save succeeds.
+    tracker.persist_checked()?;
     Ok(tracker.current_data())
 }
 
@@ -1829,17 +2231,65 @@ fn set_tracking_paused(
     tracker.current_data()
 }
 
+fn wallet_owner_matches_user(
+    data: &mut TrackerData,
+    wallet_user_id: Option<&str>,
+) -> Result<bool, String> {
+    if let Some(user_id) = wallet_user_id {
+        if user_id.len() != 36
+            || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err("Invalid wallet account identifier.".into());
+        }
+    }
+    if let Some(blocked_user) = data.wallet_device_blocked_user_id.as_deref() {
+        match wallet_user_id {
+            Some(current_user) if blocked_user == current_user => return Ok(false),
+            None => return Ok(false),
+            _ => {}
+        }
+    }
+    match (data.wallet_owner_user_id.as_deref(), wallet_user_id) {
+        (Some(owner), Some(user_id)) => Ok(owner == user_id),
+        (Some(_), None) => Ok(false),
+        (None, Some(user_id)) => {
+            if user_id.len() != 36
+                || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+            {
+                return Err("Invalid wallet account identifier.".into());
+            }
+            data.wallet_owner_user_id = Some(user_id.to_string());
+            Ok(true)
+        }
+        (None, None) => Ok(true),
+    }
+}
+
 #[tauri::command]
 fn complete_focus_session(
     _app: AppHandle,
     state: State<AppState>,
     minutes: u32,
     mode: String,
+    transaction_id: String,
+    wallet_user_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let mut tracker = state
         .0
         .lock()
         .map_err(|_| "tracker lock failed")?;
+
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid Focus reward transaction ID.".into());
+    }
+
+    if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id)
+        || tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id)
+        || tracker.data.focus_sessions.iter().any(|item| item.id == transaction_id)
+    {
+        return Err("This Focus reward transaction has already been recorded.".into());
+    }
 
     let safe_minutes = minutes.clamp(5, 480);
     let recent_streak =
@@ -1852,9 +2302,13 @@ fn complete_focus_session(
         "Casual" => safe_minutes,
         _ => safe_minutes.saturating_mul(3).saturating_add(1) / 2,
     };
-    let coins = points
-        .saturating_mul(2)
-        .saturating_add(recent_streak.saturating_mul(5));
+    let previous_data = tracker.data.clone();
+    let wallet_owner_matches = wallet_owner_matches_user(&mut tracker.data, wallet_user_id.as_deref())?;
+    let coins = if wallet_owner_matches {
+        points.saturating_mul(2).saturating_add(recent_streak.saturating_mul(5))
+    } else {
+        0
+    };
 
     let mode_enum = match mode.as_str() {
         "Deep Focus" => AppMode::DeepFocus,
@@ -1863,6 +2317,7 @@ fn complete_focus_session(
     };
 
     tracker.data.focus_sessions.push(FocusSession {
+        id: transaction_id.clone(),
         minutes: safe_minutes,
         points,
         coins,
@@ -1872,13 +2327,37 @@ fn complete_focus_session(
 
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
+    tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
+    if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
+        let drain = tracker.data.applied_wallet_credit_transactions.len() - 5000;
+        tracker.data.applied_wallet_credit_transactions.drain(0..drain);
+    }
+    if coins > 0 {
+        tracker.data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: transaction_id.clone(),
+            transaction_type: "pending_credit".into(),
+            source_type: "focus_session".into(),
+            source_id: transaction_id,
+            amount: coins,
+            created_at: Utc::now().to_rfc3339(),
+            metadata: serde_json::json!({
+                "minutes": safe_minutes,
+                "points": points,
+                "recent_streak": recent_streak.min(7),
+                "mode": mode,
+            }),
+        });
+    }
 
     if tracker.data.focus_sessions.len() > 1000 {
         let drain = tracker.data.focus_sessions.len() - 1000;
         tracker.data.focus_sessions.drain(0..drain);
     }
 
-    tracker.persist();
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
 
     let data = tracker.current_data();
 
@@ -1927,12 +2406,12 @@ fn set_focus_protection(
 
     tracker.persist();
 
-    if active {
-        tracker.refresh_foreground();
-        tracker.enforce_active();
-    } else {
+    if !active {
         hide_limit_overlay();
     }
+    // Do not enumerate Windows processes synchronously in this UI command.
+    // The background tracking worker applies Focus protection on its next
+    // enforcement pass, keeping session startup responsive.
 
     tracker.current_data()
 }
@@ -2088,39 +2567,54 @@ async fn remove_app_limit(
 #[tauri::command]
 fn purchase_reward(
     state: State<AppState>,
-    rewardId: String,
+    reward_id: String,
+    transaction_id: String,
 ) -> Result<TrackerData, String> {
-    let price = reward_price(&rewardId)
+    let price = reward_price(&reward_id)
         .ok_or_else(|| "Unknown reward.".to_string())?;
-
-    let mut tracker = state.0.lock().unwrap();
-
-    if tracker
-        .data
-        .settings
-        .ownedRewards
-        .iter()
-        .any(|x| x == &rewardId)
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
     {
-        return Ok(tracker.current_data());
+        return Err("Invalid wallet purchase transaction ID.".into());
     }
 
+    let mut tracker = state.0.lock().unwrap();
+    if tracker.data.settings.ownedRewards.iter().any(|x| x == &reward_id) {
+        return Ok(tracker.current_data());
+    }
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Err("This wallet purchase transaction has already been recorded.".into());
+    }
     if tracker.data.settings.coins < price {
         return Err("You need more Balance Coins.".into());
     }
-
-    tracker.data.settings.coins -= price;
-    tracker.data.settings.ownedRewards.push(rewardId.clone());
-
-    if rewardId.starts_with("theme:") {
-        tracker
-            .data
-            .settings
-            .purchasedThemes
-            .push(rewardId.clone());
+    if price > 0 && tracker.data.wallet_offline_allowance < price {
+        return Err("Not enough offline spending allowance. Connect to the internet to reserve coins, or try a smaller purchase.".into());
     }
 
-    tracker.persist();
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins -= price;
+    tracker.data.settings.ownedRewards.push(reward_id.clone());
+    if reward_id.starts_with("theme:") {
+        tracker.data.settings.purchasedThemes.push(reward_id.clone());
+    }
+    if price > 0 {
+        tracker.data.wallet_offline_allowance -= price;
+        tracker.data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id,
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: reward_id.clone(),
+            amount: price,
+            created_at: Utc::now().to_rfc3339(),
+            metadata: serde_json::json!({ "reward_id": reward_id }),
+        });
+    }
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
     Ok(tracker.current_data())
 }
 
@@ -2169,43 +2663,57 @@ fn wellbeing_progress(
 fn get_wellbeing_records(
     state: State<AppState>,
 ) -> Vec<WellbeingRecord> {
-    state.0.lock().unwrap().wellbeing_records.clone()
+    state.0.lock().unwrap().data.wellbeing_records.clone()
+}
+
+fn record_wellbeing_start_stage(app: &AppHandle, id: &str, stage: &str) {
+    if let Ok(path) = diagnostics_file_path(app) {
+        let _ = append_diagnostics_line(
+            &path,
+            &format!(
+                "{} | wellbeing.start.{} | activity={}",
+                Utc::now().to_rfc3339(),
+                stage,
+                id
+            ),
+        );
+    }
 }
 
 #[tauri::command]
 fn start_wellbeing_activity(
+    app: AppHandle,
     state: State<AppState>,
     id: String,
 ) -> Result<serde_json::Value, String> {
+    record_wellbeing_start_stage(&app, &id, "native_enter");
+
     let duration = wellbeing_duration_secs(&id)
         .ok_or_else(|| "Unknown wellbeing activity.".to_string())?;
+    record_wellbeing_start_stage(&app, &id, "duration_ready");
 
+    record_wellbeing_start_stage(&app, &id, "lock_wait");
     let mut tracker = state
         .0
         .lock()
         .map_err(|_| "tracker lock failed")?;
+    record_wellbeing_start_stage(&app, &id, "lock_acquired");
 
-    let today = wellbeing_day_records(
-        &tracker.wellbeing_records,
-    );
+    let today = wellbeing_day_records(&tracker.data.wellbeing_records);
+    record_wellbeing_start_stage(&app, &id, "records_checked");
 
     if today.len() >= 3 {
-        return Err(
-            "Daily wellbeing reward limit reached.".into()
-        );
+        return Err("Daily wellbeing reward limit reached.".into());
     }
 
     if today.iter().filter(|r| r.id == id).count() >= 2 {
         return Err(
-            "You have already completed this activity twice today."
-                .into(),
+            "You have already completed this activity twice today.".into(),
         );
     }
 
     if tracker.wellbeing_active.is_some() {
-        return Err(
-            "A wellbeing activity is already running.".into()
-        );
+        return Err("A wellbeing activity is already running.".into());
     }
 
     tracker.wellbeing_active = Some(ActiveWellbeing {
@@ -2215,6 +2723,11 @@ fn start_wellbeing_activity(
         paused_at: None,
         paused_total: Duration::ZERO,
     });
+    record_wellbeing_start_stage(&app, &id, "session_created");
+
+    // Do not hold the shared tracker mutex while writing the final diagnostic.
+    drop(tracker);
+    record_wellbeing_start_stage(&app, &id, "native_ready");
 
     Ok(serde_json::json!({
         "id": id,
@@ -2275,7 +2788,7 @@ fn advance_wellbeing_step(
 }
 
 #[tauri::command]
-fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<u64, String> {
+fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<f64, String> {
     let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
     let Some(active) = tracker.wellbeing_active.as_mut() else {
         return Err("No wellbeing activity is running.".into());
@@ -2287,7 +2800,7 @@ fn set_wellbeing_paused(state: State<AppState>, paused: bool) -> Result<u64, Str
     } else if let Some(paused_at) = active.paused_at.take() {
         active.paused_total += paused_at.elapsed();
     }
-    Ok(active.elapsed().as_secs())
+    Ok(active.elapsed().as_secs_f64())
 }
 
 #[tauri::command]
@@ -2306,11 +2819,24 @@ fn cancel_wellbeing_activity(
 #[tauri::command]
 fn complete_wellbeing_activity(
     state: State<AppState>,
+    transaction_id: String,
+    wallet_user_id: Option<String>,
 ) -> Result<serde_json::Value, String> {
     let mut tracker = state
         .0
         .lock()
         .map_err(|_| "tracker lock failed")?;
+
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid wellbeing reward transaction ID.".into());
+    }
+
+    if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id)
+        || tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Err("This wellbeing reward transaction has already been recorded.".into());
+    }
 
     let Some(active) = tracker.wellbeing_active.clone() else {
         return Err(
@@ -2333,7 +2859,7 @@ fn complete_wellbeing_activity(
     }
 
     let today =
-        wellbeing_day_records(&tracker.wellbeing_records);
+        wellbeing_day_records(&tracker.data.wellbeing_records);
 
     if today.len() >= 3 {
         tracker.wellbeing_active = None;
@@ -2350,7 +2876,9 @@ fn complete_wellbeing_activity(
         );
     }
 
-    let coins = wellbeing_coins(duration);
+    let previous_data = tracker.data.clone();
+    let wallet_owner_matches = wallet_owner_matches_user(&mut tracker.data, wallet_user_id.as_deref())?;
+    let coins = if wallet_owner_matches { wellbeing_coins(duration) } else { 0 };
 
     let record = WellbeingRecord {
         id: active.id.clone(),
@@ -2359,24 +2887,512 @@ fn complete_wellbeing_activity(
         coins,
     };
 
-    tracker.wellbeing_records.push(record.clone());
+    tracker.data.wellbeing_records.push(record.clone());
     tracker.data.settings.coins =
         tracker.data.settings.coins.saturating_add(coins);
+    tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
+    if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
+        let drain = tracker.data.applied_wallet_credit_transactions.len() - 5000;
+        tracker.data.applied_wallet_credit_transactions.drain(0..drain);
+    }
+    if coins > 0 {
+        tracker.data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: transaction_id.clone(),
+            transaction_type: "pending_credit".into(),
+            source_type: "wellbeing_completion".into(),
+            source_id: format!("{}:{}", active.id, transaction_id),
+            amount: coins,
+            created_at: record.completed_at.clone(),
+            metadata: serde_json::json!({
+                "activity_id": active.id.clone(),
+                "duration_secs": duration,
+            }),
+        });
+    }
     tracker.wellbeing_active = None;
 
-    if tracker.wellbeing_records.len() > 1000 {
+    if tracker.data.wellbeing_records.len() > 1000 {
         let drain =
-            tracker.wellbeing_records.len() - 1000;
-        tracker.wellbeing_records.drain(0..drain);
+            tracker.data.wellbeing_records.len() - 1000;
+        tracker.data.wellbeing_records.drain(0..drain);
     }
 
-    tracker.persist();
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        tracker.wellbeing_active = Some(active);
+        return Err(error);
+    }
 
     Ok(serde_json::json!({
         "record": record,
         "coins": coins,
         "data": tracker.current_data()
     }))
+}
+
+#[tauri::command]
+fn apply_challenge_reward(
+    state: State<AppState>,
+    transaction_id: String,
+    challenge_id: String,
+    challenge_type: String,
+    amount: u32,
+    wallet_user_id: Option<String>,
+) -> Result<TrackerData, String> {
+    let expected = match challenge_type.as_str() {
+        "two-strong-sessions" => 80,
+        "three-sessions-today" => 90,
+        "ninety-minutes-today" => 110,
+        "sixty-minutes-today" => 75,
+        "streak-builder" => 120,
+        "five-day-streak" => 180,
+        "five-days-week" => 200,
+        "three-sessions-week" => 100,
+        "five-sessions-week" => 130,
+        "one-eighty-minutes-week" => 160,
+        "ten-sessions-week" => 220,
+        "two-hours-today" => 150,
+        _ => return Err("Unknown challenge reward.".into()),
+    };
+    if amount != expected
+        || transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || challenge_id.is_empty() || challenge_id.len() > 160
+    {
+        return Err("Invalid challenge reward transaction.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if tracker.data.applied_wallet_credit_transactions.iter().any(|id| id == &transaction_id) {
+        return Ok(tracker.current_data());
+    }
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Ok(tracker.current_data());
+    }
+
+    let previous_data = tracker.data.clone();
+    if !wallet_owner_matches_user(&mut tracker.data, wallet_user_id.as_deref())? {
+        return Err("This device's Balance Coin wallet belongs to a different signed-in account. Switch to the original account to claim this reward.".into());
+    }
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(amount);
+    tracker.data.applied_wallet_credit_transactions.push(transaction_id.clone());
+    if tracker.data.applied_wallet_credit_transactions.len() > 5000 {
+        let drain = tracker.data.applied_wallet_credit_transactions.len() - 5000;
+        tracker.data.applied_wallet_credit_transactions.drain(0..drain);
+    }
+    tracker.data.wallet_outbox.push(WalletOutboxItem {
+        transaction_id,
+        transaction_type: "pending_credit".into(),
+        source_type: "challenge_reward".into(),
+        source_id: challenge_id.clone(),
+        amount,
+        created_at: Utc::now().to_rfc3339(),
+        metadata: serde_json::json!({
+            "challenge_type": challenge_type,
+            "challenge_id": challenge_id,
+        }),
+    });
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn claim_wallet_owner(
+    state: State<AppState>,
+    user_id: String,
+) -> Result<TrackerData, String> {
+    if user_id.len() != 36
+        || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-')
+    {
+        return Err("Invalid wallet account identifier.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if let Some(owner) = tracker.data.wallet_owner_user_id.as_deref() {
+        if owner != user_id {
+            return Err("This local Balance Coin wallet belongs to another signed-in account. Sign in with the original account on this device.".into());
+        }
+        return Ok(tracker.current_data());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_owner_user_id = Some(user_id);
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn set_wallet_device_blocked(
+    state: State<AppState>,
+    user_id: Option<String>,
+) -> Result<TrackerData, String> {
+    if let Some(ref id) = user_id {
+        if id.len() != 36 || !id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+            return Err("Invalid wallet account identifier.".into());
+        }
+    }
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_device_blocked_user_id = user_id;
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+fn is_pristine_secondary_wallet(data: &TrackerData) -> bool {
+    data.settings.coins == 0
+        && data.wallet_outbox.is_empty()
+        && data.wallet_offline_allowance == 0
+        && data.applied_activity_reward_grants.is_empty()
+        && data.applied_wallet_credit_transactions.is_empty()
+        && data.focus_sessions.is_empty()
+        && data.wellbeing_records.is_empty()
+        && data.settings.ownedRewards == free_theme_ids()
+        && data.settings.purchasedThemes == vec!["theme:obsidian".to_string()]
+}
+
+fn apply_server_wallet_snapshot_data(
+    data: &mut TrackerData,
+    user_id: &str,
+    balance: u64,
+    version: u64,
+    allow_legacy_import: bool,
+) -> Result<(), String> {
+    if user_id.len() != 36
+        || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("Invalid wallet account identifier.".into());
+    }
+    if balance > 2_000_000_000 {
+        return Err("The server returned an invalid Balance Coin balance.".into());
+    }
+    if data.wallet_owner_user_id.as_deref() != Some(user_id) {
+        return Err("The local wallet is not bound to this signed-in account.".into());
+    }
+    if !data.wallet_outbox.is_empty() {
+        return Err("Pending wallet transactions must sync before the server balance can be applied.".into());
+    }
+    if data.wallet_server_version.is_none()
+        && !allow_legacy_import
+        && !is_pristine_secondary_wallet(data) {
+        return Err("This device has an older local wallet that needs reconciliation before it can join the server wallet.".into());
+    }
+
+    data.settings.coins = balance as u32;
+    data.wallet_server_version = Some(version);
+    data.wallet_device_blocked_user_id = None;
+    Ok(())
+}
+
+#[tauri::command]
+fn apply_server_wallet_snapshot(
+    state: State<AppState>,
+    user_id: String,
+    balance: u64,
+    version: u64,
+    allow_legacy_import: bool,
+) -> Result<TrackerData, String> {
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    apply_server_wallet_snapshot_data(
+        &mut tracker.data,
+        &user_id,
+        balance,
+        version,
+        allow_legacy_import,
+    )?;
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+fn merge_server_reward_inventory_data(
+    data: &mut TrackerData,
+    user_id: &str,
+    reward_ids: &[String],
+) -> Result<bool, String> {
+    if data.wallet_owner_user_id.as_deref() != Some(user_id)
+        || data.wallet_server_version.is_none()
+        || data.wallet_device_blocked_user_id.as_deref() == Some(user_id) {
+        return Err("The server wallet must be enrolled before syncing reward ownership.".into());
+    }
+    if reward_ids.len() > 500 {
+        return Err("The server returned too many purchased rewards.".into());
+    }
+
+    let mut changed = false;
+    for reward_id in reward_ids {
+        let valid_prefix = ["theme:", "frame:", "effect:", "focus-alarm:"]
+            .iter()
+            .any(|prefix| reward_id.starts_with(prefix) && reward_id.len() > prefix.len());
+        if reward_id.len() > 160 || !valid_prefix {
+            return Err("The server returned an invalid reward identifier.".into());
+        }
+        if !data.settings.ownedRewards.contains(reward_id) {
+            data.settings.ownedRewards.push(reward_id.clone());
+            changed = true;
+        }
+        if reward_id.starts_with("theme:")
+            && !data.settings.purchasedThemes.contains(reward_id) {
+            data.settings.purchasedThemes.push(reward_id.clone());
+            changed = true;
+        }
+    }
+    Ok(changed)
+}
+
+#[tauri::command]
+fn sync_server_wallet_inventory(
+    state: State<AppState>,
+    user_id: String,
+    reward_ids: Vec<String>,
+) -> Result<TrackerData, String> {
+    if user_id.len() != 36
+        || !user_id.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return Err("Invalid wallet account identifier.".into());
+    }
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    let changed = merge_server_reward_inventory_data(
+        &mut tracker.data,
+        &user_id,
+        &reward_ids,
+    )?;
+    if changed {
+        if let Err(error) = tracker.persist_checked() {
+            tracker.data = previous_data;
+            return Err(error);
+        }
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn set_wallet_offline_allowance(
+    state: State<AppState>,
+    amount: u32,
+) -> Result<TrackerData, String> {
+    if amount > 50_000 {
+        return Err("Invalid offline spending allowance.".into());
+    }
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_offline_allowance = amount;
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn queue_balance_coin_exchange(
+    state: State<AppState>,
+    amount: u32,
+    transaction_id: String,
+) -> Result<TrackerData, String> {
+    if amount < 10 || amount > 3000 || amount % 10 != 0
+        || transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Choose a valid Balance Coin exchange.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if let Some(existing) = tracker.data.wallet_outbox.iter().find(|item| item.transaction_id == transaction_id) {
+        if existing.transaction_type == "pending_exchange"
+            && existing.amount == amount
+            && existing.source_type == "leaderboard_exchange" {
+            return Ok(tracker.current_data());
+        }
+        return Err("This wallet transaction ID is already in use.".into());
+    }
+    if tracker.data.settings.coins < amount {
+        return Err("You do not have enough Balance Coins.".into());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins -= amount;
+    tracker.data.wallet_outbox.push(WalletOutboxItem {
+        transaction_id: transaction_id.clone(),
+        transaction_type: "pending_exchange".into(),
+        source_type: "leaderboard_exchange".into(),
+        source_id: transaction_id,
+        amount,
+        created_at: Utc::now().to_rfc3339(),
+        metadata: serde_json::json!({ "points": amount / 10 }),
+    });
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn cancel_pending_wallet_exchange(
+    state: State<AppState>,
+    transaction_id: String,
+) -> Result<TrackerData, String> {
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid wallet exchange transaction ID.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let Some(index) = tracker.data.wallet_outbox.iter().position(|item| {
+        item.transaction_id == transaction_id && item.transaction_type == "pending_exchange"
+    }) else {
+        return Ok(tracker.current_data());
+    };
+
+    let previous_data = tracker.data.clone();
+    let item = tracker.data.wallet_outbox.remove(index);
+    tracker.data.settings.coins = tracker.data.settings.coins.saturating_add(item.amount);
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+fn refund_pending_wallet_purchase_data(
+    data: &mut TrackerData,
+    transaction_id: &str,
+) -> Result<bool, String> {
+    let Some(index) = data.wallet_outbox.iter().position(|item| {
+        item.transaction_id == transaction_id && item.transaction_type == "pending_debit"
+    }) else {
+        // Idempotent local retry: a previously resolved transaction is a no-op.
+        return Ok(false);
+    };
+
+    let item = data.wallet_outbox[index].clone();
+    if item.source_type != "reward_purchase" && item.source_type != "journal_cosmetic_purchase" {
+        return Err("Only a pending catalogue purchase can be refunded this way.".into());
+    }
+
+    data.wallet_outbox.remove(index);
+    data.settings.coins = data.settings.coins.saturating_add(item.amount);
+    data.wallet_offline_allowance = data.wallet_offline_allowance.saturating_add(item.amount);
+    Ok(true)
+}
+
+#[tauri::command]
+fn refund_pending_wallet_purchase(
+    state: State<AppState>,
+    transaction_id: String,
+) -> Result<TrackerData, String> {
+    if transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    {
+        return Err("Invalid wallet purchase transaction ID.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    let changed = refund_pending_wallet_purchase_data(&mut tracker.data, &transaction_id)?;
+    if !changed {
+        return Ok(tracker.current_data());
+    }
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn spend_balance_coins_offline(
+    state: State<AppState>,
+    amount: u32,
+    transaction_id: String,
+    source_type: String,
+    source_id: String,
+    metadata: serde_json::Value,
+) -> Result<TrackerData, String> {
+    if amount == 0 || amount > 50_000
+        || transaction_id.len() < 16 || transaction_id.len() > 80
+        || !transaction_id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        || source_type.is_empty() || source_type.len() > 60
+        || source_id.is_empty() || source_id.len() > 160
+        || !metadata.is_object() || metadata.to_string().len() > 4096
+    {
+        return Err("Invalid offline Balance Coin purchase.".into());
+    }
+
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    if tracker.data.wallet_outbox.iter().any(|item| item.transaction_id == transaction_id) {
+        return Err("This wallet transaction has already been recorded.".into());
+    }
+    if tracker.data.settings.coins < amount {
+        return Err("You do not have enough Balance Coins.".into());
+    }
+    if tracker.data.wallet_offline_allowance < amount {
+        return Err("Not enough offline spending allowance. Connect to the internet to reserve coins.".into());
+    }
+
+    let previous_data = tracker.data.clone();
+    tracker.data.settings.coins -= amount;
+    tracker.data.wallet_offline_allowance -= amount;
+    tracker.data.wallet_outbox.push(WalletOutboxItem {
+        transaction_id,
+        transaction_type: "pending_debit".into(),
+        source_type,
+        source_id,
+        amount,
+        created_at: Utc::now().to_rfc3339(),
+        metadata,
+    });
+
+    if let Err(error) = tracker.persist_checked() {
+        tracker.data = previous_data;
+        return Err(error);
+    }
+    Ok(tracker.current_data())
+}
+
+#[tauri::command]
+fn acknowledge_wallet_outbox_transactions(
+    state: State<AppState>,
+    transaction_ids: Vec<String>,
+) -> Result<TrackerData, String> {
+    if transaction_ids.is_empty() || transaction_ids.len() > 100 {
+        return Err("Choose between 1 and 100 wallet transactions to acknowledge.".into());
+    }
+    if transaction_ids.iter().any(|id| {
+        id.len() < 16 || id.len() > 80
+            || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    }) {
+        return Err("Invalid wallet transaction ID.".into());
+    }
+
+    let ids: HashSet<String> = transaction_ids.into_iter().collect();
+    let mut tracker = state.0.lock().map_err(|_| "tracker lock failed")?;
+    let previous_data = tracker.data.clone();
+    tracker.data.wallet_outbox.retain(|item| !ids.contains(&item.transaction_id));
+
+    if tracker.data.wallet_outbox.len() != previous_data.wallet_outbox.len() {
+        if let Err(error) = tracker.persist_checked() {
+            tracker.data = previous_data;
+            return Err(error);
+        }
+    }
+
+    Ok(tracker.current_data())
 }
 
 #[tauri::command]
@@ -2388,7 +3404,7 @@ fn delete_local_data(
     tracker.data.sessions.clear();
     tracker.data.focus_sessions.clear();
     tracker.data.settings.appLimits.clear();
-    tracker.wellbeing_records.clear();
+    tracker.data.wellbeing_records.clear();
     tracker.wellbeing_active = None;
     tracker.close_triggered.clear();
     tracker.warn_observed.clear();
@@ -2457,13 +3473,456 @@ fn play_focus_alarm(path: String) -> Result<(), String> {
   }
 }
 
+
+fn diagnostics_file_path(app: &AppHandle) -> Result<PathBuf, String> {
+    app.path().app_data_dir().map(|dir| dir.join("diagnostics.log"))
+        .map_err(|e| format!("Could not resolve diagnostics directory: {}", e))
+}
+fn append_diagnostics_line(path: &PathBuf, line: &str) -> Result<(), String> {
+    if let Some(parent) = path.parent() { fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+    use std::io::Write;
+    let safe_line: String = line.chars()
+        .filter(|character| *character != '\n' && *character != '\r')
+        .take(20_000)
+        .collect();
+    let mut file = fs::OpenOptions::new().create(true).append(true).open(path).map_err(|e| e.to_string())?;
+    file.write_all(safe_line.as_bytes()).map_err(|e| e.to_string())?;
+    file.write_all(b"\n").map_err(|e| e.to_string())?;
+    file.sync_data().map_err(|e| e.to_string())?;
+    Ok(())
+}
+#[tauri::command]
+fn write_diagnostic_log(app: AppHandle, payload: String) -> Result<(), String> {
+    let path = diagnostics_file_path(&app)?;
+    append_diagnostics_line(&path, &format!("{} | {}", Utc::now().to_rfc3339(), payload))
+}
+#[tauri::command]
+fn read_diagnostic_log(app: AppHandle) -> Result<String, String> {
+    let path = diagnostics_file_path(&app)?;
+    if !path.exists() { return Ok(String::new()); }
+    let raw = fs::read_to_string(path).map_err(|e| e.to_string())?;
+    let lines: Vec<&str> = raw.lines().rev().take(200).collect();
+    Ok(lines.into_iter().rev().collect::<Vec<_>>().join("\n"))
+}
+#[tauri::command]
+fn clear_diagnostic_log(app: AppHandle) -> Result<(), String> {
+    let path = diagnostics_file_path(&app)?;
+    if path.exists() { fs::remove_file(path).map_err(|e| e.to_string())?; }
+    Ok(())
+}
+
+fn show_or_restore_main_window(app: &AppHandle) -> Result<(), String> {
+    let window = if let Some(existing) = app.get_webview_window("main") {
+        existing
+    } else {
+        WebviewWindowBuilder::new(
+            app,
+            "main",
+            WebviewUrl::App("index.html".into()),
+        )
+        .title("Liba Bilancia")
+        .inner_size(1380.0, 860.0)
+        .min_inner_size(1180.0, 720.0)
+        .resizable(true)
+        .visible(true)
+        .build()
+        .map_err(|error| format!("Could not recreate the main window: {}", error))?
+    };
+
+    window.show().map_err(|error| format!("Could not show the main window: {}", error))?;
+    let _ = window.unminimize();
+    window.set_focus().map_err(|error| format!("Could not focus the main window: {}", error))?;
+    Ok(())
+}
+
+
+#[cfg(test)]
+mod diagnostics_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn diagnostic_entry_is_readable_after_reopening_the_file() {
+        let path = std::env::temp_dir().join(format!(
+            "liba-bilancia-diagnostics-test-{}-{}.log",
+            std::process::id(),
+            Utc::now().timestamp_millis()
+        ));
+
+        append_diagnostics_line(&path, "diagnostic.test | persistent-write-check")
+            .expect("diagnostic append should succeed");
+
+        let reopened = fs::read_to_string(&path)
+            .expect("diagnostic log should be readable after reopening");
+        assert!(reopened.contains("diagnostic.test | persistent-write-check"));
+
+        let _ = fs::remove_file(path);
+    }
+}
+
+
+
+#[cfg(test)]
+mod tracker_persistence_tests {
+    use super::*;
+
+    #[test]
+    fn legacy_tracker_json_defaults_missing_wallet_outbox_and_focus_ids() {
+        let legacy = serde_json::json!({
+            "sessions": [],
+            "focus_sessions": [{
+                "minutes": 25,
+                "points": 25,
+                "coins": 50,
+                "completed_at": "2026-01-01T00:00:00Z",
+                "mode": "Casual"
+            }],
+            "current_app": null,
+            "current_exe": null,
+            "current_category": null,
+            "current_session_secs": 0,
+            "tracking_paused": false,
+            "applied_activity_reward_grants": [],
+            "settings": AppSettings::default()
+        });
+        let parsed: TrackerData = serde_json::from_value(legacy)
+            .expect("legacy tracker data should remain readable");
+        assert!(parsed.wallet_outbox.is_empty());
+        assert!(parsed.wellbeing_records.is_empty());
+        assert_eq!(parsed.wallet_offline_allowance, 0);
+        assert_eq!(parsed.wallet_owner_user_id, None);
+        assert_eq!(parsed.wallet_device_blocked_user_id, None);
+        assert_eq!(parsed.focus_sessions[0].id, "");
+    }
+
+    #[test]
+    fn server_wallet_snapshot_supports_clean_secondary_and_enrolled_devices() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut data = TrackerData::default();
+        data.wallet_owner_user_id = Some(owner.to_string());
+
+        apply_server_wallet_snapshot_data(&mut data, owner, 708, 4, false)
+            .expect("a clean secondary device should adopt the server balance");
+        assert_eq!(data.settings.coins, 708);
+        assert_eq!(data.wallet_server_version, Some(4));
+
+        apply_server_wallet_snapshot_data(&mut data, owner, 650, 5, false)
+            .expect("an enrolled device should refresh from the server");
+        assert_eq!(data.settings.coins, 650);
+        assert_eq!(data.wallet_server_version, Some(5));
+    }
+
+    #[test]
+    fn server_wallet_snapshot_rejects_ambiguous_legacy_and_pending_state() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut legacy = TrackerData::default();
+        legacy.wallet_owner_user_id = Some(owner.to_string());
+        legacy.settings.coins = 125;
+        assert!(apply_server_wallet_snapshot_data(&mut legacy, owner, 708, 4, false).is_err());
+
+        let mut pending = TrackerData::default();
+        pending.wallet_owner_user_id = Some(owner.to_string());
+        pending.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "pending-wallet-transaction-0001".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: "theme:theme-011".into(),
+            amount: 250,
+            created_at: "2026-12-29T00:00:00Z".into(),
+            metadata: serde_json::json!({}),
+        });
+        assert!(apply_server_wallet_snapshot_data(&mut pending, owner, 708, 4, true).is_err());
+    }
+
+    #[test]
+    fn first_import_device_can_adopt_server_snapshot_without_overwriting_other_accounts() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let other = "11111111-2222-4333-8444-555555555555";
+        let mut data = TrackerData::default();
+        data.wallet_owner_user_id = Some(owner.to_string());
+        data.settings.coins = 500;
+        apply_server_wallet_snapshot_data(&mut data, owner, 450, 7, true)
+            .expect("the original import device should reconcile to the server balance");
+        assert_eq!(data.settings.coins, 450);
+        assert!(apply_server_wallet_snapshot_data(&mut data, other, 999, 8, true).is_err());
+    }
+
+    #[test]
+    fn server_reward_inventory_merges_account_purchases_idempotently() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut data = TrackerData::default();
+        data.wallet_owner_user_id = Some(owner.to_string());
+        data.wallet_server_version = Some(4);
+        let ids = vec![
+            "theme:theme-011".to_string(),
+            "frame:frame-gold".to_string(),
+            "focus-alarm:soft-bell".to_string(),
+        ];
+
+        assert!(merge_server_reward_inventory_data(&mut data, owner, &ids).unwrap());
+        assert!(data.settings.ownedRewards.contains(&"theme:theme-011".to_string()));
+        assert!(data.settings.purchasedThemes.contains(&"theme:theme-011".to_string()));
+        assert!(data.settings.ownedRewards.contains(&"focus-alarm:soft-bell".to_string()));
+        assert!(!merge_server_reward_inventory_data(&mut data, owner, &ids).unwrap());
+    }
+
+    #[test]
+    fn server_reward_inventory_requires_enrollment_and_valid_catalogue_ids() {
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let mut unregistered = TrackerData::default();
+        unregistered.wallet_owner_user_id = Some(owner.to_string());
+        assert!(merge_server_reward_inventory_data(
+            &mut unregistered,
+            owner,
+            &["theme:theme-011".to_string()],
+        ).is_err());
+
+        let mut enrolled = TrackerData::default();
+        enrolled.wallet_owner_user_id = Some(owner.to_string());
+        enrolled.wallet_server_version = Some(1);
+        assert!(merge_server_reward_inventory_data(
+            &mut enrolled,
+            owner,
+            &["untrusted:reward".to_string()],
+        ).is_err());
+    }
+
+    #[test]
+    fn wallet_owner_binding_and_device_block_are_enforced() {
+        let mut data = TrackerData::default();
+        let owner = "98b714b7-599a-4d7a-a3d6-16382acd8703";
+        let other = "11111111-2222-4333-8444-555555555555";
+
+        assert!(wallet_owner_matches_user(&mut data, Some(owner)).unwrap());
+        assert_eq!(data.wallet_owner_user_id.as_deref(), Some(owner));
+        assert!(!wallet_owner_matches_user(&mut data, Some(other)).unwrap());
+        assert!(!wallet_owner_matches_user(&mut data, None).unwrap());
+
+        data.wallet_device_blocked_user_id = Some(owner.to_string());
+        assert!(!wallet_owner_matches_user(&mut data, Some(owner)).unwrap());
+        assert!(!wallet_owner_matches_user(&mut data, None).unwrap());
+        assert!(wallet_owner_matches_user(&mut data, Some(other)).unwrap() == false);
+    }
+
+    #[test]
+    fn wallet_outbox_survives_atomic_tracker_persistence() {
+        let directory = std::env::temp_dir().join(format!(
+            "liba-bilancia-wallet-outbox-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_millis()
+        ));
+        fs::create_dir_all(&directory).expect("test directory should be created");
+        let path = directory.join("digital-balance.json");
+        let mut data = TrackerData::default();
+        data.wellbeing_records.push(WellbeingRecord {
+            id: "box-breathing".into(),
+            completed_at: "2026-01-01T00:00:00Z".into(),
+            duration_secs: 180,
+            coins: 6,
+        });
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-wallet-transaction-0001".into(),
+            transaction_type: "pending_credit".into(),
+            source_type: "focus_session".into(),
+            source_id: "test-wallet-transaction-0001".into(),
+            amount: 50,
+            created_at: "2026-01-01T00:00:00Z".into(),
+            metadata: serde_json::json!({"minutes": 25, "mode": "Casual"}),
+        });
+        data.wallet_offline_allowance = 250;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-wallet-spend-transaction-0002".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: "frame:gold".into(),
+            amount: 45,
+            created_at: "2026-01-01T00:01:00Z".into(),
+            metadata: serde_json::json!({"reward_id": "frame:gold"}),
+        });
+        data.wallet_owner_user_id = Some("98b714b7-599a-4d7a-a3d6-16382acd8703".into());
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-wallet-exchange-transaction-0003".into(),
+            transaction_type: "pending_exchange".into(),
+            source_type: "leaderboard_exchange".into(),
+            source_id: "test-wallet-exchange-transaction-0003".into(),
+            amount: 100,
+            created_at: "2026-01-01T00:02:00Z".into(),
+            metadata: serde_json::json!({"points": 10}),
+        });
+        persist_tracker_data_atomically(&path, &data)
+            .expect("wallet outbox should persist atomically");
+        let reopened: TrackerData = serde_json::from_slice(
+            &fs::read(&path).expect("wallet file should be readable")
+        ).expect("wallet outbox should deserialize");
+        assert_eq!(reopened.wallet_outbox.len(), 3);
+        assert_eq!(reopened.wallet_outbox[0].amount, 50);
+        assert_eq!(reopened.wallet_outbox[1].transaction_type, "pending_debit");
+        assert_eq!(reopened.wallet_outbox[2].transaction_type, "pending_exchange");
+        assert_eq!(reopened.wallet_owner_user_id.as_deref(), Some("98b714b7-599a-4d7a-a3d6-16382acd8703"));
+        assert_eq!(reopened.wallet_offline_allowance, 250);
+        assert_eq!(reopened.wellbeing_records.len(), 1);
+        assert_eq!(reopened.wellbeing_records[0].id, "box-breathing");
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn atomic_tracker_persist_replaces_existing_file_with_valid_json() {
+        let directory = std::env::temp_dir().join(format!(
+            "liba-bilancia-atomic-persist-test-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_millis()
+        ));
+        fs::create_dir_all(&directory).expect("test directory should be created");
+        let path = directory.join("digital-balance.json");
+        fs::write(&path, b"{previous file content").expect("existing file should be created");
+
+        let mut data = TrackerData::default();
+        data.settings.coins = 1234;
+        persist_tracker_data_atomically(&path, &data)
+            .expect("atomic persistence should replace the existing file");
+
+        let saved = fs::read_to_string(&path).expect("saved file should be readable");
+        let reopened: TrackerData =
+            serde_json::from_str(&saved).expect("saved file should contain valid tracker JSON");
+        assert_eq!(reopened.settings.coins, 1234);
+
+        let entries = fs::read_dir(&directory)
+            .expect("test directory should be readable")
+            .count();
+        assert_eq!(entries, 1, "temporary file should be renamed away");
+
+        let _ = fs::remove_dir_all(directory);
+    }
+
+    #[test]
+    fn pending_catalogue_purchase_refund_restores_coins_and_allowance_once() {
+        let mut data = TrackerData::default();
+        data.settings.coins = 500;
+        data.wallet_offline_allowance = 75;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-refund-purchase-transaction-0001".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "reward_purchase".into(),
+            source_id: "focus-alarm:digital-chime".into(),
+            amount: 150,
+            created_at: "2026-12-29T13:00:00Z".into(),
+            metadata: serde_json::json!({"item_id": "focus-alarm:digital-chime"}),
+        });
+
+        assert!(refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-purchase-transaction-0001",
+        ).unwrap());
+        assert_eq!(data.settings.coins, 650);
+        assert_eq!(data.wallet_offline_allowance, 225);
+        assert!(data.wallet_outbox.is_empty());
+
+        assert!(!refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-purchase-transaction-0001",
+        ).unwrap());
+        assert_eq!(data.settings.coins, 650);
+        assert_eq!(data.wallet_offline_allowance, 225);
+        assert!(data.wallet_outbox.is_empty());
+    }
+
+    #[test]
+    fn pending_journal_cosmetic_purchase_can_be_refunded() {
+        let mut data = TrackerData::default();
+        data.settings.coins = 100;
+        data.wallet_offline_allowance = 20;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-refund-journal-transaction-0002".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "journal_cosmetic_purchase".into(),
+            source_id: "journal-cover:midnight".into(),
+            amount: 30,
+            created_at: "2026-12-29T13:00:00Z".into(),
+            metadata: serde_json::json!({}),
+        });
+
+        assert!(refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-journal-transaction-0002",
+        ).unwrap());
+        assert_eq!(data.settings.coins, 130);
+        assert_eq!(data.wallet_offline_allowance, 50);
+        assert!(data.wallet_outbox.is_empty());
+    }
+
+    #[test]
+    fn pending_non_purchase_debit_cannot_use_catalogue_refund() {
+        let mut data = TrackerData::default();
+        data.settings.coins = 100;
+        data.wallet_offline_allowance = 20;
+        data.wallet_outbox.push(WalletOutboxItem {
+            transaction_id: "test-refund-invalid-transaction-0003".into(),
+            transaction_type: "pending_debit".into(),
+            source_type: "leaderboard_exchange".into(),
+            source_id: "exchange-transaction".into(),
+            amount: 30,
+            created_at: "2026-12-29T13:00:00Z".into(),
+            metadata: serde_json::json!({}),
+        });
+
+        let result = refund_pending_wallet_purchase_data(
+            &mut data,
+            "test-refund-invalid-transaction-0003",
+        );
+        assert!(result.is_err());
+        assert_eq!(data.settings.coins, 100);
+        assert_eq!(data.wallet_offline_allowance, 20);
+        assert_eq!(data.wallet_outbox.len(), 1);
+    }
+
+    #[test]
+    fn reward_price_matches_all_paid_profile_and_focus_catalogue_items() {
+        let expected = [
+            ("frame:neon", 300), ("frame:gold", 450), ("frame:prism", 900),
+            ("frame:aurora", 650), ("frame:ember", 800), ("frame:cyber", 1100),
+            ("frame:crystal", 1250), ("frame:royal", 1450), ("frame:inferno", 1350),
+            ("frame:celestial", 1650), ("frame:shadow", 950), ("frame:electric", 1550),
+            ("effect:orbit", 400), ("effect:pulse", 350), ("effect:matrix", 750),
+            ("effect:nebula", 1200), ("effect:prism", 1500), ("effect:golden", 1800),
+            ("effect:aurora", 1050), ("effect:starfield", 1350), ("effect:solar", 1450),
+            ("effect:crystal", 1600), ("effect:cosmic", 1750),
+            ("focus-alarm:default", 0), ("focus-alarm:soft-bell", 100),
+            ("focus-alarm:digital-chime", 150), ("focus-alarm:aurora", 200),
+            ("focus-alarm:aurora-rise", 250), ("focus-alarm:calm-steps", 250),
+            ("focus-alarm:deep-chime", 250), ("focus-alarm:double-bell", 350),
+            ("focus-alarm:focus-tone", 350), ("focus-alarm:gentle-pulse", 350),
+            ("focus-alarm:glass-tick", 500), ("focus-alarm:horizon-bell", 500),
+            ("focus-alarm:morning-glow", 500), ("focus-alarm:orbit-chime", 500),
+            ("focus-alarm:quiet-echo", 700), ("focus-alarm:silver-bell", 700),
+            ("focus-alarm:soft-triple", 700), ("focus-alarm:starlight", 900),
+            ("focus-alarm:velvet-bloom", 900), ("focus-alarm:warm-pulse", 900),
+            ("focus-alarm:zen-gong", 900),
+        ];
+        for (id, price) in expected {
+            assert_eq!(reward_price(id), Some(price), "catalogue price mismatch for {id}");
+        }
+    }
+
+    #[test]
+    fn reward_price_keeps_theme_tiers_and_rejects_unknown_items() {
+        assert_eq!(reward_price("theme:obsidian"), Some(0));
+        assert_eq!(reward_price("theme:theme-011"), Some(250));
+        assert_eq!(reward_price("theme:theme-093"), Some(3000));
+        assert_eq!(reward_price("theme:theme-100"), Some(4820));
+        assert_eq!(reward_price("theme:theme-101"), None);
+        assert_eq!(reward_price("frame:not-a-real-frame"), None);
+        assert_eq!(reward_price("focus-alarm:not-a-real-alarm"), None);
+    }
+
+}
+
+
 pub fn run() {
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(window) = app.get_webview_window("main") {
-                let _ = window.show();
-                let _ = window.unminimize();
-                let _ = window.set_focus();
+            if let Err(error) = show_or_restore_main_window(app) {
+                if let Ok(path) = diagnostics_file_path(app) {
+                    let _ = append_diagnostics_line(&path, &format!("{} | window.restore.error | {}", Utc::now().to_rfc3339(), error));
+                }
             }
         }))
         .plugin(tauri_plugin_opener::init())
@@ -2519,11 +3978,10 @@ pub fn run() {
             .show_menu_on_left_click(false)
             .on_menu_event(|app, event| match event.id().as_ref() {
                 "open" => {
-                    if let Some(window) =
-                        app.get_webview_window("main")
-                    {
-                        let _ = window.show();
-                        let _ = window.set_focus();
+                    if let Err(error) = show_or_restore_main_window(app) {
+                        if let Ok(path) = diagnostics_file_path(app) {
+                            let _ = append_diagnostics_line(&path, &format!("{} | window.restore.error | {}", Utc::now().to_rfc3339(), error));
+                        }
                     }
                 }
                 "quit" => app.exit(0),
@@ -2537,12 +3995,10 @@ pub fn run() {
                 } = event
                 {
                     let app = tray.app_handle();
-
-                    if let Some(window) =
-                        app.get_webview_window("main")
-                    {
-                        let _ = window.show();
-                        let _ = window.set_focus();
+                    if let Err(error) = show_or_restore_main_window(&app) {
+                        if let Ok(path) = diagnostics_file_path(&app) {
+                            let _ = append_diagnostics_line(&path, &format!("{} | window.restore.error | {}", Utc::now().to_rfc3339(), error));
+                        }
                     }
                 }
             })
@@ -2557,6 +4013,50 @@ pub fn run() {
             let shared = Arc::new(Mutex::new(tracker));
 
             app.manage(AppState(shared.clone()));
+            {
+                let diagnostics_path = app.path().app_data_dir()?.join("diagnostics.log");
+                if let Some(parent) = diagnostics_path.parent() { let _ = fs::create_dir_all(parent); }
+
+                // A marker remains on disk if Windows or the process terminates
+                // before Tauri emits a normal Exit event.
+                let session_marker = app.path().app_data_dir()?.join("session.active");
+                if session_marker.exists() {
+                    let previous = fs::read_to_string(&session_marker).unwrap_or_else(|_| "previous session marker unreadable".to_string());
+                    let _ = append_diagnostics_line(&diagnostics_path, &format!("{} | app.previous_session_unclean | {}", Utc::now().to_rfc3339(), previous));
+                }
+                let started_at = Utc::now().to_rfc3339();
+                let _ = fs::write(&session_marker, format!("started_at={}", started_at));
+                if let Ok(marker_file) = fs::OpenOptions::new().write(true).open(&session_marker) {
+                    let _ = marker_file.sync_all();
+                }
+                let _ = append_diagnostics_line(&diagnostics_path, &format!("{} | app.session_started | started_at={}", started_at, started_at));
+
+                let previous_hook = std::panic::take_hook();
+                std::panic::set_hook(Box::new(move |panic_info| {
+                    let raw_payload = if let Some(message) = panic_info.payload().downcast_ref::<&str>() {
+                        (*message).to_string()
+                    } else if let Some(message) = panic_info.payload().downcast_ref::<String>() {
+                        message.clone()
+                    } else { "Rust panic with non-string payload".to_string() };
+                    let lower_payload = raw_payload.to_ascii_lowercase();
+                    let payload = if ["password", "token", "secret", "authorization", "cookie", "api_key", "api-key"]
+                        .iter()
+                        .any(|sensitive| lower_payload.contains(sensitive))
+                        || raw_payload.contains("eyJ")
+                    {
+                        "[redacted panic payload]".to_string()
+                    } else {
+                        raw_payload.replace('\n', " ").replace('\r', " ").chars().take(1000).collect()
+                    };
+                    let location = panic_info.location()
+                        .map(|loc| format!("{}:{}:{}", loc.file(), loc.line(), loc.column()))
+                        .unwrap_or_else(|| "unknown-location".to_string());
+                    let line = format!("{} | rust.panic | {} | {}", Utc::now().to_rfc3339(), location, payload);
+                    let _ = append_diagnostics_line(&diagnostics_path, &line);
+                    previous_hook(panic_info);
+                }));
+            }
+
 
             let _ = GLOBAL_TRACKER.set(shared.clone());
             let _ = GLOBAL_APP.set(app.handle().clone());
@@ -2566,19 +4066,25 @@ pub fn run() {
                 thread::spawn(start_windows_hook);
             }
 
-            thread::spawn(|| loop {
-                thread::sleep(Duration::from_millis(1000));
+            thread::spawn(|| {
+                let mut last_enforcement = Instant::now();
 
-                if let Some(shared) =
-                    GLOBAL_TRACKER.get()
-                {
-                    // Never wait behind a UI command or another tracker task.
-                    // If the lock is busy, the next one-second pass will catch up.
-                    if let Ok(mut tracker) =
-                        shared.try_lock()
-                    {
-                        tracker.refresh_foreground();
-                        tracker.enforce_active();
+                loop {
+                    thread::sleep(Duration::from_millis(1000));
+
+                    if let Some(shared) = GLOBAL_TRACKER.get() {
+                        // Keep foreground usage responsive every second, but run
+                        // process/window enforcement less frequently. The scan
+                        // performs multiple Windows API calls while holding the
+                        // tracker lock, so doing it every second can starve UI work.
+                        if let Ok(mut tracker) = shared.try_lock() {
+                            tracker.refresh_foreground();
+
+                            if last_enforcement.elapsed() >= Duration::from_secs(3) {
+                                tracker.enforce_active();
+                                last_enforcement = Instant::now();
+                            }
+                        }
                     }
                 }
             });
@@ -2591,9 +4097,9 @@ pub fn run() {
             get_tracker_data,
             get_running_apps,
             get_protection_apps,
+            get_app_icon,
             save_settings,
-            spend_balance_coins,
-            refund_balance_coins,
+            apply_activity_reward_grant,
             save_category,
             set_tracking_paused,
             complete_focus_session,
@@ -2610,12 +4116,38 @@ pub fn run() {
             set_wellbeing_paused,
             cancel_wellbeing_activity,
             complete_wellbeing_activity,
+            acknowledge_wallet_outbox_transactions,
+            apply_challenge_reward,
+            claim_wallet_owner,
+            set_wallet_device_blocked,
+            apply_server_wallet_snapshot,
+            sync_server_wallet_inventory,
+            set_wallet_offline_allowance,
+            queue_balance_coin_exchange,
+            cancel_pending_wallet_exchange,
+            refund_pending_wallet_purchase,
+            spend_balance_coins_offline,
             delete_local_data,
             export_local_data,
             hide_to_tray,
             quit_app,
       play_focus_alarm,
+            write_diagnostic_log,
+            read_diagnostic_log,
+            clear_diagnostic_log,
 ])
-        .run(tauri::generate_context!())
-        .expect("error while running Liba Bilancia");
+        .build(tauri::generate_context!())
+        .expect("error while building Liba Bilancia")
+        .run(|app_handle, event| {
+            if let tauri::RunEvent::Exit = event {
+                if let Ok(data_dir) = app_handle.path().app_data_dir() {
+                    let diagnostics_path = data_dir.join("diagnostics.log");
+                    let _ = append_diagnostics_line(
+                        &diagnostics_path,
+                        &format!("{} | app.session_exit_clean | process_exit", Utc::now().to_rfc3339()),
+                    );
+                    let _ = fs::remove_file(data_dir.join("session.active"));
+                }
+            }
+        });
 }

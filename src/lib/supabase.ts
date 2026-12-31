@@ -25,6 +25,244 @@ export const supabase: SupabaseClient | null = supabaseConfigured
     })
   : null;
 
+
+export type ServerWalletState = {
+  account_balance: number;
+  wallet_version: number;
+  device_reserved_remaining: number;
+};
+
+export type LegacyWalletImportStatus = {
+  imported: boolean;
+  imported_at: string | null;
+  imported_device_id: string | null;
+  imported_amount: number | null;
+  account_balance: number;
+  wallet_version: number;
+};
+
+export type LegacyWalletImportResult = {
+  applied: boolean;
+  account_balance: number;
+  wallet_version: number;
+  imported_device_id: string;
+  imported_amount: number;
+};
+
+const WALLET_DEVICE_STORAGE_KEY = 'liba-bilancia:activity-reward-device:v1';
+
+export function getWalletDeviceId(): string {
+  const existing = localStorage.getItem(WALLET_DEVICE_STORAGE_KEY);
+  if (existing) return existing;
+  const created = typeof crypto.randomUUID === 'function'
+    ? crypto.randomUUID()
+    : Array.from(crypto.getRandomValues(new Uint8Array(16)), value => value.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem(WALLET_DEVICE_STORAGE_KEY, created);
+  return created;
+}
+
+export async function registerWalletDevice(deviceLabel = 'Liba Bilancia desktop'): Promise<void> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { error } = await supabase.rpc('wallet_register_device', {
+    p_device_id: getWalletDeviceId(),
+    p_device_label: deviceLabel.slice(0, 80),
+  });
+  if (error) throw error;
+}
+
+export async function getServerWalletState(): Promise<ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_get_state', {
+    p_device_id: getWalletDeviceId(),
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row || typeof row.account_balance !== 'number' && typeof row.account_balance !== 'string') {
+    throw new Error('The server returned an invalid wallet state.');
+  }
+  return {
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function getLegacyWalletImportStatus(): Promise<LegacyWalletImportStatus | null> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_get_legacy_import_status', {
+    p_device_id: getWalletDeviceId(),
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) return null;
+  return {
+    imported: Boolean(row.imported),
+    imported_at: row.imported_at ? String(row.imported_at) : null,
+    imported_device_id: row.imported_device_id ? String(row.imported_device_id) : null,
+    imported_amount: row.imported_amount == null ? null : Number(row.imported_amount),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+  };
+}
+
+export async function importLegacyWalletBalance(amount: number, importId: string): Promise<LegacyWalletImportResult> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!Number.isSafeInteger(amount) || amount < 0 || amount > 2_000_000_000) {
+    throw new Error('The saved Balance Coin total is invalid.');
+  }
+  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(importId)) {
+    throw new Error('Could not verify this wallet import. Please try again.');
+  }
+  const { data, error } = await supabase.rpc('wallet_import_legacy_balance', {
+    p_device_id: getWalletDeviceId(),
+    p_amount: amount,
+    p_import_id: importId,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the wallet import result.');
+  return {
+    applied: Boolean(row.applied),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    imported_device_id: String(row.imported_device_id),
+    imported_amount: Number(row.imported_amount),
+  };
+}
+
+export async function syncDeliveredSeasonRewardGrants(): Promise<{
+  credited_count: number;
+  credited_coins: number;
+  credited_points: number;
+  account_balance: number;
+  wallet_version: number;
+}> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_sync_delivered_reward_grants_v2');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the season reward wallet sync result.');
+  return {
+    credited_count: Number(row.credited_count),
+    credited_coins: Number(row.credited_coins),
+    credited_points: Number(row.credited_points),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+  };
+}
+
+export async function syncDeliveredActivityRewardCredits(): Promise<{ credited_count: number; account_balance: number; wallet_version: number }> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_sync_delivered_activity_rewards');
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the activity reward wallet sync result.');
+  return {
+    credited_count: Number(row.credited_count),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+  };
+}
+
+export async function reserveOfflineWalletAllowance(amount: number): Promise<ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_reserve_offline_allowance', {
+    p_device_id: getWalletDeviceId(),
+    p_amount: amount,
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the offline allowance.');
+  return {
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function applyOfflineWalletCredit(input: {
+  transactionId: string;
+  amount: number;
+  sourceType: 'focus_session' | 'wellbeing_completion' | 'challenge_reward';
+  sourceId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ applied: boolean } & ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_apply_offline_credit', {
+    p_device_id: getWalletDeviceId(),
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the offline credit result.');
+  return {
+    applied: Boolean(row.applied),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function applyOfflineWalletSpend(input: {
+  transactionId: string;
+  amount: number;
+  sourceType: string;
+  sourceId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ applied: boolean; already_owned: boolean } & ServerWalletState> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_apply_offline_spend', {
+    p_device_id: getWalletDeviceId(),
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the offline spend result.');
+  return {
+    applied: Boolean(row.applied),
+    already_owned: Boolean(row.already_owned),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    device_reserved_remaining: Number(row.device_reserved_remaining),
+  };
+}
+
+export async function spendServerWalletOnline(input: {
+  transactionId: string;
+  amount: number;
+  sourceType: string;
+  sourceId: string;
+  metadata?: Record<string, unknown>;
+}): Promise<{ applied: boolean; already_owned: boolean; account_balance: number; wallet_version: number; unreserved_balance: number }> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_spend_online', {
+    p_device_id: getWalletDeviceId(),
+    p_transaction_id: input.transactionId,
+    p_amount: input.amount,
+    p_source_type: input.sourceType,
+    p_source_id: input.sourceId,
+    p_metadata: input.metadata ?? {},
+  });
+  if (error) throw error;
+  const row = Array.isArray(data) ? data[0] : data;
+  if (!row) throw new Error('The server did not return the online spend result.');
+  return {
+    applied: Boolean(row.applied),
+    already_owned: Boolean(row.already_owned),
+    account_balance: Number(row.account_balance),
+    wallet_version: Number(row.wallet_version),
+    unreserved_balance: Number(row.unreserved_balance ?? 0),
+  };
+}
+
 const AUTH_REDIRECT_URL = 'digitalbalance://auth/callback';
 
 export async function signInWithAzure() {
@@ -286,12 +524,14 @@ export async function updateProfileUsername(username: string) {
 }
 
 
-export const CURRENT_SEASON_ID = 'season-01-first-light';
-export const CURRENT_SEASON_GOAL = 6000;
+export const CURRENT_SEASON_ID = 'season-02-second-light';
+export const CURRENT_SEASON_GOAL = 7000;
+export const FIRST_LIGHT_SEASON_ID = 'season-01-first-light';
+export const FIRST_LIGHT_GOAL = 6000;
 export const CURRENT_SEASON_FINALE_COINS = 5000;
 
 export type SeasonProgress = { points: number; rewardClaimed: boolean };
-export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
+async function fetchSeasonProgressForId(seasonId: string): Promise<SeasonProgress> {
   if (!supabase) return { points: 0, rewardClaimed: false };
   const { data: auth, error: authError } = await supabase.auth.getUser();
   if (authError) throw authError;
@@ -300,7 +540,7 @@ export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
     .from('season_progress')
     .select('season_points, reward_claimed')
     .eq('user_id', auth.user.id)
-    .eq('season_id', CURRENT_SEASON_ID)
+    .eq('season_id', seasonId)
     .maybeSingle();
   if (error) throw error;
   return {
@@ -309,9 +549,19 @@ export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
   };
 }
 
+export async function fetchCurrentSeasonProgress(): Promise<SeasonProgress> {
+  return fetchSeasonProgressForId(CURRENT_SEASON_ID);
+}
+
+export async function fetchFirstLightProgress(): Promise<SeasonProgress> {
+  return fetchSeasonProgressForId(FIRST_LIGHT_SEASON_ID);
+}
+
 export async function claimCurrentSeasonReward(): Promise<{ claimed: boolean; alreadyClaimed: boolean; coins: number }> {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  const { data, error } = await supabase.rpc('claim_season_reward', { p_season_id: CURRENT_SEASON_ID });
+  // The 6,000-point milestone is permanently tied to Season 01, even after
+  // Second Light becomes the active season.
+  const { data, error } = await supabase.rpc('claim_season_reward_with_wallet', { p_season_id: FIRST_LIGHT_SEASON_ID });
   if (error) throw error;
   const result = (data ?? {}) as Record<string, unknown>;
   return {
@@ -321,10 +571,115 @@ export async function claimCurrentSeasonReward(): Promise<{ claimed: boolean; al
   };
 }
 
-export type ActivityRewardResult = { points: number; coins: number; claimed: boolean };
+export type ActivityRewardResult = { points: number; coins: number; claimed: boolean; alreadyClaimed: boolean; seasonPointsAwarded: boolean };
+export async function syncActivityRewardSettings(dailyFocusTargetMinutes: number, timezone: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const target = Math.max(5, Math.min(600, Math.round(dailyFocusTargetMinutes)));
+  const { error } = await supabase.rpc('sync_activity_reward_settings', {
+    p_daily_focus_target_minutes: target,
+    p_timezone: timezone || 'UTC',
+  });
+  if (error) throw error;
+}
+
+export async function setDailyFocusRewardTarget(dailyFocusTargetMinutes: number, timezone: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const target = Math.max(5, Math.min(600, Math.round(dailyFocusTargetMinutes)));
+  const { error } = await supabase.rpc('set_daily_focus_reward_target', {
+    p_daily_focus_target_minutes: target,
+    p_timezone: timezone || 'UTC',
+  });
+  if (error) throw error;
+}
+
+
+export type ActivityRewardGrant = { grant_id: string; action: string; amount: number };
+
+export type SeasonWalletRewardGrant = { grant_id: string; kind: string; amount: number; leaderboard_points: number };
+
+export async function reserveSeasonWalletRewardGrants(deviceId: string): Promise<SeasonWalletRewardGrant[]> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('reserve_reward_grants_with_points', { p_device: deviceId });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
+    grant_id: String(row.grant_id),
+    kind: String(row.kind),
+    amount: Number(row.amount),
+    leaderboard_points: Number(row.leaderboard_points ?? 0),
+  }));
+}
+
+export async function commitSeasonWalletRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('commit_reward_delivery', {
+    p_grant: grantId,
+    p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function confirmSeasonWalletRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('confirm_reward_delivery', {
+    p_grant: grantId,
+    p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function reserveActivityRewardGrants(deviceId: string): Promise<ActivityRewardGrant[]> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('reserve_activity_reward_grants', { p_device: deviceId });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []) as ActivityRewardGrant[];
+}
+
+export async function commitActivityRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('commit_activity_reward_delivery', {
+    p_grant: grantId, p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function confirmActivityRewardDelivery(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('confirm_activity_reward_delivery', {
+    p_grant: grantId, p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
+
+export type ActivityRewardNotification = { grant_id: string; action: string; points: number; coins: number; season_points_awarded: boolean };
+
+export async function reserveActivityRewardNotifications(deviceId: string): Promise<ActivityRewardNotification[]> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('reserve_activity_reward_notifications', { p_device: deviceId });
+  if (error) throw error;
+  return (Array.isArray(data) ? data : []).map((row: Record<string, unknown>) => ({
+    grant_id: String(row.grant_id),
+    action: String(row.action),
+    points: Number(row.points ?? 0),
+    coins: Number(row.coins ?? 0),
+    season_points_awarded: row.season_points_awarded === true,
+  }));
+}
+
+export async function markActivityRewardNotificationSent(grantId: string, deviceId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('mark_activity_reward_notification_sent', {
+    p_grant: grantId, p_device: deviceId,
+  });
+  if (error) throw error;
+  return data === true;
+}
 
 export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus_goal' | 'three_focus_sessions' | 'weekly_consistency'): Promise<ActivityRewardResult> {
-  if (!supabase) return { points: 0, coins: 0, claimed: false };
+  if (!supabase) return { points: 0, coins: 0, claimed: false, alreadyClaimed: false, seasonPointsAwarded: false };
   const { data, error } = await supabase.rpc('claim_activity_reward', { p_action: action });
   if (error) throw error;
   const row = (data ?? {}) as Record<string, unknown>;
@@ -332,6 +687,8 @@ export async function claimActivityReward(action: 'daily_checkin' | 'daily_focus
     points: Number(row.points ?? 0),
     coins: Number(row.coins ?? 0),
     claimed: Boolean(row.claimed),
+    alreadyClaimed: Boolean(row.already_claimed),
+    seasonPointsAwarded: row.season_points_awarded === true,
   };
   return result;
 }
@@ -415,20 +772,60 @@ export async function fetchLeaderboard() {
     avatar_url: await signedAvatarUrl(row.avatar_path),
   })));
 }
-export async function syncOfflineFocusPoints(eventId: string, minutes: number, mode: 'Casual' | 'Smart' | 'Deep Focus', createdAt: string) {
+// Leaderboard points are awarded only from server-timed Focus sessions.
+// Offline Focus remains available locally, but cannot mint leaderboard points.
+export async function startVerifiedFocusSession(mode: 'Casual' | 'Smart' | 'Deep Focus', plannedMinutes: number) {
   if (!supabase) throw new Error('Supabase is not configured yet.');
-  if (!eventId || eventId.length > 100 || !Number.isFinite(minutes) || minutes < 5 || !Number.isFinite(Date.parse(createdAt))) {
-    throw new Error('Could not verify this offline Focus session.');
-  }
   const safeMode = mode === 'Casual' || mode === 'Deep Focus' ? mode : 'Smart';
-  const { data, error } = await supabase.rpc('sync_offline_focus_points_v2', {
-    p_event_id: eventId,
-    p_minutes: Math.max(5, Math.min(480, Math.round(minutes))),
+  const safeMinutes = Math.max(5, Math.min(480, Math.round(plannedMinutes)));
+  const { data, error } = await supabase.rpc('start_verified_focus_session', {
     p_mode: safeMode,
-    p_created_at: createdAt,
+    p_planned_minutes: safeMinutes,
   });
   if (error) throw error;
-  return { points: Number(data ?? 0) };
+  if (typeof data !== 'string' || !data) throw new Error('The server did not create a verified Focus session.');
+  return data;
+}
+
+export async function heartbeatVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('heartbeat_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function pauseVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('pause_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function resumeVerifiedFocusSession(sessionId: string): Promise<{ resumed: boolean; remainingSeconds: number | null }> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('resume_verified_focus_session_with_time', { p_session_id: sessionId });
+  if (error) throw error;
+  const result = (data ?? {}) as Record<string, unknown>;
+  return {
+    resumed: result.resumed === true,
+    remainingSeconds: typeof result.remaining_seconds === 'number'
+      ? Math.max(0, Math.floor(result.remaining_seconds))
+      : null,
+  };
+}
+
+export async function completeVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('complete_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return Number(data ?? 0);
+}
+
+export async function cancelVerifiedFocusSession(sessionId: string) {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('cancel_verified_focus_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
 }
 
 
@@ -452,4 +849,109 @@ export async function submitFeedback(category: FeedbackCategory, message: string
   if (error) throw error;
   if (!data?.ok) throw new Error('Feedback could not be submitted.');
   return data;
+}
+
+export type WalletPurchaseInventoryItem = {
+  source_type: string;
+  source_id: string;
+  purchase_scope: string;
+  price: number;
+  purchased_at: string;
+};
+
+export async function getWalletPurchaseInventory(): Promise<WalletPurchaseInventoryItem[]> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('wallet_get_purchase_inventory', {
+    p_device_id: getWalletDeviceId(),
+  });
+  if (error) throw error;
+  if (!Array.isArray(data)) return [];
+  return data.map((row: Record<string, unknown>) => ({
+    source_type: String(row.source_type ?? ''),
+    source_id: String(row.source_id ?? ''),
+    purchase_scope: String(row.purchase_scope ?? ''),
+    price: Number(row.price ?? 0),
+    purchased_at: String(row.purchased_at ?? ''),
+  }));
+}
+
+
+export type ChallengePointClaimResult = {
+  eligible: boolean;
+  claimed: boolean;
+  alreadyClaimed: boolean;
+  points: number;
+  seasonPointsAwarded: boolean;
+};
+
+export async function claimChallengePoints(challengeType: string): Promise<ChallengePointClaimResult> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data: auth, error: authError } = await supabase.auth.getUser();
+  if (authError) throw authError;
+  if (!auth.user) throw new Error('Sign in to claim leaderboard points.');
+  const { data, error } = await supabase.rpc('claim_challenge_points', {
+    p_challenge_type: challengeType,
+  });
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    eligible: row.eligible === true,
+    claimed: row.claimed === true,
+    alreadyClaimed: row.already_claimed === true,
+    points: Number(row.points ?? 0),
+    seasonPointsAwarded: row.season_points_awarded === true,
+  };
+}
+
+export type WellbeingPointResult = {
+  completed: boolean;
+  alreadyCompleted: boolean;
+  points: number;
+  remainingSeconds: number;
+  seasonPointsAwarded: boolean;
+};
+
+export async function startWellbeingPointSession(activityId: string): Promise<string> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('start_wellbeing_point_session', {
+    p_activity_id: activityId,
+  });
+  if (error) throw error;
+  if (typeof data !== 'string' || !data) throw new Error('The server did not create a wellbeing session.');
+  return data;
+}
+
+export async function pauseWellbeingPointSession(sessionId: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('pause_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function resumeWellbeingPointSession(sessionId: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('resume_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function cancelWellbeingPointSession(sessionId: string): Promise<boolean> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('cancel_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function completeWellbeingPointSession(sessionId: string): Promise<WellbeingPointResult> {
+  if (!supabase) throw new Error('Supabase is not configured yet.');
+  const { data, error } = await supabase.rpc('complete_wellbeing_point_session', { p_session_id: sessionId });
+  if (error) throw error;
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    completed: row.completed === true,
+    alreadyCompleted: row.already_completed === true,
+    points: Number(row.points ?? 0),
+    remainingSeconds: Number(row.remaining_seconds ?? 0),
+    seasonPointsAwarded: row.season_points_awarded === true,
+  };
 }
