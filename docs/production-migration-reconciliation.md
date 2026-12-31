@@ -518,7 +518,7 @@ The Supabase migration-history API was queried again on 2026-12-31:
 20261226152325 season1_wrapped_data
 ```
 
-**Testing — 57 entries**
+**Testing — 61 entries**
 
 Testing contains the previously recorded Season 1 baseline, verified Focus, activity-reward, wallet, and compatibility chains, plus the later Focus resume, Second Light, dual-currency transition gift, multi-season Wrapped archive, season-scoped summaries, Challenge/Wellbeing scoring and award-status, legacy reward retirement, and persisted activity-award-status entries. Its applied versions differ from repository filenames in multiple cases. The two Testing-only profile RLS/access entries are not candidates for automatic Production promotion.
 
@@ -921,3 +921,16 @@ Production also has explicit `anon` grants on the notification read/dismiss RPCs
 The current app source calls `claim_season_reward_with_wallet(text)`. Production still has authenticated access to the legacy `claim_season_reward(text)`, while Testing has retired that legacy RPC. Treat this as a client-version cutover requirement and reconcile existing First Light claims before retiring the Production compatibility path.
 
 **Corrected Testing-vs-Production interpretation:** Testing is not the final-schema authority. Its offline Focus points constraint is older than Production, while several newer features are Testing-only and some inbox/presence objects exist only in Production. Release planning must use the per-object final-state matrix, not a blanket "promote Testing" model.
+
+
+### Final ACL recheck — supersedes earlier intermediate Testing notes
+
+A fresh read-only ACL query after the full Testing migration sequence confirms the current final state:
+- Testing `award_focus_points(integer)`: no EXECUTE for `anon`, `authenticated`, or `PUBLIC`.
+- Testing `sync_offline_focus_points(text,integer,timestamptz)` and `sync_offline_focus_points_v2(text,integer,text,timestamptz)`: no EXECUTE for `anon`, `authenticated`, or `PUBLIC`.
+- Testing verified Focus pause/resume functions: authenticated EXECUTE remains enabled.
+- Production still explicitly grants both `anon` and `authenticated` on `sync_offline_focus_points_v2`; it also explicitly grants anon on the three notification state RPCs and the online-status setter.
+
+This **supersedes the earlier intermediate note** that Testing still allowed authenticated execution on `award_focus_points(integer)`. The current Testing final ACL is correctly revoked; the current Production ACL is not.
+
+The final source mapping is in `docs/production-migration-source-manifest.md`. The Git blob SHA pins each candidate SQL file, but the Supabase migration ledger does not store executed SQL checksums. Exact historical byte identity cannot be established from migration history alone.
