@@ -740,6 +740,10 @@ const NOTIFICATION_STORAGE_KEY = 'liba-bilancia-notification-inbox-v3';
 const RELEASE_NOTE_SEEN_PREFIX = 'liba-bilancia-release-note-seen-v1';
 
 const RELEASE_NOTES: Record<string, { title: string; body: string }> = {
+  '2.0.0': {
+    title: 'A new chapter begins — Liba Bilancia 2.0.0',
+    body: 'Liba Bilancia 2.0.0 brings the Season Archive, so you can revisit previous season Wrapped experiences, plus the launch of Second Light with its own season progress. This release also improves wallet reliability, verified Focus recovery, reward delivery and leaderboard point refreshing. Update to the latest version and open the app to explore what is new.',
+  },
   '1.9.0': {
     title: 'Meet your new Profile — Liba Bilancia 1.9.0',
     body: 'Your top avatar now opens a full Profile hub for your identity and progress: avatar/frame, username, rank, Season progress, milestones, achievements and equipped cosmetics. Verified accounts and progression crests are now separate, and Focus resume + account security have also been tightened up.',
