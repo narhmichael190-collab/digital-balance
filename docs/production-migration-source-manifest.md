@@ -5,9 +5,9 @@
 **Snapshot date:** 2026-12-31  
 **Production project:** `aetmdiajbxsjbhvgxtva` (read-only inspection)  
 **Testing project:** `qogmalgpvvrhmxpyplhb` (read-only inspection)  
-**Source SQL files:** 68  
-**Production migration-history rows:** 13  
-**Testing migration-history rows:** 61
+**Source SQL files:** 70  
+**Production migration-history rows:** 56  
+**Testing migration-history rows:** 63
 
 ## Important integrity limitation
 
@@ -81,9 +81,12 @@ The SHA column is the Git blob SHA for the exact SQL file currently present on t
 | `20261230235000_retire_legacy_season_reward_rpcs.sql` | `dc13db71ec02b295e360794fcc829a47fe4fd71a` | — | `20261230165404 retire_legacy_season_reward_rpcs` | Testing only; candidate after dependency and final-definition review |
 | `20261230235500_persist_activity_reward_season_status.sql` | `2faaad2c6d65ec9968fa754d2d739530c3aa2ff6` | — | `20261230182808 persist_activity_reward_season_status` | Testing only; candidate after dependency and final-definition review |
 | `20261231150000_restore_profile_verification_sync.sql` | `7a8462e891a9055e2347d597521e0f130fdf3227` | — | — | New candidate repair for missing Testing Auth trigger; not applied; verify function/trigger after approved Testing apply and recheck Production cutover state. |
-| `20261231160000_restore_legacy_season_claim_compatibility.sql` | `7affdb6de7b5aa0515724e0568b51d551260c094` | — | — | New candidate compatibility repair; follows legacy RPC retirement and restores authenticated-only access to the legacy First Light claim for older clients. Not applied to either database. |
+| `20261231160000_restore_legacy_season_claim_compatibility.sql` | `7affdb6de7b5aa0515724e0568b51d551260c094` | `20261231134011 first_light_wallet_rewards_cutover` (atomic bundle) | — | Applied atomically with the finale trigger, wallet-aware claim, dual-currency gift, and legacy RPC retirement; restores authenticated-only legacy claim compatibility. |
 | `LEADERBOARD-ONLINE-VISIBILITY.sql` | `cd2cdd2d1d06aa15528b81997efc9279f599a560` | `20261207190947 add_leaderboard_online_visibility` | — | Production ledger recorded; do not replay without live drift proof; Production ledger alias; Testing live columns exist, but complete object equivalence unverified. |
 | `notification_presence_rpc_v2.sql` | `63d306cd03e8e9df7a562933a930bbbedc26a556` | `20261207194256 notification_presence_rpc_v2` | — | Production ledger recorded; do not replay without live drift proof; Production ledger present; corresponding RPCs absent in Testing live catalog. |
+
+| `20261231170000_fix_activity_reward_notification_receipts.sql` | `02938d2d8dfd3612e247273df5068e39d121c1fb` | `20261231134149 fix_activity_reward_notification_receipts` | — | Applied to Production; preserves the five-column reward-notification RPC return type while adding missing receipt columns and acknowledgement RPC. |
+| `20261231190000_pin_profile_rpc_search_paths.sql` | `741093c8569907d32ddccb7d5876ebe4c99a8a70` | `20261231134246 pin_profile_rpc_search_paths` | `20261231134248 pin_profile_rpc_search_paths` | Applied to Production and Testing; pins `ensure_profile` and `set_profile_online_status` to an empty search path. |
 
 ## Production history entries without an exact source filename match
 
@@ -166,3 +169,21 @@ Production `claim_season_reward(text)` remains authenticated-executable and reta
 
 
 | `20261231130000_harden_profile_helper_rpc_permissions.sql` | `12425e2b1ceadb23dbdb5bc86552c87221eee487` | Candidate hardening for legacy helpers present in Production | Safely skips absent helpers in Testing | Guarded with `to_regprocedure`; not applied. |
+
+
+## Production application mapping — 2026-12-31
+
+The Production migration ledger now contains 56 entries (Testing: 63). The 43 entries added during the approved cutover are recorded in chronological order under these names:
+
+- `20261231133735`–`20261231133739`: legacy Focus/exchange RPC revocations, profile-helper ACL hardening, and profile-verification trigger repair.
+- `20261231133823`–`20261231133834`: wallet foundation, device-scoped state, online spend, legacy import, import status, offline credit, first-device import.
+- `20261231133854`–`20261231133937`: verified Focus, activity reward claims/retry/event-time handling, daily target snapshot/locking/explicit-target semantics.
+- `20261231133939`–`20261231133953`: wallet activity-credit sync, purchase catalogue/receipt reconciliation, Challenge/Wellbeing points and status.
+- `20261231134011`: atomic First Light wallet-reward cutover composed from the five source migrations listed in the reconciliation record.
+- `20261231134015`–`20261231134019`: exchange debit and wallet import/reward-delivery serialization.
+- `20261231134028`–`20261231134045`: Focus recovery, own-season progress read, activity Season Points status, legacy search-path hardening, RLS policy optimization, multi-season Wrapped and persistent reward status.
+- `20261231134117`–`20261231134119`: stale Focus recovery and 24-hour pause expiry.
+- `20261231134149`–`20261231134204`: reward notification receipt compatibility repair and notification delivery-state handling.
+- `20261231134246`: profile RPC search-path hardening.
+
+The exact ledger rows are in the live Supabase migration history. These deployment timestamps are not the original repository migration filenames. Do not replay the component migrations individually into Production; use the recorded final-state mapping and the source files as audit provenance. The Second Light activation migration remains unapplied.
