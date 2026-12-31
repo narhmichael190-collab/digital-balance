@@ -1,0 +1,66 @@
+name: Scheduled Liba Bilancia v2.0.0 Release
+
+on:
+  schedule:
+    # 9:00 PM Ghana time (UTC) on 31 December 2026.
+    - cron: "0 21 31 12 *"
+
+permissions:
+  contents: write
+  actions: write
+
+concurrency:
+  group: scheduled-liba-bilancia-v2-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+      VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Verify release window, version, and required secrets
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$(date -u +%F)" != "2026-12-31" ]]; then
+            echo "This one-time release schedule is valid only on 2026-12-31 UTC."
+            exit 1
+          fi
+          node -e "if (require('./package.json').version !== '2.0.0') process.exit(1)"
+          node -e "if (require('./src-tauri/tauri.conf.json').version !== '2.0.0') process.exit(1)"
+          grep -Eq '^version = "2\\.0\\.0"$' src-tauri/Cargo.toml
+          grep -A2 -E '^name = "digital-balance"$' src-tauri/Cargo.lock | grep -q '^version = "2\\.0\\.0"$'
+          [[ -n "$TAURI_SIGNING_PRIVATE_KEY" ]] || { echo "Missing TAURI_SIGNING_PRIVATE_KEY repository secret."; exit 1; }
+          [[ -n "$VITE_SUPABASE_URL" ]] || { echo "Missing VITE_SUPABASE_URL repository secret."; exit 1; }
+          [[ -n "$VITE_SUPABASE_PUBLISHABLE_KEY" ]] || { echo "Missing VITE_SUPABASE_PUBLISHABLE_KEY repository secret."; exit 1; }
+          if git ls-remote --exit-code --tags origin refs/tags/v2.0.0 >/dev/null 2>&1; then
+            echo "Tag v2.0.0 already exists; refusing to overwrite or republish it."
+            exit 1
+          fi
+
+      - name: Create and push immutable release tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a v2.0.0 -m "Liba Bilancia v2.0.0"
+          git push origin refs/tags/v2.0.0
+
+      - name: Start the release build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --method POST "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/dispatches" \
+            -f ref=main \
+            -f inputs[tag]=v2.0.0
