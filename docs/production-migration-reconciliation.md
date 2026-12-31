@@ -959,3 +959,8 @@ Candidate repair added: `20261231150000_restore_profile_verification_sync.sql`. 
 ## Candidate source inventory refresh — 2026-12-31
 
 The candidate source inventory now contains **66 SQL files**. The new `20261231150000_restore_profile_verification_sync.sql` is recorded in `docs/production-migration-source-manifest.md` with its exact Git blob SHA and an unapplied disposition. This does not change either database or the Production release gate.
+
+
+### Optional legacy profile helpers — migration portability fix
+
+A live Testing catalog check found neither `public.ensure_profile(text)` nor `public.handle_new_user()`, while Production contains both. The original permissions-only migration called `REVOKE`/`GRANT` on these signatures unconditionally, which would abort when applied to Testing. The candidate migration now wraps each permission change in a `to_regprocedure(...)` existence check. This preserves the Production hardening and safely skips absent legacy helpers in Testing. The updated SQL blob is recorded in the source manifest. No database was changed.
