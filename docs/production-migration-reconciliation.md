@@ -116,6 +116,12 @@ It deliberately leaves `authenticated` execution intact for those four app-facin
 
 The function bodies for `ensure_profile` and `set_profile_online_status` check `auth.uid()`, but they should still not be exposed to anonymous callers.
 
+A separate candidate migration, `20261231130000_harden_profile_helper_rpc_permissions.sql`, now:
+- Revokes `PUBLIC` and `anon` execution on `ensure_profile(text)`, while explicitly retaining `authenticated` execution for compatibility.
+- Revokes API-role execution on trigger-only `handle_new_user()`; the existing `auth.users` trigger remains the intended invocation path.
+
+The current candidate desktop client contains no direct `ensure_profile` or `handle_new_user` RPC call. These permission changes remain unapplied and must be included in the same reviewed Production cutover after confirming the live trigger/function definitions.
+
 ### Testing
 
 Latest advisor results observed 2026-12-29:
