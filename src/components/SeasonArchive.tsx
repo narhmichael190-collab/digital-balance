@@ -26,6 +26,13 @@ function useSeasonSlot() {
   return slot;
 }
 
+function seasonHeading(row: Row) {
+  const match = row.season_id.match(/^season-(\\d+)-/i);
+  if (match) return `Season ${Number(match[1])} Wrapped`;
+  if (row.season_id.startsWith('qa-')) return 'Wrapped Preview';
+  return `${row.season_name} Wrapped`;
+}
+
 // onPlay opens that season's Wrapped and resolves false if it is not ready.
 export default function SeasonArchive({ onPlay }: { onPlay: (seasonId: string) => Promise<boolean> }) {
   const slot = useSeasonSlot();
@@ -85,14 +92,27 @@ export default function SeasonArchive({ onPlay }: { onPlay: (seasonId: string) =
           {list.status === 'error' && <div className="sa-state" role="alert"><p>Your archive could not be loaded.</p><button onClick={() => void fetchRows()}>Try again</button></div>}
           {list.status === 'ready' && !list.rows.length && <p className="sa-state">No finished seasons yet. Your first Wrapped will appear here once a season is finalised.</p>}
           {problem && <p className="sa-state" role="alert">{problem}</p>}
-          {list.status === 'ready' && <div className="sa-grid">{list.rows.map(row =>
-            <article key={row.season_id} className="sa-card">
-              <em className={row.seen ? '' : 'is-new'}>{row.seen ? 'Viewed' : 'New'}</em>
-              <h3>{row.season_name}</h3>
-              <strong>{row.points.toLocaleString()}<small> points</small></strong>
-              <p>Rank #{row.rank} of {row.players}{row.points >= row.goal ? ' · Goal reached' : ''}</p>
-              <button disabled={Boolean(busy)} onClick={() => void play(row.season_id)}>{busy === row.season_id ? 'Opening…' : row.seen ? '↻ Replay' : 'View Wrapped →'}</button>
-            </article>)}
+          {list.status === 'ready' && !!list.rows.length && <div className="sa-collection">
+            <div className="sa-collection-head"><span>YOUR SEASONS</span><span>{list.rows.length} {list.rows.length === 1 ? 'STORY' : 'STORIES'}</span></div>
+            <div className="sa-grid">{list.rows.map((row, index) =>
+              <article key={row.season_id} className="sa-card" style={{ '--sa-index': index } as React.CSSProperties}>
+                <div className="sa-card-top">
+                  <div className="sa-card-heading">
+                    <span className="sa-season-number">{seasonHeading(row)}</span>
+                    <h3>{row.season_name}</h3>
+                  </div>
+                  <span className={`sa-status ${row.seen ? 'is-viewed' : 'is-new'}`}><i aria-hidden="true">{row.seen ? '✓' : '✦'}</i>{row.seen ? 'Viewed' : 'New'}</span>
+                </div>
+                <div className="sa-card-bottom">
+                  <div className="sa-card-stats">
+                    <strong>{row.points.toLocaleString()}<small> points</small></strong>
+                    <p>Rank <b>#{row.rank}</b> of {row.players}{row.points >= row.goal ? <span className="sa-goal"> · Goal reached</span> : null}</p>
+                  </div>
+                  <button disabled={Boolean(busy)} onClick={() => void play(row.season_id)}>{busy === row.season_id ? 'Opening…' : row.seen ? '↻ Replay' : 'View Wrapped →'}</button>
+                </div>
+              </article>)}
+            </div>
+            <p className="sa-footnote">Every season stays here. Scroll back anytime to relive the journey.</p>
           </div>}
         </div>
       </div>, document.body)}
