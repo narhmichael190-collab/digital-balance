@@ -4,6 +4,7 @@ on:
   schedule:
     # Temporary recovery trigger: run every 5 minutes on 31 December 2026 UTC.
     - cron: "*/5 * 31 12 *"
+  workflow_dispatch:
 
 permissions:
   contents: write
