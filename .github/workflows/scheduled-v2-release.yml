@@ -2,8 +2,8 @@ name: Scheduled Liba Bilancia v2.0.0 Release
 
 on:
   schedule:
-    # 9:00 PM Ghana time (UTC) on 31 December 2026.
-    - cron: "0 21 31 12 *"
+    # Recovery trigger: 9:40 PM Ghana time (UTC) on 31 December 2026.
+    - cron: "40 21 31 12 *"
 
 permissions:
   contents: write
