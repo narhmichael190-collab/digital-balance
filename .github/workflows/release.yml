@@ -63,7 +63,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ inputs.tag || github.ref_name }}
-          releaseName: Liba Bilancia ${{ github.ref_name }}
+          releaseName: Liba Bilancia ${{ inputs.tag || github.ref_name }}
           releaseBody: Automated Liba Bilancia release.
           releaseDraft: false
           prerelease: false
