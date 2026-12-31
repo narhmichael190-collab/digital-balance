@@ -1461,10 +1461,10 @@ function App() {
   useEffect(() => { focusAppsRef.current = focusApps; }, [focusApps]);
   useEffect(() => { if (data?.settings.mode) focusModeRef.current = data.settings.mode; }, [data?.settings.mode]);
 
-  function saveFocusDraft() {
+  function saveFocusDraft(remainingOverride?: number) {
     const owner = user?.id ?? offlineProfile?.id ?? 'local-device';
     const minutes = Math.max(5, Math.min(480, Math.floor(focusMinutesRef.current)));
-    let remaining = Math.max(0, Math.min(minutes * 60, Math.floor(focusRemainingRef.current)));
+    let remaining = Math.max(0, Math.min(minutes * 60, Math.floor(remainingOverride ?? focusRemainingRef.current)));
     if (focusRunningRef.current && focusEndAtRef.current) {
       remaining = Math.max(0, Math.ceil((focusEndAtRef.current - Date.now()) / 1000));
     }
@@ -3427,33 +3427,48 @@ function App() {
         ? `+${result.coins} Balance Coins`
         : 'No Balance Coins were added because this device wallet belongs to another account';
       let cloudMessage = `${coinMessage}.`;
+      let verificationPending = false;
       const verifiedSessionId = verifiedFocusSessionIdRef.current;
-      verifiedFocusSessionIdRef.current = null;
       if (verifiedSessionId && user && supabase) {
         try {
           const awardedPoints = await completeVerifiedFocusSession(verifiedSessionId);
           if (awardedPoints > 0) {
+            verifiedFocusSessionIdRef.current = null;
             applyLeaderboardPointsDelta(awardedPoints);
             nextData = await claimProgressRewards(nextData);
             await refreshSeasonProgress();
             void refreshLeaderboard();
             cloudMessage = `${coinMessage} and +${awardedPoints} verified leaderboard points secured.`;
           } else {
-            cloudMessage = `${coinMessage}. This session could not be verified for leaderboard points.`;
+            // A zero result can mean the server safely paused a stale session.
+            // Preserve its ID so the user can resume the remaining verified time.
+            verificationPending = true;
+            setFocusRemaining(1);
+            focusCompletionLockRef.current = false;
+            saveFocusDraft(1);
+            cloudMessage = `${coinMessage}. Leaderboard points are pending verification; resume this session online to continue with server-verified time.`;
           }
         } catch (error) {
-          console.warn('Verified Focus completion failed; local Balance Coins were still saved:', error);
-          cloudMessage = `${coinMessage}. Leaderboard points were not verified because the server could not be reached.`;
+          console.warn('Verified Focus completion failed; preserving the server session for recovery:', error);
+          // Keep the server session ID and a tiny local placeholder. On the next
+          // Resume, the server supplies the authoritative remaining time. If the
+          // completion committed but its response was lost, retrying completion
+          // is idempotent and returns the points already awarded.
+          verificationPending = true;
+          setFocusRemaining(1);
+          focusCompletionLockRef.current = false;
+          saveFocusDraft(1);
+          cloudMessage = `${coinMessage}. Leaderboard points are pending server verification; resume this session online to recover it.`;
         }
       } else {
         cloudMessage = `${coinMessage}. Offline or guest sessions do not earn leaderboard points.`;
       }
       setNotice(`Focus complete — ${cloudMessage}`);
       void notifyFocusCompletion(completedMinutes, equippedFocusAlarmId);
-      setFocusCompleted(true);
-      setFocusRemaining(completedMinutes * 60);
+      setFocusCompleted(!verificationPending);
+      setFocusRemaining(verificationPending ? 1 : completedMinutes * 60);
       setData(nextData);
-      clearFocusDraft(user?.id, offlineProfile?.id);
+      if (!verificationPending) clearFocusDraft(user?.id, offlineProfile?.id);
       window.setTimeout(()=>{ setFocusCompleted(false); void restoreFocusWindow(); },3200);
     } catch(error){ console.error(error); focusCompletionLockRef.current = false; setNotice('Focus finished, but the local session could not be saved.'); await restoreFocusWindow(); }
   }
