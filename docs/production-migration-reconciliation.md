@@ -907,3 +907,17 @@ A second read-only catalog pass resolved several unmatched files beyond migratio
 The read-only function ACL check also reconfirmed: verified Focus pause/resume functions are executable by authenticated users; legacy client-asserted Focus award and offline sync functions are not executable by anon or authenticated users; both exchange overloads are authenticated-only, with the one-argument overload returning an upgrade-required error.
 
 **Revised conclusion:** Testing is not a superset of Production. In particular, the inbox and notification-presence objects recorded in Production history are missing from Testing's inspected live catalog. The earlier phrase “Testing schema is functionally populated” must not be interpreted as “Testing contains every Production object.” Any eventual release manifest must be assembled from both live environments and source, with an explicit per-object target state.
+
+
+## Additional live-state findings — 2026-12-31
+
+The source-pinned manifest is in `docs/production-migration-source-manifest.md`. New read-only checks establish two concrete differences that change deployment priority:
+
+1. **Offline Focus points limit:** Production has the intended `offline_focus_point_events_points_check` range of 1–960; Testing still has 1–120. The Production migration ledger records the limit migration, but Testing's live constraint does not match it.
+2. **Production RPC ACL exposure:** Production explicitly grants `anon` and `authenticated` EXECUTE on `sync_offline_focus_points_v2(text,integer,text,timestamptz)`. The function accepts client-supplied minutes, mode and event time. Testing revokes all client-role execution. This is a high-priority security cutover item. The candidate app calls server-verified Focus lifecycle functions; the existing final-revocation migration also disables the unsafe one-argument exchange RPC. Apply only in a coordinated client rollout, never as an isolated change while old clients may still depend on it.
+
+Production also has explicit `anon` grants on the notification read/dismiss RPCs and online-status setter, even though historical SQL uses `REVOKE ... FROM PUBLIC`. Explicit grants to `anon` must be revoked separately; revoking PUBLIC alone does not remove a direct anon ACL entry. Preserve authenticated access for these user-facing RPCs.
+
+The current app source calls `claim_season_reward_with_wallet(text)`. Production still has authenticated access to the legacy `claim_season_reward(text)`, while Testing has retired that legacy RPC. Treat this as a client-version cutover requirement and reconcile existing First Light claims before retiring the Production compatibility path.
+
+**Corrected Testing-vs-Production interpretation:** Testing is not the final-schema authority. Its offline Focus points constraint is older than Production, while several newer features are Testing-only and some inbox/presence objects exist only in Production. Release planning must use the per-object final-state matrix, not a blanket "promote Testing" model.
