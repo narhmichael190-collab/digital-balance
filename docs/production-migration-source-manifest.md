@@ -6,7 +6,7 @@
 **Production project:** `aetmdiajbxsjbhvgxtva` (read-only inspection)  
 **Testing project:** `qogmalgpvvrhmxpyplhb` (read-only inspection)  
 **Source SQL files:** 70  
-**Production migration-history rows:** 56  
+**Production migration-history rows:** 57  
 **Testing migration-history rows:** 63
 
 ## Important integrity limitation
@@ -71,7 +71,7 @@ The SHA column is the Git blob SHA for the exact SQL file currently present on t
 | `20261230170000_pin_legacy_reward_search_paths.sql` | `e7c83e1dececfa5877b2dd175add7e797be06fa6` | — | `20261230083044 pin_legacy_reward_search_paths` | Testing only; candidate after dependency and final-definition review |
 | `20261230180000_optimize_auth_rls_policy_initplans.sql` | `2d498d539c1ab948563764f0360acb71b81d0de8` | — | `20261230083602 optimize_auth_rls_policy_initplans` | Testing only; candidate after dependency and final-definition review |
 | `20261230190000_season_transition_gift_dual_currency.sql` | `7dd737080fa593dfc269869f3a9c572ce17cf86a` | — | `20261230095107 season_transition_gift_dual_currency` | Testing only; candidate after dependency and final-definition review |
-| `20261230200000_transition_gift_delivery_status.sql` | `2d0af0bd7eb7501c46d3970be0588547e882060b` | — | `20261230095237 transition_gift_delivery_status` | Testing only; candidate after dependency and final-definition review |
+| `20261230200000_transition_gift_delivery_status.sql` | `2d0af0bd7eb7501c46d3970be0588547e882060b` | `20261231134415 transition_gift_delivery_status` | `20261230095237 transition_gift_delivery_status` | Applied to Production; gift is reported delivered only after both the wallet ledger and Season Points ledger confirm delivery. |
 | `20261230213000_multi_season_wrapped_archive.sql` | `d95af546397a31e068e4525a1607a4cc0a370e0a` | — | `20261230121638 multi_season_wrapped_archive` | Testing only; candidate after dependency and final-definition review |
 | `20261230214500_season_scoped_wrapped_summaries.sql` | `4fb1739803c9424ee87cb53d2fd76e6bd3d3e989` | — | `20261230121833 season_scoped_wrapped_summaries` | Testing only; candidate after dependency and final-definition review |
 | `20261230220000_challenge_wellbeing_leaderboard_points.sql` | `5549950c31ea5f90d2325259a48bf7ac872dd3be` | — | `20261230145811 challenge_wellbeing_leaderboard_points` | Testing only; candidate after dependency and final-definition review |
@@ -185,5 +185,6 @@ The Production migration ledger now contains 56 entries (Testing: 63). The 43 en
 - `20261231134117`–`20261231134119`: stale Focus recovery and 24-hour pause expiry.
 - `20261231134149`–`20261231134204`: reward notification receipt compatibility repair and notification delivery-state handling.
 - `20261231134246`: profile RPC search-path hardening.
+- `20261231134415`: transition-gift delivery status now checks both the wallet ledger and Season Points ledger.
 
 The exact ledger rows are in the live Supabase migration history. These deployment timestamps are not the original repository migration filenames. Do not replay the component migrations individually into Production; use the recorded final-state mapping and the source files as audit provenance. The Second Light activation migration remains unapplied.
