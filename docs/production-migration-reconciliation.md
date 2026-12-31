@@ -964,3 +964,14 @@ The candidate source inventory now contains **67 SQL files**. The new `202612311
 ### Optional legacy profile helpers — migration portability fix
 
 A live Testing catalog check found neither `public.ensure_profile(text)` nor `public.handle_new_user()`, while Production contains both. The original permissions-only migration called `REVOKE`/`GRANT` on these signatures unconditionally, which would abort when applied to Testing. The candidate migration now wraps each permission change in a `to_regprocedure(...)` existence check. This preserves the Production hardening and safely skips absent legacy helpers in Testing. The updated SQL blob is recorded in the source manifest. No database was changed.
+
+
+## Release compatibility repair — legacy First Light claim RPC (2026-12-31)
+
+The candidate migration `20261230235000_retire_legacy_season_reward_rpcs.sql` revokes authenticated execution of `public.claim_season_reward(text)`. That conflicts with the earlier compatibility migration `20261230150000_restore_legacy_season_claim_for_compatibility.sql`, which intentionally preserves the RPC for already-released clients.
+
+The follow-up migration `20261231160000_restore_legacy_season_claim_compatibility.sql` resolves the ordering conflict. It runs after the retirement migration, checks for the exact function signature with `to_regprocedure`, revokes execution from PUBLIC and anon, and grants execution to authenticated only. It does not recreate or change the function body, change reward amounts, modify claims, or write wallet data.
+
+The current wallet-aware client calls `claim_season_reward_with_wallet(text)`. Older deployed clients call `claim_season_reward(text)`. The existing conditional `record_finale_grant()` trigger must remain in place: it creates a server grant only when the transaction-local `app.wallet_season_claim` flag is set by the wallet-aware RPC. The legacy claim path therefore remains local-wallet compatible and does not create a second server grant.
+
+**Disposition:** candidate source and manifest updated; migration not applied to Testing or Production. Before any database rollout, verify the final live trigger body and client rollout order. Do not apply the retirement migration without this follow-up compatibility grant in the same ordered release.
