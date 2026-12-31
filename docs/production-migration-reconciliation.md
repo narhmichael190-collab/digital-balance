@@ -2,7 +2,7 @@
 
 ## Scope and safety
 
-This is a read-only audit and rollout plan. No production schema, data, grants, balances, rewards, or migration history were changed.
+This document began as a read-only audit. Its original status snapshots are historical; the superseding 2026-12-31 cutover record at the end documents subsequent approved Production and Testing changes.
 
 Production project: `aetmdiajbxsjbhvgxtva`  
 Testing project: `qogmalgpvvrhmxpyplhb`  
@@ -1016,3 +1016,43 @@ The different counts and live object drift confirm that neither migration histor
 ### Release decision
 
 **Backend Production readiness remains NO-GO.** Blocking items include the absent wallet-aware claim/grant foundation, missing wallet and verified-session tables, exposed legacy Focus RPC grants, explicit anon notification/presence grants, incomplete source provenance, and existing-account/client-version reconciliation. The current source changes and audit documents are repository-only; no Testing or Production migrations, reward credits, wallet writes, or season activation were performed. CI was not run for this documentation update.
+
+
+## Production cutover execution record — 2026-12-31 (supersedes earlier status snapshots)
+
+The user explicitly approved applying the required Production migrations. The following changes were then applied and verified against the live Production project. This section is the current deployment record; earlier sections describe the pre-cutover state.
+
+### Applied Production work
+
+- Production migration history increased from 13 to **56** entries. Testing now has **63** entries. The candidate branch contains **70 SQL migration files**.
+- All 12 previously missing core tables are now present: `verified_focus_sessions`, `activity_reward_claims`, `daily_focus_reward_targets`, `balance_reward_grants`, `wallet_accounts`, `wallet_devices`, `wallet_offline_allowances`, `wallet_ledger`, `wallet_purchase_receipts`, `challenge_point_claims`, `season_reward_points_ledger`, and `wellbeing_point_sessions`.
+- Applied server-verified Focus start/heartbeat/pause/resume/complete/cancel support, idempotent recovery, authoritative remaining-time recovery, and 24-hour stale-pause expiry.
+- Applied activity reward claims, retry/event-time semantics, daily target snapshots and explicit target changes, notification receipts, and persistent Season Points award status.
+- Applied the server wallet foundation, device-scoped state, online/offline spend and credit RPCs, one-time legacy balance import, import serialization/wait-for-delivery guards, purchase catalogue validation/receipt reconciliation, and leaderboard-exchange wallet debit.
+- Applied Challenge and Wellbeing point-session tables/RPCs and their stale-session/season-status handling.
+- Applied the First Light wallet-aware finale claim and dual-currency transition gift cutover atomically as one deployment migration, recorded as `20261231134011 first_light_wallet_rewards_cutover`. It composes the repository migrations `20261226000200_season1_reward_grants.sql`, `20261230140000_wallet_aware_season_finale_claim.sql`, `20261230190000_season_transition_gift_dual_currency.sql`, `20261230235000_retire_legacy_season_reward_rpcs.sql`, and `20261231160000_restore_legacy_season_claim_compatibility.sql`. The atomic transaction installs the conditional finale trigger, enables the new wallet-aware claim and dual-currency gift RPCs, retires the obsolete grant-reservation overload, and restores authenticated-only legacy claim compatibility.
+- Applied the multi-season Wrapped archive and season-scoped summary RPCs.
+- Hardened the legacy Focus, exchange, notification, presence, and profile-helper permissions. Anonymous execution is revoked from the legacy client-asserted Focus scoring RPCs and the old one-argument exchange overload is now an explicit upgrade error.
+- Restored `sync_profile_verification()` and its Auth trigger in both Production and Testing. Pinned the remaining authenticated profile SECURITY DEFINER RPCs to an empty search path in both environments.
+- Production's notification receipt migration needed a compatibility repair because the live `reserve_activity_reward_notifications(text)` already returned the additional `season_points_awarded` column. The original older migration could not replace that return type. The new source migration `20261231170000_fix_activity_reward_notification_receipts.sql` preserves the five-column return shape, adds the notification lease/acknowledgement columns, and creates the acknowledgement RPC. It was applied successfully.
+
+### Post-apply verification
+
+- All 12 previously missing core tables are present in Production.
+- The 17 internal RLS-enabled tables reported by the advisor were checked: RLS is enabled and neither `anon` nor `authenticated` has direct table SELECT/INSERT/UPDATE/DELETE privileges. Their no-policy INFO findings are intentional for this RPC-only access model.
+- The 48 authenticated-callable SECURITY DEFINER RPCs were audited: all 48 reference `auth.uid()` and all 48 have an explicitly empty search path. These are intended signed-in app RPCs; do not blanket-revoke authenticated access.
+- The previous anonymous SECURITY DEFINER advisor findings are gone. The remaining security advisor warning is leaked-password protection disabled; that is an Auth configuration item, not a SQL migration.
+- Legacy `award_focus_points(integer)`, `sync_offline_focus_points(text,integer,timestamptz)`, and `sync_offline_focus_points_v2(...)` are no longer executable by `anon` or `authenticated`. Notification/presence RPCs retain authenticated access but no longer allow anon.
+- `ensure_profile(text)` and `set_profile_online_status(boolean)` now use an empty search path; `handle_new_user()` is not directly executable by API roles; the Auth trigger remains.
+- `claim_season_reward_with_wallet(text)` and `reserve_reward_grants_with_points(uuid)` are authenticated-executable. The legacy `claim_season_reward(text)` remains authenticated-executable for older clients; the old `reserve_reward_grants(uuid)` overload is revoked.
+- No wallet opening balances were imported and no wallet or reward credits were issued by these migrations. Verified row counts immediately after cutover: `wallet_accounts=0`, `wallet_ledger=0`, `wallet_purchase_receipts=0`, `balance_reward_grants=0`, and `season_reward_points_ledger=0`. Two activity reward claim rows appeared after the new RPCs were enabled; both were pending and undelivered at the verification snapshot.
+- First Light claim state remains one already-claimed account and one eligible-but-unclaimed account. No correction grant was issued for the pre-migration claim; preserve the local opening-balance import path to avoid duplicating its 5,000-coin reward.
+- The Second Light activation/scoring migration was deliberately not applied before the scheduled season start. Do not expose or activate it early.
+
+### Remaining release checks
+
+- No authenticated end-to-end desktop smoke test has yet been performed against Production after this cutover. Verify sign-in, wallet registration/import, Focus recovery/completion, activity rewards, Challenge/Wellbeing claims, Season 1 claim compatibility, and Wrapped archive in the actual 1.9.0 client before calling the release fully verified.
+- The user's first registered device must complete the one-time local Balance Coin import and confirm the server balance matches before spending/exchanging. The migration intentionally did not create wallet accounts or import local balances.
+- Keep the already-claimed First Light account untouched unless account-level evidence proves non-delivery. Do not run privileged correction/release functions speculatively.
+- Leaked-password protection remains disabled in Supabase Auth settings and needs a separate decision; it was not changed by these SQL migrations.
+- CI and a local Windows Tauri build were not run as part of this database cutover.
