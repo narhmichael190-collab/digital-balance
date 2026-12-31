@@ -481,3 +481,84 @@ Repository migration files added:
 These were applied to Testing only. The pre-existing Production finale claim remains a separate account-level reconciliation case; no grant or correction was issued there. Before Production cutover, validate the old-client/new-client claim paths and first-device import against a production-equivalent clone or controlled synthetic account, with transaction rollback and no real account credits.
 
 The latest branch CI run must be checked after the final source commit; do not treat earlier in-progress/cancelled runs as passing.
+
+
+## Current release audit refresh — 2026-12-31
+
+This section supersedes the earlier statements that the final-branch CI was still running. It records a fresh read-only migration-history snapshot and the final CI result. It does not authorize or perform any Production change.
+
+### Current source and CI state
+
+- Audited branch: `feature/wrapped-polish`
+- Audited commit: `1fad33919b77e58259e87dba1cc85db499c3528c`
+- Wallet Branch Verification: run `52870893219` — **completed / success**.
+- Verify Liba Bilancia: run `52870893173` — **completed / success**.
+- Both workflows ran against the audited commit. The successful workflow conclusions include their configured frontend build and Rust test jobs.
+- This is CI verification, not a new local Windows runtime test. Previously passed Focus and Wrapped runtime tests were not repeated.
+
+### Fresh live migration-history snapshot
+
+The Supabase migration-history API was queried again on 2026-12-31:
+
+**Production — 13 entries**
+
+```text
+20261204000000 secure_leaderboard_exchange
+20261205000000 server_backed_user_inbox
+20261205160513 idempotent_offline_focus_and_season_goal
+20261205162524 offline_focus_reset_cutoff
+20261205163438 secure_score_rpc_and_season_goal
+20261206152022 atomic_focus_and_exchange_season_points_v1
+20261207190947 add_leaderboard_online_visibility
+20261207194256 notification_presence_rpc_v2
+20261208061728 harden_online_status_rpc
+20261221025618 profile_verification_badge_v1
+20261225230408 season1_freeze
+20261225232226 raise_focus_event_points_limit
+20261226152325 season1_wrapped_data
+```
+
+**Testing — 57 entries**
+
+Testing contains the previously recorded Season 1 baseline, verified Focus, activity-reward, wallet, and compatibility chains, plus the later Focus resume, Second Light, dual-currency transition gift, multi-season Wrapped archive, season-scoped summaries, Challenge/Wellbeing scoring and award-status, legacy reward retirement, and persisted activity-award-status entries. Its applied versions differ from repository filenames in multiple cases. The two Testing-only profile RLS/access entries are not candidates for automatic Production promotion.
+
+The history API proves which version/name pairs are recorded; it does not prove SQL equivalence. Do not insert migration-history rows or infer equivalence from a similar name.
+
+### Current Production schema gap
+
+The previous read-only object audit found these nine required tables absent from Production:
+
+- `verified_focus_sessions`
+- `activity_reward_claims`
+- `daily_focus_reward_targets`
+- `balance_reward_grants`
+- `wallet_accounts`
+- `wallet_devices`
+- `wallet_ledger`
+- `wallet_offline_allowances`
+- `wallet_purchase_receipts`
+
+These objects are present in Testing. The 13-entry Production migration history also does not include the verified Focus, activity-reward, or server-wallet migration chains. Production therefore remains incompatible with the current server-verified Focus / server-wallet client until the missing schema and RPC dependencies are safely reconciled and deployed.
+
+### Equivalence matrix — current confidence labels
+
+The provisional table above remains the source-to-Testing navigation map. For release planning, interpret its statuses as follows:
+
+| Area | Production state | Testing state | Release classification |
+|---|---|---|---|
+| Original leaderboard, inbox, offline Focus cutoff, presence, profile badge | Existing baseline migration history | Existing baseline plus later changes | Baseline exists; verify definitions/grants before replay or modification |
+| Season 1 freeze and Wrapped baseline | Existing under Production-specific versions | Present under Testing-specific versions | Existing baseline; do not replay by filename |
+| Season 1 server reward grants | Required grant schema absent | Present; wallet-aware and legacy claim compatibility follow-ups recorded | Missing in Production; old-client and existing-claim reconciliation gate remains |
+| Server-verified Focus sessions and recovery | Required session table/RPC family absent | Present, with later resume and legacy RPC revocation follow-ups | Missing in Production; coordinated client/server cutover required |
+| Activity reward claims and daily target snapshots | Required tables/RPC family absent | Present, with retry, notification, target semantics and award-status follow-ups | Missing in Production; dependency and ACL review required |
+| Server wallet and purchase receipts | All nine listed wallet/activity/Focus tables absent in Production | Wallet foundation, device scope, import, spend, credit, exchange, and purchase chain present | Missing in Production; do not replay until old-client compatibility and ledger invariants are proven |
+| Second Light, dual-currency transition gift, multi-season Wrapped, Challenge/Wellbeing season scoring | Not established by Production's recorded migration history | Present in Testing history | Testing-only/current feature functionality; Production deployment plan still required |
+| Anonymous-function hardening and legacy RPC retirement | Production-specific ACL issues remain from prior audit | Follow-up hardening/revocation entries applied in Testing | Prepare narrowly scoped Production changes; coordinate legacy client compatibility |
+
+**Important limitation:** this is an exact live history snapshot and a verified object-presence gap assessment, but it is not yet a byte-for-byte or function-definition equivalence certification for every migration. The repository does not contain the SQL text originally applied under every Testing/Production migration-history version. A safe final matrix must compare each current repository migration with the resulting live object definitions, constraints, triggers, RLS policies and grants, and record where an applied historical version is a composite of multiple repository files. Where the original applied SQL cannot be recovered, classify the mapping as *resulting-schema equivalent*, *partially equivalent*, or *unverified*—never claim exact source equivalence.
+
+### Release decision
+
+**Production release remains blocked.** CI is green, but Production still lacks the server-verified Focus, activity-reward, reward-grant and wallet schema. The remaining gates include migration dependency reconciliation, production-specific ACL hardening, old-client compatibility, account-level handling of the pre-existing Season 1 finale claim, and a controlled wallet/Focus cutover plan.
+
+No Production schema, data, grants, balances, reward claims, migration history, season dates, or rewards were changed during this refresh.
