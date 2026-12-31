@@ -5,7 +5,7 @@
 **Snapshot date:** 2026-12-31  
 **Production project:** `aetmdiajbxsjbhvgxtva` (read-only inspection)  
 **Testing project:** `qogmalgpvvrhmxpyplhb` (read-only inspection)  
-**Source SQL files:** 66  
+**Source SQL files:** 67  
 **Production migration-history rows:** 13  
 **Testing migration-history rows:** 61
 
