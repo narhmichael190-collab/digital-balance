@@ -3829,6 +3829,10 @@ function App() {
       const nextData = await getTrackerData();
       setActivityRecords(records);
       setData(nextData);
+      if (wellbeingLeaderboardPoints > 0) {
+        applyLeaderboardPointsDelta(wellbeingLeaderboardPoints);
+        void refreshLeaderboard();
+      }
       const verifiedPointMessage = wellbeingLeaderboardPoints > 0
         ? ` +${wellbeingLeaderboardPoints} LBPTS${wellbeingSeasonPointsAwarded ? ' and +1 Season Point' : ''}.`
         : '';
