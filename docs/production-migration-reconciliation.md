@@ -102,10 +102,17 @@ Latest advisor results observed 2026-12-29:
 
 The existing verified-Focus migration chain (`20261228000100_disable_unverified_focus_sync_and_recover_sessions.sql` and `20261228000300_revoke_client_asserted_focus_point_rpcs.sql`) revokes the legacy `sync_offline_focus_points_v2` endpoint from client roles. Apply that only alongside the verified Focus client so the current production app is not broken prematurely.
 
-The other three anonymous EXECUTE grants need a separate hardening migration:
-- Revoke `anon`/PUBLIC execution on `ensure_profile(text)`, then grant it to `authenticated` only.
-- Revoke `anon`/PUBLIC execution on `set_profile_online_status(boolean)`, then grant it to `authenticated` only.
+The remaining anonymous-executable helper functions still need a separate hardening decision:
+- Revoke `anon`/PUBLIC execution on `ensure_profile(text)`, then grant it to `authenticated` only if the signed-in client still needs it.
 - Revoke direct API-role execution on trigger-only `handle_new_user()`; the trigger can continue invoking its trigger function.
+
+The coordinated cutover migration `20261230120000_finalize_legacy_focus_and_exchange_rpc_revocations.sql` now also revokes `PUBLIC` and `anon` execution on:
+- `set_profile_online_status(boolean)`
+- `dismiss_user_notification(uuid)`
+- `mark_user_notification_read(uuid)`
+- `mark_all_user_notifications_read()`
+
+It deliberately leaves `authenticated` execution intact for those four app-facing RPCs. Apply this migration only as part of the compatible client cutover; it also retires the legacy client-asserted Focus RPCs and disables the unsafe one-argument exchange wrapper.
 
 The function bodies for `ensure_profile` and `set_profile_online_status` check `auth.uid()`, but they should still not be exposed to anonymous callers.
 
