@@ -173,7 +173,7 @@ Production `claim_season_reward(text)` remains authenticated-executable and reta
 
 ## Production application mapping — 2026-12-31
 
-The Production migration ledger now contains 56 entries (Testing: 63). The 43 entries added during the approved cutover are recorded in chronological order under these names:
+The Production migration ledger now contains 57 entries (Testing: 63). The 44 entries added during the approved cutover are recorded in chronological order under these names:
 
 - `20261231133735`–`20261231133739`: legacy Focus/exchange RPC revocations, profile-helper ACL hardening, and profile-verification trigger repair.
 - `20261231133823`–`20261231133834`: wallet foundation, device-scoped state, online spend, legacy import, import status, offline credit, first-device import.
