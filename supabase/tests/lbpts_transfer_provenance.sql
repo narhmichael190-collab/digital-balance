@@ -142,12 +142,12 @@ begin
   end if;
 
   -- Cancel restores the sender's exact lot and balance.
-  v_cancel := public.create_lbpts_transfer(v_a,4);
+  v_cancel := public.create_lbpts_transfer(v_b,4);
   v_cancelled := public.cancel_lbpts_transfer(v_cancel);
   if not v_cancelled then raise exception 'FAIL: sender cancellation did not succeed'; end if;
 
   -- Decline restores the sender's exact lot and balance.
-  v_decline := public.create_lbpts_transfer(v_a,4);
+  v_decline := public.create_lbpts_transfer(v_b,4);
   perform set_config('request.jwt.claim.sub',v_b::text,true);
   select status into v_status
   from public.respond_lbpts_transfer(v_decline,false);
@@ -155,7 +155,7 @@ begin
 
   -- Expiry restores the sender's exact lot and balance.
   perform set_config('request.jwt.claim.sub',v_a::text,true);
-  v_expire := public.create_lbpts_transfer(v_a,4);
+  v_expire := public.create_lbpts_transfer(v_b,4);
   update public.lbpts_transfers set expires_at=now()-interval '1 minute' where id=v_expire;
   perform public.expire_lbpts_transfers(v_a);
   select status into v_status from public.lbpts_transfers where id=v_expire;
