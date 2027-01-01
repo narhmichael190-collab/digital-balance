@@ -189,7 +189,7 @@ as $$
 declare
   v_user uuid := auth.uid();
   v_transfer public.lbpts_transfers%rowtype;
-  v_sender_name text;
+  v_recipient_name text;
   v_season_id text;
   v_season_points integer := 0;
 begin
@@ -228,13 +228,13 @@ begin
     update public.lbpts_transfers
       set status = 'accepted', responded_at = now(), season_points_awarded = v_season_points
       where id = v_transfer.id;
-    select coalesce(nullif(trim(p.display_name),''), nullif(trim(p.username),''), 'A Liba Bilancia user')
-      into v_sender_name from public.profiles p where p.id = v_transfer.sender_id;
+    select coalesce(nullif(trim(p.display_name),''), nullif(trim(p.username),''), 'The recipient')
+      into v_recipient_name from public.profiles p where p.id = v_user;
     insert into public.lbpts_transfer_notifications(user_id, transfer_id, event_type, title, body)
     values (
       v_transfer.sender_id, v_transfer.id, 'request_accepted',
       'LBPTS transfer accepted',
-      v_sender_name || ' accepted your ' || v_transfer.amount::text || ' LBPTS transfer.'
+      v_recipient_name || ' accepted your ' || v_transfer.amount::text || ' LBPTS transfer.'
     ) on conflict do nothing;
   else
     update public.profiles set points = points + v_transfer.amount, updated_at = now()
@@ -308,7 +308,8 @@ $$;
 revoke all on public.lbpts_transfers from anon, authenticated;
 grant select on public.lbpts_transfers to authenticated;
 revoke all on public.lbpts_transfer_notifications from anon, authenticated;
-grant select, update on public.lbpts_transfer_notifications to authenticated;
+grant select on public.lbpts_transfer_notifications to authenticated;
+grant update(read_at) on public.lbpts_transfer_notifications to authenticated;
 
 revoke all on function public.expire_lbpts_transfers(uuid) from public, anon, authenticated;
 revoke all on function public.search_lbpts_recipients(text) from public, anon;
