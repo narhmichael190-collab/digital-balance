@@ -413,7 +413,6 @@ export async function ensureProfile(user: User) {
     id: user.id,
     username: `user_${user.id.replaceAll('-', '').slice(0, 8)}`,
     display_name: displayName,
-    is_verified: Boolean(user.email_confirmed_at),
   });
   if (error) throw error;
 }
