@@ -5648,7 +5648,7 @@ function SeasonPage({progress,firstLightProgress,loading,error,online,claiming,u
   const now=Date.now();
   const seasonStarted=now>=SECOND_LIGHT_START.getTime();
   const daysLeft=Math.max(0,Math.ceil((SECOND_LIGHT_END.getTime()-now)/(1000*60*60*24)));
-  const revealSecondLight=seasonStarted && firstLightWrappedSeen;
+  const revealSecondLight=seasonStarted && (firstLightWrappedSeen || firstLightProgress.points <= 0);
 
   const firstLightGoal=FIRST_LIGHT_GOAL;
   const firstLightPoints=Math.max(0,firstLightProgress.points);
