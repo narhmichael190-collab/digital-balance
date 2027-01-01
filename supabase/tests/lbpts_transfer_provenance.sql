@@ -12,6 +12,7 @@ declare
   v_season text := 'lbpts-provenance-' || replace(gen_random_uuid()::text, '-', '');
   v_first uuid;
   v_mixed uuid;
+  v_second_mixed uuid;
   v_forward uuid;
   v_fraction uuid;
   v_second_forward uuid;
@@ -69,20 +70,45 @@ begin
     raise exception 'FAIL: first eligible 8-LBPTS transfer should award 1 Season Point; got %',v_score;
   end if;
 
-  -- Five newly earned points are mixed with eight received points. Only five
-  -- of the thirteen may count toward Season Score.
+  -- B now has eight received points and five independently-earned points.
+  -- Received points must be selected first, even when eligible earned points
+  -- are also available in the same wallet.
   update public.profiles set points=points+5,updated_at=now() where id=v_b;
-  v_mixed := public.create_lbpts_transfer(v_c,13);
+  v_mixed := public.create_lbpts_transfer(v_c,5);
   perform set_config('request.jwt.claim.sub',v_c::text,true);
   select season_points_awarded into v_score
   from public.respond_lbpts_transfer(v_mixed,true);
   if v_score <> 0 then
-    raise exception 'FAIL: five eligible points alone must not award a whole Season Point';
+    raise exception 'FAIL: a transfer funded by received points must award zero Season Points';
+  end if;
+  if exists (
+    select 1 from public.lbpts_transfer_allocations
+    where transfer_id=v_mixed and score_eligible_at_send
+  ) then
+    raise exception 'FAIL: received points were not prioritised over earned points';
   end if;
 
-  -- Forwarding all thirteen points must award zero, even though five were
-  -- originally earned and eight were received. Their first transfer already
-  -- consumed the eligible Season Score attribution.
+  -- B has three received points and five earned points remaining. A mixed
+  -- eight-point transfer must use all three received plus five earned points.
+  -- Only those five eligible points count toward C's fractional remainder.
+  perform set_config('request.jwt.claim.sub',v_b::text,true);
+  v_second_mixed := public.create_lbpts_transfer(v_c,8);
+  perform set_config('request.jwt.claim.sub',v_c::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_second_mixed,true);
+  if v_score <> 0 then
+    raise exception 'FAIL: five eligible points alone must not award a whole Season Point';
+  end if;
+  if (
+    select coalesce(sum(amount),0)::integer
+    from public.lbpts_transfer_allocations
+    where transfer_id=v_second_mixed and score_eligible_at_send
+  ) <> 5 then
+    raise exception 'FAIL: mixed transfer must allocate exactly five earned points after three received points';
+  end if;
+
+  -- C forwards all thirteen received points. They are now entirely ineligible
+  -- and must remain so through another transfer.
   perform set_config('request.jwt.claim.sub',v_c::text,true);
   v_forward := public.create_lbpts_transfer(v_a,13);
   perform set_config('request.jwt.claim.sub',v_a::text,true);
@@ -115,12 +141,12 @@ begin
   end if;
 
   -- Cancel restores the sender's exact lot and balance.
-  v_cancel := public.create_lbpts_transfer(v_b,4);
+  v_cancel := public.create_lbpts_transfer(v_a,4);
   v_cancelled := public.cancel_lbpts_transfer(v_cancel);
   if not v_cancelled then raise exception 'FAIL: sender cancellation did not succeed'; end if;
 
   -- Decline restores the sender's exact lot and balance.
-  v_decline := public.create_lbpts_transfer(v_b,4);
+  v_decline := public.create_lbpts_transfer(v_a,4);
   perform set_config('request.jwt.claim.sub',v_b::text,true);
   select status into v_status
   from public.respond_lbpts_transfer(v_decline,false);
@@ -128,14 +154,14 @@ begin
 
   -- Expiry restores the sender's exact lot and balance.
   perform set_config('request.jwt.claim.sub',v_a::text,true);
-  v_expire := public.create_lbpts_transfer(v_b,4);
+  v_expire := public.create_lbpts_transfer(v_a,4);
   update public.lbpts_transfers set expires_at=now()-interval '1 minute' where id=v_expire;
   perform public.expire_lbpts_transfers(v_a);
   select status into v_status from public.lbpts_transfers where id=v_expire;
   if v_status <> 'expired' then raise exception 'FAIL: expiry status was %',v_status; end if;
 
-  -- A receives the full balance through multiple hops, so sending four more
-  -- points must remain non-eligible even after the intermediate refunds.
+  -- A's remaining points are all received through previous hops. Sending four
+  -- more points must remain non-eligible even after the intermediate refunds.
   perform set_config('request.jwt.claim.sub',v_a::text,true);
   v_final := public.create_lbpts_transfer(v_b,4);
   perform set_config('request.jwt.claim.sub',v_b::text,true);
