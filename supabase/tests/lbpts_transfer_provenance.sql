@@ -139,7 +139,6 @@ begin
   perform set_config('request.jwt.claim.sub',v_a::text,true);
   v_final := public.create_lbpts_transfer(v_b,4);
   perform set_config('request.jwt.claim.sub',v_b::text,true);
-  perform set_config('request.jwt.claim.sub',v_b::text,true);
   select season_points_awarded into v_score
   from public.respond_lbpts_transfer(v_final,true);
   if v_score <> 0 then
