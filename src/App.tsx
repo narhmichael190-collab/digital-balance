@@ -42,6 +42,13 @@ import {
   isUsernameAvailable,
   updateProfileUsername,
   fetchLeaderboard,
+  searchLbptsRecipients,
+  createLbptsTransfer,
+  respondLbptsTransfer,
+  cancelLbptsTransfer,
+  fetchLbptsTransfers,
+  fetchLbptsTransferNotifications,
+  markLbptsTransferNotificationRead,
   setupDeepLinkAuth,
   signInWithGoogle,
   signInWithAzure,
@@ -5814,6 +5821,50 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
   if(me&&meIndex>=25)visibleRows.push(me);
 
   const [profile,setProfile]=useState<{row:AvatarLeaderboardRow;rank:number}|null>(null);
+  const [transferSearch,setTransferSearch]=useState('');
+  const [transferResults,setTransferResults]=useState<Awaited<ReturnType<typeof searchLbptsRecipients>>>([]);
+  const [transferRecipient,setTransferRecipient]=useState<Awaited<ReturnType<typeof searchLbptsRecipients>>[number]|null>(null);
+  const [transferAmount,setTransferAmount]=useState('50');
+  const [transfers,setTransfers]=useState<Awaited<ReturnType<typeof fetchLbptsTransfers>>>([]);
+  const [transferNotifications,setTransferNotifications]=useState<Awaited<ReturnType<typeof fetchLbptsTransferNotifications>>>([]);
+  const [transferBusy,setTransferBusy]=useState(false);
+  const [transferMessage,setTransferMessage]=useState('');
+  const [transferError,setTransferError]=useState('');
+  const refreshTransfers=async()=>{
+    try{
+      const [nextTransfers,nextNotifications]=await Promise.all([fetchLbptsTransfers(),fetchLbptsTransferNotifications()]);
+      setTransfers(nextTransfers);setTransferNotifications(nextNotifications);
+    }catch(error){setTransferError(error instanceof Error?error.message:'Could not load transfer activity.');}
+  };
+  useEffect(()=>{void refreshTransfers();},[userId]);
+  useEffect(()=>{
+    const query=transferSearch.trim();
+    if(query.length<2){setTransferResults([]);return;}
+    let active=true;
+    const timer=window.setTimeout(()=>{void searchLbptsRecipients(query).then(rows=>{if(active)setTransferResults(rows)}).catch(error=>{if(active)setTransferError(error instanceof Error?error.message:'Could not search users.')})},250);
+    return()=>{active=false;window.clearTimeout(timer)};
+  },[transferSearch]);
+  const sendTransfer=async()=>{
+    if(!transferRecipient)return;
+    const amount=Math.floor(Number(transferAmount));
+    if(!Number.isFinite(amount)||amount<1||amount>400){setTransferError('Enter an amount from 1 to 400 LBPTS.');return;}
+    setTransferBusy(true);setTransferError('');setTransferMessage('');
+    try{await createLbptsTransfer(transferRecipient.user_id,amount);setTransferMessage('Request sent. '+amount+' LBPTS have been reserved until the recipient responds.');setTransferRecipient(null);setTransferSearch('');setTransferAmount('50');await Promise.all([refreshTransfers(),refresh()]);}
+    catch(error){setTransferError(error instanceof Error?error.message:'Could not send the transfer request.');}
+    finally{setTransferBusy(false);}
+  };
+  const respondTransfer=async(id:string,accept:boolean)=>{
+    setTransferBusy(true);setTransferError('');setTransferMessage('');
+    try{await respondLbptsTransfer(id,accept);setTransferMessage(accept?'Transfer accepted. LBPTS added to your leaderboard total.':'Request declined. The sender has their LBPTS back.');await Promise.all([refreshTransfers(),refresh()]);}
+    catch(error){setTransferError(error instanceof Error?error.message:'Could not respond to this request.');}
+    finally{setTransferBusy(false);}
+  };
+  const cancelTransfer=async(id:string)=>{
+    setTransferBusy(true);setTransferError('');
+    try{await cancelLbptsTransfer(id);setTransferMessage('Request cancelled and LBPTS returned.');await Promise.all([refreshTransfers(),refresh()]);}
+    catch(error){setTransferError(error instanceof Error?error.message:'Could not cancel this request.');}
+    finally{setTransferBusy(false);}
+  };
   const openProfile=(row:AvatarLeaderboardRow)=>setProfile({row,rank:rows.findIndex(item=>item.user_id===row.user_id)+1});
 
   useEffect(()=>{
@@ -5839,6 +5890,30 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
       <div className="leaderboard-me"><span>Your rank</span><strong>{me?'#'+(meIndex+1):'—'}</strong><small>{me?formatPoints(me.total_points)+' points':'No rank yet'}</small></div>
     </section>
 
+    <section className="panel" style={{padding:20,marginBottom:18}}>
+      <div className="panel-head"><div><span className="section-label">LBPTS TRANSFERS</span><h3>Share points with the community</h3><p>Send up to 400 LBPTS per day. Received points count toward your total but cannot be re-sent.</p></div><button className="ghost-btn small" disabled={transferBusy} onClick={()=>void refreshTransfers()}>Refresh</button></div>
+      <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(120px,160px) auto',gap:10,alignItems:'end'}}>
+        <label style={{display:'grid',gap:6}}>Find a member<input value={transferSearch} onChange={e=>{setTransferSearch(e.target.value);setTransferRecipient(null)}} placeholder="Search username or display name" /></label>
+        <label style={{display:'grid',gap:6}}>Amount (LBPTS)<input type="number" min="1" max="400" step="1" value={transferAmount} onChange={e=>setTransferAmount(e.target.value)} /></label>
+        <button className="primary-btn" disabled={transferBusy||!transferRecipient} onClick={()=>void sendTransfer()}>{transferBusy?'Please wait…':'Send request'}</button>
+      </div>
+      {transferResults.length>0&&!transferRecipient&&<div style={{display:'grid',gap:6,marginTop:10}}>{transferResults.map(person=><button key={person.user_id} type="button" className="leader-row-v2" onClick={()=>{setTransferRecipient(person);setTransferSearch(person.display_name||person.username||'')}}><span>{person.display_name||person.username||'Liba Bilancia user'}{person.is_verified?' ✓':''}</span><small>@{person.username||'member'}</small><b>Select</b></button>)}</div>}
+      {transferRecipient&&<p style={{margin:'10px 0 0'}}>Sending to <strong>{transferRecipient.display_name||transferRecipient.username}</strong>. <button className="ghost-btn small" onClick={()=>setTransferRecipient(null)}>Change</button></p>}
+      {transferMessage&&<p role="status" style={{color:'var(--success,#24845a)',marginTop:10}}>{transferMessage}</p>}
+      {transferError&&<p role="alert" style={{color:'var(--danger,#b33)',marginTop:10}}>{transferError}</p>}
+      {transferNotifications.length>0&&<div style={{marginTop:16}}><h4>Transfer notifications</h4>{transferNotifications.slice(0,5).map(n=><div key={n.id} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'8px 0',borderTop:'1px solid var(--border-color,rgba(120,120,120,.2))'}}><span><strong>{n.title}</strong><br/><small>{n.body}</small></span>{!n.read_at&&<button className="ghost-btn small" onClick={()=>void markLbptsTransferNotificationRead(n.id).then(refreshTransfers)}>Mark read</button>}</div>)}</div>}
+      {transfers.length>0&&<div style={{marginTop:16}}><h4>Transfer history</h4>{transfers.slice(0,12).map(t=>{
+        const incoming=t.recipient_id===userId;
+        const pending=t.status==='pending';
+        return <div key={t.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'10px 0',borderTop:'1px solid var(--border-color,rgba(120,120,120,.2))'}}>
+          <div><strong>{incoming?'From '+t.sender_name:'To '+t.recipient_name}</strong><br/><small>{new Date(t.created_at).toLocaleDateString()} · {t.status==='pending'?'Awaiting response':t.status}</small></div>
+          <div style={{textAlign:'right'}}><strong>{incoming?'+':'−'}{t.amount} LBPTS</strong>{t.season_points_awarded>0&&<small style={{display:'block'}}>+{t.season_points_awarded} Season Score</small>}
+            {pending&&incoming&&<div style={{display:'flex',gap:6,marginTop:6}}><button className="primary-btn small" disabled={transferBusy} onClick={()=>void respondTransfer(t.id,true)}>Accept</button><button className="ghost-btn small" disabled={transferBusy} onClick={()=>void respondTransfer(t.id,false)}>Decline</button></div>}
+            {pending&&!incoming&&<button className="ghost-btn small" disabled={transferBusy} onClick={()=>void cancelTransfer(t.id)}>Cancel</button>}
+          </div>
+        </div>;
+      })}</div>}
+    </section>
     <section className="leaderboard-podium panel"><div className="podium-grid">
       {topThree.map((row,index)=>{
         return <button type="button" className={'podium-card place-'+(index+1)} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
