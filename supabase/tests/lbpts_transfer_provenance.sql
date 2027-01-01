@@ -55,7 +55,7 @@ begin
 
   insert into public.seasons(id,name,starts_at,ends_at,sync_grace,goal)
   values(v_season,'Temporary LBPTS Provenance Test Season',
-    now()-interval '1 day',now()+interval '1 day',interval '72 hours',100);
+    now()-interval '1 hour',now()+interval '1 day',interval '72 hours',100);
 
   -- A's eight earned points transfer to B and award one Season Point.
   perform set_config('request.jwt.claim.sub',v_a::text,true);
