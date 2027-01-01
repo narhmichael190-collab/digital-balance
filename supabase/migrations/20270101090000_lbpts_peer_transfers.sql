@@ -2,6 +2,16 @@
 -- held while pending, credited only after recipient acceptance, and refunded
 -- atomically on decline, cancellation, or expiry.
 
+-- Track received LBPTS separately so the same points cannot be passed
+-- around repeatedly to farm the 1/8 Season Score bonus.
+create table if not exists public.lbpts_received_locked_balances (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  amount integer not null default 0 check (amount >= 0),
+  updated_at timestamptz not null default now()
+);
+alter table public.lbpts_received_locked_balances enable row level security;
+revoke all on public.lbpts_received_locked_balances from public, anon, authenticated;
+
 create table if not exists public.lbpts_transfers (
   id uuid primary key default gen_random_uuid(),
   sender_id uuid not null references auth.users(id) on delete cascade,
@@ -130,6 +140,7 @@ declare
   v_sender uuid := auth.uid();
   v_transfer uuid;
   v_balance integer;
+  v_locked integer;
   v_daily_total integer;
   v_recipient_name text;
 begin
@@ -144,7 +155,13 @@ begin
   perform 1 from public.profiles where id = v_sender for update;
   select points into v_balance from public.profiles where id = v_sender;
   if not found then raise exception 'Your profile could not be found'; end if;
-  if v_balance < p_amount then raise exception 'Not enough available LBPTS'; end if;
+  insert into public.lbpts_received_locked_balances(user_id, amount)
+    values (v_sender, 0) on conflict (user_id) do nothing;
+  select amount into v_locked from public.lbpts_received_locked_balances
+    where user_id = v_sender for update;
+  if v_balance - v_locked < p_amount then
+    raise exception 'Received LBPTS cannot be re-sent. You have % transferable LBPTS available.', greatest(0,v_balance-v_locked);
+  end if;
 
   perform 1 from public.profiles where id = p_recipient;
   if not found then raise exception 'Recipient could not be found'; end if;
@@ -154,7 +171,7 @@ begin
   where t.sender_id = v_sender
     and t.created_at >= date_trunc('day', now() at time zone 'UTC') at time zone 'UTC'
     and t.created_at < (date_trunc('day', now() at time zone 'UTC') + interval '1 day') at time zone 'UTC'
-    and t.status in ('pending','accepted');
+    ;
 
   if v_daily_total + p_amount > 400 then
     raise exception 'Your daily sending limit is 400 LBPTS. You have % LBPTS available to send today.', greatest(0,400-v_daily_total);
@@ -209,6 +226,11 @@ begin
     perform 1 from public.profiles where id = v_user for update;
     update public.profiles set points = points + v_transfer.amount, updated_at = now()
       where id = v_user;
+    insert into public.lbpts_received_locked_balances(user_id, amount)
+      values (v_user, v_transfer.amount)
+      on conflict (user_id) do update
+        set amount = public.lbpts_received_locked_balances.amount + excluded.amount,
+            updated_at = now();
 
     select s.id into v_season_id
     from public.seasons s
