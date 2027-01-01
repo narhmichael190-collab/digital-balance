@@ -132,6 +132,7 @@ begin
 
   -- C forwards the newly received three points back to A. This is a second
   -- forwarding hop and must still award zero Season Score.
+  perform set_config('request.jwt.claim.sub',v_c::text,true);
   v_second_forward := public.create_lbpts_transfer(v_a,3);
   perform set_config('request.jwt.claim.sub',v_a::text,true);
   select season_points_awarded into v_score
