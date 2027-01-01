@@ -1,0 +1,210 @@
+-- Rollback-only end-to-end regression test for LBPTS point provenance.
+-- Run against the isolated Testing project. Creates temporary auth users and a
+-- temporary season; all data and point movements are rolled back at the end.
+
+begin;
+
+do $test$
+declare
+  v_a uuid := gen_random_uuid();
+  v_b uuid := gen_random_uuid();
+  v_c uuid := gen_random_uuid();
+  v_season text := 'lbpts-provenance-' || replace(gen_random_uuid()::text, '-', '');
+  v_first uuid;
+  v_mixed uuid;
+  v_forward uuid;
+  v_fraction uuid;
+  v_second_forward uuid;
+  v_cancel uuid;
+  v_decline uuid;
+  v_expire uuid;
+  v_final uuid;
+  v_score integer;
+  v_cancelled boolean;
+  v_status text;
+  v_points_a integer;
+  v_points_b integer;
+  v_points_c integer;
+  v_ledger_a integer;
+  v_ledger_b integer;
+  v_ledger_c integer;
+  v_eligible_b integer;
+  v_received_b integer;
+  v_received_a integer;
+  v_received_c integer;
+  v_origin uuid;
+  v_final_eligible boolean;
+  v_remainder integer;
+begin
+  insert into auth.users(
+    id,aud,role,email,encrypted_password,raw_app_meta_data,
+    raw_user_meta_data,is_sso_user,is_anonymous
+  ) values
+    (v_a,'authenticated','authenticated','lbpts-a-'||v_a::text||'@example.invalid','',
+      '{}'::jsonb,'{}'::jsonb,false,false),
+    (v_b,'authenticated','authenticated','lbpts-b-'||v_b::text||'@example.invalid','',
+      '{}'::jsonb,'{}'::jsonb,false,false),
+    (v_c,'authenticated','authenticated','lbpts-c-'||v_c::text||'@example.invalid','',
+      '{}'::jsonb,'{}'::jsonb,false,false);
+
+  insert into public.profiles(id,username,display_name,points,timezone_name)
+  values
+    (v_a,'lbpts_a_'||replace(v_a::text,'-',''),'Provenance A',8,'UTC'),
+    (v_b,'lbpts_b_'||replace(v_b::text,'-',''),'Provenance B',0,'UTC'),
+    (v_c,'lbpts_c_'||replace(v_c::text,'-',''),'Provenance C',0,'UTC');
+
+  insert into public.seasons(id,name,starts_at,ends_at,sync_grace,goal)
+  values(v_season,'Temporary LBPTS Provenance Test Season',
+    now()-interval '1 day',now()+interval '1 day',interval '72 hours',100);
+
+  -- A's eight earned points transfer to B and award one Season Point.
+  perform set_config('request.jwt.claim.sub',v_a::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+  v_first := public.create_lbpts_transfer(v_b,8);
+
+  perform set_config('request.jwt.claim.sub',v_b::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_first,true);
+  if v_score <> 1 then
+    raise exception 'FAIL: first eligible 8-LBPTS transfer should award 1 Season Point; got %',v_score;
+  end if;
+
+  -- Five newly earned points are mixed with eight received points. Only five
+  -- of the thirteen may count toward Season Score.
+  update public.profiles set points=points+5,updated_at=now() where id=v_b;
+  v_mixed := public.create_lbpts_transfer(v_c,13);
+  perform set_config('request.jwt.claim.sub',v_c::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_mixed,true);
+  if v_score <> 0 then
+    raise exception 'FAIL: five eligible points alone must not award a whole Season Point';
+  end if;
+
+  -- Forwarding all thirteen points must award zero, even though five were
+  -- originally earned and eight were received. Their first transfer already
+  -- consumed the eligible Season Score attribution.
+  perform set_config('request.jwt.claim.sub',v_c::text,true);
+  v_forward := public.create_lbpts_transfer(v_a,13);
+  perform set_config('request.jwt.claim.sub',v_a::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_forward,true);
+  if v_score <> 0 then
+    raise exception 'FAIL: forwarded LBPTS must never award Season Score';
+  end if;
+
+  -- Three more earned points complete the five-point fractional remainder.
+  -- The next eligible transfer awards exactly one point (5 + 3 = 8).
+  perform set_config('request.jwt.claim.sub',v_b::text,true);
+  update public.profiles set points=points+3,updated_at=now() where id=v_b;
+  v_fraction := public.create_lbpts_transfer(v_c,3);
+  perform set_config('request.jwt.claim.sub',v_c::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_fraction,true);
+  if v_score <> 1 then
+    raise exception 'FAIL: eligible fractional remainder should award one Season Point; got %',v_score;
+  end if;
+
+  -- C forwards the newly received three points back to A. This is a second
+  -- forwarding hop and must still award zero Season Score.
+  v_second_forward := public.create_lbpts_transfer(v_a,3);
+  perform set_config('request.jwt.claim.sub',v_a::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_second_forward,true);
+  if v_score <> 0 then
+    raise exception 'FAIL: second-hop forwarded LBPTS must award zero Season Score';
+  end if;
+
+  -- Cancel restores the sender's exact lot and balance.
+  v_cancel := public.create_lbpts_transfer(v_b,4);
+  v_cancelled := public.cancel_lbpts_transfer(v_cancel);
+  if not v_cancelled then raise exception 'FAIL: sender cancellation did not succeed'; end if;
+
+  -- Decline restores the sender's exact lot and balance.
+  v_decline := public.create_lbpts_transfer(v_b,4);
+  perform set_config('request.jwt.claim.sub',v_b::text,true);
+  select status into v_status
+  from public.respond_lbpts_transfer(v_decline,false);
+  if v_status <> 'declined' then raise exception 'FAIL: decline status was %',v_status; end if;
+
+  -- Expiry restores the sender's exact lot and balance.
+  v_expire := public.create_lbpts_transfer(v_b,4);
+  update public.lbpts_transfers set expires_at=now()-interval '1 minute' where id=v_expire;
+  perform public.expire_lbpts_transfers(v_a);
+  select status into v_status from public.lbpts_transfers where id=v_expire;
+  if v_status <> 'expired' then raise exception 'FAIL: expiry status was %',v_status; end if;
+
+  -- A receives the full balance through multiple hops, so sending four more
+  -- points must remain non-eligible even after the intermediate refunds.
+  v_final := public.create_lbpts_transfer(v_b,4);
+  perform set_config('request.jwt.claim.sub',v_b::text,true);
+  select season_points_awarded into v_score
+  from public.respond_lbpts_transfer(v_final,true);
+  if v_score <> 0 then
+    raise exception 'FAIL: received points returned through another transfer must remain non-eligible';
+  end if;
+
+  select points into v_points_a from public.profiles where id=v_a;
+  select points into v_points_b from public.profiles where id=v_b;
+  select points into v_points_c from public.profiles where id=v_c;
+
+  select coalesce(sum(available_amount),0)::integer into v_ledger_a
+    from public.lbpts_point_lots where owner_id=v_a;
+  select coalesce(sum(available_amount),0)::integer into v_ledger_b
+    from public.lbpts_point_lots where owner_id=v_b;
+  select coalesce(sum(available_amount),0)::integer into v_ledger_c
+    from public.lbpts_point_lots where owner_id=v_c;
+
+  if v_points_a <> v_ledger_a or v_points_b <> v_ledger_b or v_points_c <> v_ledger_c then
+    raise exception 'FAIL: profile balances do not reconcile to point lots (A %/%, B %/%, C %/%)',
+      v_points_a,v_ledger_a,v_points_b,v_ledger_b,v_points_c,v_ledger_c;
+  end if;
+
+  select coalesce(sum(available_amount),0)::integer into v_eligible_b
+    from public.lbpts_point_lots where owner_id=v_b and score_eligible;
+  select coalesce(sum(available_amount),0)::integer into v_received_b
+    from public.lbpts_point_lots where owner_id=v_b and not score_eligible;
+  select coalesce(sum(available_amount),0)::integer into v_received_a
+    from public.lbpts_point_lots where owner_id=v_a and not score_eligible;
+  select coalesce(sum(available_amount),0)::integer into v_received_c
+    from public.lbpts_point_lots where owner_id=v_c and not score_eligible;
+
+  if v_eligible_b <> 0 or v_received_b <> 0 or v_received_a <> v_points_a or v_received_c <> 0 then
+    raise exception 'FAIL: final eligible/received point provenance is inconsistent';
+  end if;
+
+  select origin_user_id,score_eligible into v_origin,v_final_eligible
+  from public.lbpts_point_lots
+  where owner_id=v_a and created_by_transfer_id=v_second_forward
+  limit 1;
+  if v_origin <> v_a or v_final_eligible is not false then
+    raise exception 'FAIL: second-hop point origin or eligibility was not preserved';
+  end if;
+
+  select remainder into v_remainder
+  from public.lbpts_season_score_remainders
+  where user_id=v_b and season_id=v_season;
+  if coalesce(v_remainder,-1) <> 0 then
+    raise exception 'FAIL: eligible 5+3 remainder should finish at zero, got %',v_remainder;
+  end if;
+
+  if not exists (
+    select 1 from public.season_progress
+    where user_id=v_b and season_id=v_season and season_points=2
+  ) then
+    raise exception 'FAIL: B should receive exactly two Season Points from eight eligible LBPTS';
+  end if;
+
+  if exists (
+    select 1 from public.season_progress
+    where user_id in (v_a,v_c) and season_id=v_season
+  ) then
+    raise exception 'FAIL: A or C received Season Score from forwarded LBPTS';
+  end if;
+
+  raise notice 'PASS: earned-only Season Score, mixed transfers, fractional remainders, multi-hop forwarding, refunds, expiry, and balance reconciliation.';
+end;
+$test$;
+
+rollback;
+
+select 'PASS: LBPTS point provenance integration checks completed; all test data rolled back.' as test_result;
