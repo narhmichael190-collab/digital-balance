@@ -741,6 +741,76 @@ export async function updateProfileDisplayName(displayName: string) {
   if (error) throw error;
 }
 
+export type LbptsRecipient = { user_id: string; username: string | null; display_name: string | null; avatar_path: string | null; is_verified: boolean };
+export type LbptsTransfer = { id: string; sender_id: string; recipient_id: string; amount: number; status: 'pending'|'accepted'|'declined'|'cancelled'|'expired'; season_points_awarded: number; created_at: string; expires_at: string; sender_name?: string; recipient_name?: string };
+export type LbptsTransferNotification = { id: string; transfer_id: string; event_type: string; title: string; body: string; created_at: string; read_at: string | null };
+
+export async function searchLbptsRecipients(query: string): Promise<LbptsRecipient[]> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('search_lbpts_recipients', { p_query: query.trim() });
+  if (error) throw error;
+  return (data ?? []) as LbptsRecipient[];
+}
+
+export async function createLbptsTransfer(recipientId: string, amount: number): Promise<string> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('create_lbpts_transfer', { p_recipient: recipientId, p_amount: amount });
+  if (error) throw error;
+  return String(data);
+}
+
+export async function respondLbptsTransfer(transferId: string, accept: boolean) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('respond_lbpts_transfer', { p_transfer: transferId, p_accept: accept });
+  if (error) throw error;
+  return data?.[0] ?? null;
+}
+
+export async function cancelLbptsTransfer(transferId: string) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.rpc('cancel_lbpts_transfer', { p_transfer: transferId });
+  if (error) throw error;
+  return data === true;
+}
+
+export async function fetchLbptsTransfers(): Promise<LbptsTransfer[]> {
+  if (!supabase) return [];
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return [];
+  const { data, error } = await supabase
+    .from('lbpts_transfers')
+    .select('id,sender_id,recipient_id,amount,status,season_points_awarded,created_at,expires_at')
+    .or('sender_id.eq.' + auth.user.id + ',recipient_id.eq.' + auth.user.id)
+    .order('created_at', { ascending: false })
+    .limit(100);
+  if (error) throw error;
+  const ids = [...new Set((data ?? []).flatMap(row => [row.sender_id, row.recipient_id]))];
+  const { data: profiles, error: profileError } = await supabase
+    .from('profiles').select('id,username,display_name').in('id', ids);
+  if (profileError) throw profileError;
+  const names = new Map((profiles ?? []).map(profile => [profile.id, profile.display_name || profile.username || 'Liba Bilancia user']));
+  return (data ?? []).map(row => ({
+    ...row,
+    status: row.status as LbptsTransfer['status'],
+    sender_name: names.get(row.sender_id) ?? 'Liba Bilancia user',
+    recipient_name: names.get(row.recipient_id) ?? 'Liba Bilancia user',
+  }));
+}
+
+export async function fetchLbptsTransferNotifications(): Promise<LbptsTransferNotification[]> {
+  if (!supabase) return [];
+  const { data, error } = await supabase.rpc('get_lbpts_transfer_notifications');
+  if (error) throw error;
+  return (data ?? []) as LbptsTransferNotification[];
+}
+
+export async function markLbptsTransferNotificationRead(notificationId: string) {
+  if (!supabase) return;
+  const { error } = await supabase.from('lbpts_transfer_notifications')
+    .update({ read_at: new Date().toISOString() }).eq('id', notificationId);
+  if (error) throw error;
+}
+
 export async function fetchLeaderboard() {
   if (!supabase) return [];
 
