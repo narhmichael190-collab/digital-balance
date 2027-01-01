@@ -197,23 +197,26 @@ begin
 
   select remainder into v_remainder
   from public.lbpts_season_score_remainders
-  where user_id=v_b and season_id=v_season;
+  where user_id=v_c and season_id=v_season;
   if coalesce(v_remainder,-1) <> 0 then
-    raise exception 'FAIL: eligible 5+3 remainder should finish at zero, got %',v_remainder;
+    raise exception 'FAIL: eligible 5+3 remainder should finish at zero for recipient C, got %',v_remainder;
   end if;
 
   if not exists (
     select 1 from public.season_progress
-    where user_id=v_b and season_id=v_season and season_points=2
+    where user_id=v_b and season_id=v_season and season_points=1
+  ) or not exists (
+    select 1 from public.season_progress
+    where user_id=v_c and season_id=v_season and season_points=1
   ) then
-    raise exception 'FAIL: B should receive exactly two Season Points from eight eligible LBPTS';
+    raise exception 'FAIL: B and C should each receive exactly one Season Point from their eligible earned LBPTS';
   end if;
 
   if exists (
     select 1 from public.season_progress
-    where user_id in (v_a,v_c) and season_id=v_season
+    where user_id=v_a and season_id=v_season
   ) then
-    raise exception 'FAIL: A or C received Season Score from forwarded LBPTS';
+    raise exception 'FAIL: A received Season Score from forwarded LBPTS';
   end if;
 
   raise notice 'PASS: earned-only Season Score, mixed transfers, fractional remainders, multi-hop forwarding, refunds, expiry, and balance reconciliation.';
