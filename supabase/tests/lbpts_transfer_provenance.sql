@@ -127,6 +127,7 @@ begin
   if v_status <> 'declined' then raise exception 'FAIL: decline status was %',v_status; end if;
 
   -- Expiry restores the sender's exact lot and balance.
+  perform set_config('request.jwt.claim.sub',v_a::text,true);
   v_expire := public.create_lbpts_transfer(v_b,4);
   update public.lbpts_transfers set expires_at=now()-interval '1 minute' where id=v_expire;
   perform public.expire_lbpts_transfers(v_a);
@@ -135,7 +136,9 @@ begin
 
   -- A receives the full balance through multiple hops, so sending four more
   -- points must remain non-eligible even after the intermediate refunds.
+  perform set_config('request.jwt.claim.sub',v_a::text,true);
   v_final := public.create_lbpts_transfer(v_b,4);
+  perform set_config('request.jwt.claim.sub',v_b::text,true);
   perform set_config('request.jwt.claim.sub',v_b::text,true);
   select season_points_awarded into v_score
   from public.respond_lbpts_transfer(v_final,true);
@@ -168,15 +171,27 @@ begin
   select coalesce(sum(available_amount),0)::integer into v_received_c
     from public.lbpts_point_lots where owner_id=v_c and not score_eligible;
 
-  if v_eligible_b <> 0 or v_received_b <> 0 or v_received_a <> v_points_a or v_received_c <> 0 then
+  if v_eligible_b <> 0 or v_received_b <> v_points_b or v_received_a <> v_points_a or v_received_c <> v_points_c then
     raise exception 'FAIL: final eligible/received point provenance is inconsistent';
+  end if;
+
+  if not exists (
+    select 1 from public.lbpts_point_lots
+    where owner_id=v_a and created_by_transfer_id=v_forward
+      and origin_user_id=v_a and score_eligible is false
+  ) or not exists (
+    select 1 from public.lbpts_point_lots
+    where owner_id=v_a and created_by_transfer_id=v_forward
+      and origin_user_id=v_b and score_eligible is false
+  ) then
+    raise exception 'FAIL: mixed-source provenance was not preserved through the first forwarding hop';
   end if;
 
   select origin_user_id,score_eligible into v_origin,v_final_eligible
   from public.lbpts_point_lots
   where owner_id=v_a and created_by_transfer_id=v_second_forward
   limit 1;
-  if v_origin <> v_a or v_final_eligible is not false then
+  if v_origin <> v_b or v_final_eligible is distinct from false then
     raise exception 'FAIL: second-hop point origin or eligibility was not preserved';
   end if;
 
