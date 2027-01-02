@@ -48,6 +48,7 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
     if (!openTransferId) return;
     setAll(true);
     setStatus('all');
+    setDirection('all');
     setSearch('');
     setHighlightTransferId(openTransferId);
     onTransferOpened();
@@ -56,7 +57,7 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
   useEffect(() => {
     if (!all || !highlightTransferId) return;
     const timer = window.setTimeout(() => {
-      document.getElementById(`lx-transfer-${highlightTransferId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      document.getElementById(`lx-transfer-${highlightTransferId}`)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'center' });
     }, 0);
     return () => window.clearTimeout(timer);
   }, [all, highlightTransferId, transfers]);
