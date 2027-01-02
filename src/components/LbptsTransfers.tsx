@@ -40,6 +40,8 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
   const [all, setAll] = useState(false);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<(typeof STATUSES)[number]>('all');
+  const [direction, setDirection] = useState<'all' | 'incoming' | 'outgoing'>('all');
+  const [dateOrder, setDateOrder] = useState<'newest' | 'oldest'>('newest');
   const [highlightTransferId, setHighlightTransferId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -101,7 +103,11 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
   const waiting = transfers.slice(3).filter(t => t.status === 'pending' && t.recipient_id === userId).length;
   const needle = search.trim().toLowerCase();
   const shown = transfers.filter(t => (status === 'all' || t.status === status)
-    && (!needle || `${t.sender_id === userId ? t.recipient_name : t.sender_name} ${t.amount} ${t.status} ${when(t.created_at)}`.toLowerCase().includes(needle)));
+    && (direction === 'all' || (direction === 'incoming' ? t.recipient_id === userId : t.sender_id === userId))
+    && (!needle || `${t.sender_id === userId ? t.recipient_name : t.sender_name} ${t.amount} ${t.status} ${when(t.created_at)}`.toLowerCase().includes(needle)))
+    .sort((a, b) => dateOrder === 'newest'
+      ? new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      : new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
   const list = (items: LbptsTransfer[]) => <ul className="lx-list">{items.map(t => <Row key={t.id} item={t} userId={userId} busy={busy} act={act} highlighted={t.id === highlightTransferId} />)}</ul>;
   const feedbackLine = <>
     {feedback && <p className={feedback.bad ? 'lx-note is-bad' : 'lx-note'} role={feedback.bad ? 'alert' : 'status'}>{feedback.text}</p>}
@@ -110,11 +116,19 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
 
   return <section className="panel lx" aria-labelledby="lx-title">
     <header className="lx-head">
-      <div><span className="section-label">LBPTS TRANSFERS</span><h3 id="lx-title">Share the points</h3></div>
-      <div className="lx-limits"><span><b>{left}</b> of 400 left today</span><span><b>{pending}</b> of 3 pending</span></div>
+      <div className="lx-brand">
+        <span className="lx-brand-mark" aria-hidden="true">⇄</span>
+        <div><span className="section-label">THE COMMUNITY EXCHANGE</span><h3 id="lx-title">LBPTS Transfers</h3><p>Share points with people in your Liba Bilancia circle.</p></div>
+      </div>
+      <div className="lx-limits">
+        <span className="lx-limit-daily"><small>DAILY AVAILABLE</small><b>{left}<i> / 400</i></b></span>
+        <span className="lx-limit-pending"><small>OPEN REQUESTS</small><b>{pending}<i> / 3</i></b></span>
+      </div>
     </header>
 
-    <div className="lx-send">
+    <div className="lx-compose">
+      <div className="lx-compose-title"><span className="lx-compose-step">01</span><div><h4>Send points</h4><p>Pick a member and choose how much to send. They must accept before the points move.</p></div></div>
+      <div className="lx-send">
       <div className="lx-picker">
         {person ? <div className="lx-chosen"><span className="lx-avatar">{nameOf(person)[0].toUpperCase()}</span>
           <div><strong>{nameOf(person)}{person.is_verified ? ' ✓' : ''}</strong><small>{person.username ? `@${person.username}` : 'Member'} · selected</small></div>
@@ -130,6 +144,7 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
         <div>{[10, 50, 100].map(n => <button key={n} aria-pressed={value === n} onClick={() => setAmount(String(n))}>{n}</button>)}</div>
       </div>
       <button className="lx-main lx-go" disabled={busy || !person || Boolean(problem)} onClick={send}>{busy ? 'Working…' : `Send ${!problem ? value : ''} LBPTS`}</button>
+      </div>
     </div>
     <p id="lx-hint" className="lx-hint">{problem || 'Received LBPTS can be passed on, but they never earn Season Score again.'}</p>
     {!all && feedbackLine}
@@ -139,15 +154,21 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
         {!n.read_at && <button onClick={() => void markLbptsTransferNotificationRead(n.id).then(refresh).catch(reason => setFeedback({ bad: true, text: message(reason) }))}>Mark read</button>}</li>)}
     </ul>}
 
-    <div className="lx-recent"><h4>Recent activity</h4>{transfers.length > 0 && <button onClick={() => setAll(true)}>View all →</button>}</div>
+    <div className="lx-recent"><div><span className="section-label">YOUR ACTIVITY</span><h4>Recent transfers</h4></div>{transfers.length > 0 && <button className="lx-view-all" onClick={() => setAll(true)}>Full transfer history <span>↗</span></button>}</div>
     {loading ? <p className="lx-empty" role="status">Loading transfers…</p> : transfers.length ? list(transfers.slice(0, 3)) : <p className="lx-empty">No transfers yet. Your first one will appear here.</p>}
     {waiting > 0 && <button className="lx-waiting" onClick={() => { setStatus('pending'); setAll(true); }}>{waiting} older request{waiting === 1 ? ' needs' : 's need'} your response →</button>}
 
     {all && createPortal(<div className="lx-veil" onClick={e => { if (e.target === e.currentTarget) setAll(false); }}>
       <div className="lx-dialog" role="dialog" aria-modal="true" aria-label="Transfer history" onKeyDown={e => { if (e.key === 'Escape') setAll(false); }}>
-        <header className="lx-head"><div><span className="section-label">LBPTS</span><h3>Transfer history</h3></div><button autoFocus onClick={() => setAll(false)}>← Leaderboard</button></header>
-        <input type="search" aria-label="Search transfers" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search name, amount or date" />
-        <div className="lx-filters">{STATUSES.map(s => <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>{s}</button>)}</div>
+        <header className="lx-history-head"><div><span className="section-label">YOUR LBPTS ACTIVITY</span><h3>Transfer history</h3><p>Every request, approval and completed transfer in one place.</p></div><button autoFocus onClick={() => setAll(false)}>Close history <span>×</span></button></header>
+        <input type="search" aria-label="Search transfers" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search a member, amount or date…" />
+        <div className="lx-history-tools">
+          <div className="lx-filters" aria-label="Transfer direction">
+            {(['all','incoming','outgoing'] as const).map(s => <button key={s} aria-pressed={direction === s} onClick={() => setDirection(s)}>{s}</button>)}
+          </div>
+          <button className="lx-date-order" onClick={() => setDateOrder(v => v === 'newest' ? 'oldest' : 'newest')}>Date: {dateOrder === 'newest' ? 'Newest first ↓' : 'Oldest first ↑'}</button>
+        </div>
+        <div className="lx-filters lx-status-filters" aria-label="Transfer status">{STATUSES.map(s => <button key={s} aria-pressed={status === s} onClick={() => setStatus(s)}>{s}</button>)}</div>
         {feedbackLine}
         {loading ? <p className="lx-empty" role="status">Loading transfers…</p> : shown.length ? list(shown) : <p className="lx-empty">Nothing matches that search or filter.</p>}
       </div>
