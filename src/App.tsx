@@ -5846,8 +5846,8 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
   },[transferSearch]);
   const sendTransfer=async()=>{
     if(!transferRecipient)return;
-    const amount=Math.floor(Number(transferAmount));
-    if(!Number.isFinite(amount)||amount<1||amount>400){setTransferError('Enter an amount from 1 to 400 LBPTS.');return;}
+    const amount=Number(transferAmount);
+    if(!Number.isInteger(amount)||amount<1||amount>400){setTransferError('Enter a whole-number amount from 1 to 400 LBPTS.');return;}
     setTransferBusy(true);setTransferError('');setTransferMessage('');
     try{await createLbptsTransfer(transferRecipient.user_id,amount);setTransferMessage('Request sent. '+amount+' LBPTS have been reserved until the recipient responds.');setTransferRecipient(null);setTransferSearch('');setTransferAmount('50');await Promise.all([refreshTransfers(),refresh()]);}
     catch(error){setTransferError(error instanceof Error?error.message:'Could not send the transfer request.');}
