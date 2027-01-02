@@ -5891,7 +5891,7 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
     </section>
 
     <section className="panel" style={{padding:20,marginBottom:18}}>
-      <div className="panel-head"><div><span className="section-label">LBPTS TRANSFERS</span><h3>Share points with the community</h3><p>Send up to 400 LBPTS per day. Received points count toward your total but cannot be re-sent.</p></div><button className="ghost-btn small" disabled={transferBusy} onClick={()=>void refreshTransfers()}>Refresh</button></div>
+      <div className="panel-head"><div><span className="section-label">LBPTS TRANSFERS</span><h3>Share points with the community</h3><p>Send up to 400 LBPTS per day. You can forward received points, but they never earn Season Score again.</p></div><button className="ghost-btn small" disabled={transferBusy} onClick={()=>void refreshTransfers()}>Refresh</button></div>
       <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(120px,160px) auto',gap:10,alignItems:'end'}}>
         <label style={{display:'grid',gap:6}}>Find a member<input value={transferSearch} onChange={e=>{setTransferSearch(e.target.value);setTransferRecipient(null)}} placeholder="Search username or display name" /></label>
         <label style={{display:'grid',gap:6}}>Amount (LBPTS)<input type="number" min="1" max="400" step="1" value={transferAmount} onChange={e=>setTransferAmount(e.target.value)} /></label>
