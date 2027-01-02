@@ -1681,7 +1681,8 @@ function App() {
         createdAt: new Date(row.created_at).getTime(),
         unread: !row.read_at,
       }));
-      setNotifications(current => [...remoteItems, ...current.filter(item => !item.remoteId)].slice(0, 40));
+      setNotifications(current => [...remoteItems, ...current.filter(item => !item.remoteId)]
+        .sort((a, b) => b.createdAt - a.createdAt).slice(0, 40));
     };
     void loadRemoteInbox();
     const timer = window.setInterval(() => void loadRemoteInbox(), 60_000);
