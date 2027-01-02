@@ -1,3 +1,4 @@
+import LbptsTransfers from './components/LbptsTransfers';
 import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import { openUrl } from '@tauri-apps/plugin-opener';
 import type { CSSProperties, ErrorInfo, ReactNode } from 'react';
@@ -42,13 +43,6 @@ import {
   isUsernameAvailable,
   updateProfileUsername,
   fetchLeaderboard,
-  searchLbptsRecipients,
-  createLbptsTransfer,
-  respondLbptsTransfer,
-  cancelLbptsTransfer,
-  fetchLbptsTransfers,
-  fetchLbptsTransferNotifications,
-  markLbptsTransferNotificationRead,
   setupDeepLinkAuth,
   signInWithGoogle,
   signInWithAzure,
@@ -734,13 +728,15 @@ function notifyProfileMilestone(userId: string | null | undefined, points: numbe
 
 type InboxNotification = {
   id: string;
-  kind: 'milestone' | 'update' | 'sync' | 'system';
+  kind: 'milestone' | 'update' | 'sync' | 'system' | 'transfer';
   title: string;
   body: string;
   createdAt: number;
   unread: boolean;
-  action?: 'update';
+  action?: 'update' | 'transfers';
   remoteId?: string;
+  transferNotificationId?: string;
+  transferId?: string;
 };
 
 const NOTIFICATION_STORAGE_KEY = 'liba-bilancia-notification-inbox-v3';
@@ -1448,6 +1444,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [notifications, setNotifications] = useState<InboxNotification[]>([]);
+  const [inboxTransferId, setInboxTransferId] = useState<string | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [closePrompt, setClosePrompt] = useState(false);
@@ -1690,6 +1687,44 @@ function App() {
   }, [user?.id]);
 
   useEffect(() => {
+    if (!user?.id || !supabase) return;
+    let active = true;
+    const loadTransferInbox = async () => {
+      try {
+        const rows = await fetchLbptsTransferNotifications();
+        if (!active) return;
+        const transferItems: InboxNotification[] = rows.map(row => ({
+          id: `transfer:${row.id}`,
+          kind: 'transfer',
+          title: row.title,
+          body: row.body,
+          createdAt: new Date(row.created_at).getTime(),
+          unread: !row.read_at,
+          action: 'transfers',
+          transferNotificationId: row.id,
+          transferId: row.transfer_id,
+        }));
+        setNotifications(current => [
+          ...transferItems,
+          ...current.filter(item => !item.transferNotificationId),
+        ].sort((a, b) => b.createdAt - a.createdAt).slice(0, 40));
+      } catch (error) {
+        console.warn('Could not load LBPTS Inbox notifications:', error);
+      }
+    };
+    void loadTransferInbox();
+    const timer = window.setInterval(() => void loadTransferInbox(), 60_000);
+    const channel = supabase.channel(`inbox-lbpts:${user.id}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'lbpts_transfer_notifications', filter: `user_id=eq.${user.id}` }, () => void loadTransferInbox())
+      .subscribe(status => { if (status === 'SUBSCRIBED') void loadTransferInbox(); });
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      if (channel) void supabase?.removeChannel(channel);
+    };
+  }, [user?.id]);
+
+  useEffect(() => {
     saveInboxNotifications(notificationOwnerId, notifications);
   }, [notificationOwnerId, notifications]);
 
@@ -1706,8 +1741,14 @@ function App() {
   function markAllNotificationsRead() {
     setNotifications(current => current.map(item => ({ ...item, unread: false })));
     if (user?.id && supabase) {
-      void supabase.from('user_notifications').update({ read_at: new Date().toISOString() })
+      const readAt = new Date().toISOString();
+      void supabase.from('user_notifications').update({ read_at: readAt })
         .eq('user_id', user.id).is('read_at', null).is('dismissed_at', null);
+      const transferIds = notifications.filter(item => item.unread && item.transferNotificationId).map(item => item.transferNotificationId!);
+      if (transferIds.length) {
+        void supabase.from('lbpts_transfer_notifications').update({ read_at: readAt })
+          .in('id', transferIds).eq('user_id', user.id);
+      }
     }
   }
 
@@ -1715,10 +1756,24 @@ function App() {
     setNotifications(current => current.map(item =>
       item.id === id ? { ...item, unread: false } : item
     ));
-    const remoteId = notifications.find(item => item.id === id)?.remoteId;
+    const selected = notifications.find(item => item.id === id);
+    const remoteId = selected?.remoteId;
+    if (selected?.transferNotificationId) {
+      void markLbptsTransferNotificationRead(selected.transferNotificationId)
+        .catch(error => console.warn('Could not mark LBPTS Inbox notification read:', error));
+    }
     if (remoteId && user?.id && supabase) {
       void supabase.from('user_notifications').update({ read_at: new Date().toISOString() })
         .eq('id', remoteId).eq('user_id', user.id);
+    }
+  }
+
+  function openTransferInboxItem(item: InboxNotification) {
+    markNotificationRead(item.id);
+    setNotificationsOpen(false);
+    if (item.transferId) {
+      setInboxTransferId(item.transferId);
+      setView('Leaderboard');
     }
   }
 
@@ -4104,9 +4159,9 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
               <div className="notification-list">
                 {notifications.length
                   ? notifications.map(item=><article key={item.id} className={`notification-item ${item.unread?'unread':''}`}>
-                      <button type="button" className="notification-item-main" onClick={()=>markNotificationRead(item.id)}>
+                      <button type="button" className="notification-item-main" onClick={()=>item.action==='transfers'?openTransferInboxItem(item):markNotificationRead(item.id)}>
                         <span className={`notification-item-icon ${item.kind}`} aria-hidden="true">
-                          {item.kind==='milestone'?'M':item.kind==='update'?'U':item.kind==='sync'?'S':'i'}
+                          {item.kind==='transfer'?'↔':item.kind==='milestone'?'M':item.kind==='update'?'U':item.kind==='sync'?'S':'i'}
                         </span>
                         <span className="notification-item-copy">
                           <strong>{item.title}</strong>
@@ -4116,6 +4171,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
                         {item.unread&&<i className="notification-unread-dot" aria-hidden="true"/>}
                       </button>
                       <div className="notification-item-actions">
+                        {item.action==='transfers'&&item.transferId&&<button type="button" className="primary-btn small" onClick={()=>openTransferInboxItem(item)}>View transfer</button>}
                         {item.action==='update'&&update&&<button
                           type="button"
                           className="primary-btn small"
@@ -4127,7 +4183,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
                         >
                           {updateDownloaded?'Install':'View update'}
                         </button>}
-                        <button type="button" className="notification-dismiss" onClick={()=>dismissNotification(item.id)} aria-label={`Dismiss ${item.title}`}>x</button>
+                        {item.kind!=='transfer'&&<button type="button" className="notification-dismiss" onClick={()=>dismissNotification(item.id)} aria-label={`Dismiss ${item.title}`}>x</button>}
                       </div>
                     </article>)
                   : <div className="notification-empty">
@@ -4179,7 +4235,7 @@ return <div className={rootClass} data-mode={data.settings.mode.replace(' ', '-'
       {view==='Challenges'&&<ChallengesPage userId={user?.id ?? offlineProfile?.id ?? 'local-user'} data={data} setData={setData} streak={streak}/>}
       {view==='Season'&&<SeasonPage progress={seasonProgress} firstLightProgress={firstLightProgress} loading={seasonLoading} error={seasonError} online={isOnline} claiming={seasonClaimBusy} userId={user?.id ?? ''} onRefresh={refreshSeasonProgress} onClaim={claimSeasonFinale}/> }
       {view==='Rewards'&&<RewardsPage data={data} rewards={rewards} filter={shopFilter} setFilter={setShopFilter} search={themeSearch} setSearch={setThemeSearch} preview={themePreview} onPreview={beginThemePreview} onBuy={buyReward} onEquip={equip} onApplyTheme={applyTheme} onResetPreview={endThemePreview} onExchange={exchangeCoinsForLeaderboardPoints} focusAlarms={FOCUS_ALARMS} equippedFocusAlarmId={equippedFocusAlarmId} onPreviewFocusAlarm={previewFocusAlarm} onBuyFocusAlarm={buyFocusAlarm} onEquipFocusAlarm={equipFocusAlarm}/>} 
-      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading}/>}
+      {view==='Leaderboard'&&<Leaderboard data={leaderboard} userId={user?.id ?? ''} onlineUserIds={onlineUserIds} refresh={refreshLeaderboard} loading={leaderboardLoading} openTransferId={inboxTransferId} onTransferOpened={()=>setInboxTransferId(null)}/>}
       {view==='Journal'&&data&&<JournalPage userId={user?.id ?? 'local-user'} data={data} setData={setData} onSpend={spendCoinsForOfflinePurchase}/>}
       {view==='Profile'&&<ProfilePage
         user={user}
@@ -5812,7 +5868,7 @@ function AvatarWithFrame({row,size='row',milestone}:{row:AvatarLeaderboardRow;si
   </span>;
 }
 
-function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:LeaderboardRow[];userId:string;onlineUserIds:Set<string>;refresh:()=>Promise<void>;loading:boolean}){
+function Leaderboard({data,userId,onlineUserIds,refresh,loading,openTransferId,onTransferOpened}:{data:LeaderboardRow[];userId:string;onlineUserIds:Set<string>;refresh:()=>Promise<void>;loading:boolean;openTransferId:string|null;onTransferOpened:()=>void}){
   const rows=data as AvatarLeaderboardRow[];
   const meIndex=rows.findIndex(row=>row.user_id===userId);
   const me=meIndex>=0?rows[meIndex]:undefined;
@@ -5821,50 +5877,6 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
   if(me&&meIndex>=25)visibleRows.push(me);
 
   const [profile,setProfile]=useState<{row:AvatarLeaderboardRow;rank:number}|null>(null);
-  const [transferSearch,setTransferSearch]=useState('');
-  const [transferResults,setTransferResults]=useState<Awaited<ReturnType<typeof searchLbptsRecipients>>>([]);
-  const [transferRecipient,setTransferRecipient]=useState<Awaited<ReturnType<typeof searchLbptsRecipients>>[number]|null>(null);
-  const [transferAmount,setTransferAmount]=useState('50');
-  const [transfers,setTransfers]=useState<Awaited<ReturnType<typeof fetchLbptsTransfers>>>([]);
-  const [transferNotifications,setTransferNotifications]=useState<Awaited<ReturnType<typeof fetchLbptsTransferNotifications>>>([]);
-  const [transferBusy,setTransferBusy]=useState(false);
-  const [transferMessage,setTransferMessage]=useState('');
-  const [transferError,setTransferError]=useState('');
-  const refreshTransfers=async()=>{
-    try{
-      const [nextTransfers,nextNotifications]=await Promise.all([fetchLbptsTransfers(),fetchLbptsTransferNotifications()]);
-      setTransfers(nextTransfers);setTransferNotifications(nextNotifications);
-    }catch(error){setTransferError(error instanceof Error?error.message:'Could not load transfer activity.');}
-  };
-  useEffect(()=>{void refreshTransfers();},[userId]);
-  useEffect(()=>{
-    const query=transferSearch.trim();
-    if(query.length<2){setTransferResults([]);return;}
-    let active=true;
-    const timer=window.setTimeout(()=>{void searchLbptsRecipients(query).then(rows=>{if(active)setTransferResults(rows)}).catch(error=>{if(active)setTransferError(error instanceof Error?error.message:'Could not search users.')})},250);
-    return()=>{active=false;window.clearTimeout(timer)};
-  },[transferSearch]);
-  const sendTransfer=async()=>{
-    if(!transferRecipient)return;
-    const amount=Number(transferAmount);
-    if(!Number.isInteger(amount)||amount<1||amount>400){setTransferError('Enter a whole-number amount from 1 to 400 LBPTS.');return;}
-    setTransferBusy(true);setTransferError('');setTransferMessage('');
-    try{await createLbptsTransfer(transferRecipient.user_id,amount);setTransferMessage('Request sent. '+amount+' LBPTS have been reserved until the recipient responds.');setTransferRecipient(null);setTransferSearch('');setTransferAmount('50');await Promise.all([refreshTransfers(),refresh()]);}
-    catch(error){setTransferError(error instanceof Error?error.message:'Could not send the transfer request.');}
-    finally{setTransferBusy(false);}
-  };
-  const respondTransfer=async(id:string,accept:boolean)=>{
-    setTransferBusy(true);setTransferError('');setTransferMessage('');
-    try{await respondLbptsTransfer(id,accept);setTransferMessage(accept?'Transfer accepted. LBPTS added to your leaderboard total.':'Request declined. The sender has their LBPTS back.');await Promise.all([refreshTransfers(),refresh()]);}
-    catch(error){setTransferError(error instanceof Error?error.message:'Could not respond to this request.');}
-    finally{setTransferBusy(false);}
-  };
-  const cancelTransfer=async(id:string)=>{
-    setTransferBusy(true);setTransferError('');
-    try{await cancelLbptsTransfer(id);setTransferMessage('Request cancelled and LBPTS returned.');await Promise.all([refreshTransfers(),refresh()]);}
-    catch(error){setTransferError(error instanceof Error?error.message:'Could not cancel this request.');}
-    finally{setTransferBusy(false);}
-  };
   const openProfile=(row:AvatarLeaderboardRow)=>setProfile({row,rank:rows.findIndex(item=>item.user_id===row.user_id)+1});
 
   useEffect(()=>{
@@ -5890,30 +5902,7 @@ function Leaderboard({data,userId,onlineUserIds,refresh,loading}:{data:Leaderboa
       <div className="leaderboard-me"><span>Your rank</span><strong>{me?'#'+(meIndex+1):'—'}</strong><small>{me?formatPoints(me.total_points)+' points':'No rank yet'}</small></div>
     </section>
 
-    <section className="panel" style={{padding:20,marginBottom:18}}>
-      <div className="panel-head"><div><span className="section-label">LBPTS TRANSFERS</span><h3>Share points with the community</h3><p>Send up to 400 LBPTS per day. You can forward received points, but they never earn Season Score again.</p></div><button className="ghost-btn small" disabled={transferBusy} onClick={()=>void refreshTransfers()}>Refresh</button></div>
-      <div style={{display:'grid',gridTemplateColumns:'minmax(0,1fr) minmax(120px,160px) auto',gap:10,alignItems:'end'}}>
-        <label style={{display:'grid',gap:6}}>Find a member<input value={transferSearch} onChange={e=>{setTransferSearch(e.target.value);setTransferRecipient(null)}} placeholder="Search username or display name" /></label>
-        <label style={{display:'grid',gap:6}}>Amount (LBPTS)<input type="number" min="1" max="400" step="1" value={transferAmount} onChange={e=>setTransferAmount(e.target.value)} /></label>
-        <button className="primary-btn" disabled={transferBusy||!transferRecipient} onClick={()=>void sendTransfer()}>{transferBusy?'Please wait…':'Send request'}</button>
-      </div>
-      {transferResults.length>0&&!transferRecipient&&<div style={{display:'grid',gap:6,marginTop:10}}>{transferResults.map(person=><button key={person.user_id} type="button" className="leader-row-v2" onClick={()=>{setTransferRecipient(person);setTransferSearch(person.display_name||person.username||'')}}><span>{person.display_name||person.username||'Liba Bilancia user'}{person.is_verified?' ✓':''}</span><small>@{person.username||'member'}</small><b>Select</b></button>)}</div>}
-      {transferRecipient&&<p style={{margin:'10px 0 0'}}>Sending to <strong>{transferRecipient.display_name||transferRecipient.username}</strong>. <button className="ghost-btn small" onClick={()=>setTransferRecipient(null)}>Change</button></p>}
-      {transferMessage&&<p role="status" style={{color:'var(--success,#24845a)',marginTop:10}}>{transferMessage}</p>}
-      {transferError&&<p role="alert" style={{color:'var(--danger,#b33)',marginTop:10}}>{transferError}</p>}
-      {transferNotifications.length>0&&<div style={{marginTop:16}}><h4>Transfer notifications</h4>{transferNotifications.slice(0,5).map(n=><div key={n.id} style={{display:'flex',justifyContent:'space-between',gap:12,padding:'8px 0',borderTop:'1px solid var(--border-color,rgba(120,120,120,.2))'}}><span><strong>{n.title}</strong><br/><small>{n.body}</small></span>{!n.read_at&&<button className="ghost-btn small" onClick={()=>void markLbptsTransferNotificationRead(n.id).then(refreshTransfers)}>Mark read</button>}</div>)}</div>}
-      {transfers.length>0&&<div style={{marginTop:16}}><h4>Transfer history</h4>{transfers.slice(0,12).map(t=>{
-        const incoming=t.recipient_id===userId;
-        const pending=t.status==='pending';
-        return <div key={t.id} style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,padding:'10px 0',borderTop:'1px solid var(--border-color,rgba(120,120,120,.2))'}}>
-          <div><strong>{incoming?'From '+t.sender_name:'To '+t.recipient_name}</strong><br/><small>{new Date(t.created_at).toLocaleDateString()} · {t.status==='pending'?'Awaiting response':t.status}</small></div>
-          <div style={{textAlign:'right'}}><strong>{incoming?'+':'−'}{t.amount} LBPTS</strong>{t.season_points_awarded>0&&<small style={{display:'block'}}>+{t.season_points_awarded} Season Score</small>}
-            {pending&&incoming&&<div style={{display:'flex',gap:6,marginTop:6}}><button className="primary-btn small" disabled={transferBusy} onClick={()=>void respondTransfer(t.id,true)}>Accept</button><button className="ghost-btn small" disabled={transferBusy} onClick={()=>void respondTransfer(t.id,false)}>Decline</button></div>}
-            {pending&&!incoming&&<button className="ghost-btn small" disabled={transferBusy} onClick={()=>void cancelTransfer(t.id)}>Cancel</button>}
-          </div>
-        </div>;
-      })}</div>}
-    </section>
+    <LbptsTransfers userId={userId} onChanged={refresh} openTransferId={openTransferId} onTransferOpened={onTransferOpened} />
     <section className="leaderboard-podium panel"><div className="podium-grid">
       {topThree.map((row,index)=>{
         return <button type="button" className={'podium-card place-'+(index+1)} key={row.user_id} onClick={()=>openProfile(row)} aria-label={'View '+row.display_name+' public profile'}>
