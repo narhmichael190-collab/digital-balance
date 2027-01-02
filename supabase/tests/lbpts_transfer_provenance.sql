@@ -9,6 +9,8 @@ declare
   v_a uuid := gen_random_uuid();
   v_b uuid := gen_random_uuid();
   v_c uuid := gen_random_uuid();
+  v_d uuid := gen_random_uuid();
+  v_e uuid := gen_random_uuid();
   v_season text := 'lbpts-provenance-' || replace(gen_random_uuid()::text, '-', '');
   v_first uuid;
   v_mixed uuid;
@@ -36,6 +38,15 @@ declare
   v_origin uuid;
   v_final_eligible boolean;
   v_remainder integer;
+  v_cap_first uuid;
+  v_cap_second uuid;
+  v_cap_third uuid;
+  v_cap_replacement uuid;
+  v_cap_fourth_rejected boolean := false;
+  v_cap_pending integer;
+  v_cap_total integer;
+  v_cap_balance integer;
+  v_cap_lot_balance integer;
 begin
   insert into auth.users(
     id,aud,role,email,encrypted_password,raw_app_meta_data,
@@ -245,7 +256,92 @@ begin
     raise exception 'FAIL: A received Season Score from forwarded LBPTS';
   end if;
 
-  raise notice 'PASS: earned-only Season Score, mixed transfers, fractional remainders, multi-hop forwarding, refunds, expiry, and balance reconciliation.';
+  -- Three-pending-request cap: all three requests may target the same user.
+  -- The fourth must be rejected without creating a row or reserving points.
+  insert into auth.users(
+    id,aud,role,email,encrypted_password,raw_app_meta_data,
+    raw_user_meta_data,is_sso_user,is_anonymous
+  ) values
+    (v_d,'authenticated','authenticated','lbpts-cap-d-'||v_d::text||'@example.invalid','',
+      '{}'::jsonb,'{}'::jsonb,false,false),
+    (v_e,'authenticated','authenticated','lbpts-cap-e-'||v_e::text||'@example.invalid','',
+      '{}'::jsonb,'{}'::jsonb,false,false);
+
+  insert into public.profiles(id,username,display_name,points,timezone_name)
+  values
+    (v_d,'lbpts_cap_d_'||replace(v_d::text,'-',''),'Pending Cap Sender',20,'UTC'),
+    (v_e,'lbpts_cap_e_'||replace(v_e::text,'-',''),'Pending Cap Recipient',0,'UTC');
+
+  perform set_config('request.jwt.claim.sub',v_d::text,true);
+  perform set_config('request.jwt.claim.role','authenticated',true);
+
+  v_cap_first := public.create_lbpts_transfer(v_e,1);
+  v_cap_second := public.create_lbpts_transfer(v_e,1);
+  v_cap_third := public.create_lbpts_transfer(v_e,1);
+
+  select count(*)::integer into v_cap_pending
+  from public.lbpts_transfers
+  where sender_id=v_d and status='pending';
+  select count(*)::integer into v_cap_total
+  from public.lbpts_transfers
+  where sender_id=v_d and recipient_id=v_e;
+
+  if v_cap_pending <> 3 or v_cap_total <> 3 then
+    raise exception 'FAIL: three pending requests to the same recipient should be allowed (pending %, total %)',
+      v_cap_pending,v_cap_total;
+  end if;
+
+  begin
+    perform public.create_lbpts_transfer(v_e,1);
+    v_cap_fourth_rejected := false;
+  exception when others then
+    if position('up to 3 pending transfer requests' in sqlerrm) = 0 then
+      raise;
+    end if;
+    v_cap_fourth_rejected := true;
+  end;
+
+  if not v_cap_fourth_rejected then
+    raise exception 'FAIL: fourth pending request was not rejected';
+  end if;
+
+  select count(*)::integer into v_cap_total
+  from public.lbpts_transfers where sender_id=v_d;
+  select points into v_cap_balance from public.profiles where id=v_d;
+  select coalesce(sum(available_amount),0)::integer into v_cap_lot_balance
+  from public.lbpts_point_lots where owner_id=v_d;
+
+  if v_cap_total <> 3 or v_cap_balance <> 17 or v_cap_lot_balance <> 17 then
+    raise exception 'FAIL: rejected fourth request changed records or balances (rows %, profile %, lots %)',
+      v_cap_total,v_cap_balance,v_cap_lot_balance;
+  end if;
+
+  -- Cancelling a pending request refunds its point and frees one slot.
+  perform public.cancel_lbpts_transfer(v_cap_first);
+  select points into v_cap_balance from public.profiles where id=v_d;
+  if v_cap_balance <> 18 then
+    raise exception 'FAIL: cancelling a pending-cap test request did not refund exactly one point';
+  end if;
+
+  v_cap_replacement := public.create_lbpts_transfer(v_e,1);
+
+  select count(*)::integer into v_cap_pending
+  from public.lbpts_transfers
+  where sender_id=v_d and status='pending';
+  select count(*)::integer into v_cap_total
+  from public.lbpts_transfers
+  where sender_id=v_d and recipient_id=v_e;
+  select points into v_cap_balance from public.profiles where id=v_d;
+  select coalesce(sum(available_amount),0)::integer into v_cap_lot_balance
+  from public.lbpts_point_lots where owner_id=v_d;
+
+  if v_cap_pending <> 3 or v_cap_total <> 4
+     or v_cap_balance <> 17 or v_cap_lot_balance <> 17 then
+    raise exception 'FAIL: cancellation did not free a usable slot or replacement accounting failed (pending %, rows %, profile %, lots %)',
+      v_cap_pending,v_cap_total,v_cap_balance,v_cap_lot_balance;
+  end if;
+
+  raise notice 'PASS: earned-only Season Score, mixed transfers, fractional remainders, multi-hop forwarding, refunds, expiry, and balance reconciliation, and the three-pending-request cap.';
 end;
 $test$;
 
