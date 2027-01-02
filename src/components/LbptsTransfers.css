@@ -53,3 +53,5 @@
 .lx-filters button{text-transform:capitalize}
 @media (max-width:1250px){.lx-send{grid-template-columns:1fr}.lx .lx-go,.lx-chosen{margin-top:0}}
 @media (prefers-reduced-motion:reduce){.lx button,.lx-dialog button{transition:none}}
+
+.lx-row.is-highlighted{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 22%,transparent);}
