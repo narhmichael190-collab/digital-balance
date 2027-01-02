@@ -157,7 +157,7 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
 
     <div className="lx-recent"><div><span className="section-label">YOUR ACTIVITY</span><h4>Recent transfers</h4></div>{transfers.length > 0 && <button className="lx-view-all" onClick={() => setAll(true)}>Full transfer history <span>↗</span></button>}</div>
     {loading ? <p className="lx-empty" role="status">Loading transfers…</p> : transfers.length ? list(transfers.slice(0, 3)) : <p className="lx-empty">No transfers yet. Your first one will appear here.</p>}
-    {waiting > 0 && <button className="lx-waiting" onClick={() => { setStatus('pending'); setAll(true); }}>{waiting} older request{waiting === 1 ? ' needs' : 's need'} your response →</button>}
+    {waiting > 0 && <button className="lx-waiting" onClick={() => { setStatus('pending'); setDirection('incoming'); setAll(true); }}>{waiting} older request{waiting === 1 ? ' needs' : 's need'} your response →</button>}
 
     {all && createPortal(<div className="lx-veil" onClick={e => { if (e.target === e.currentTarget) setAll(false); }}>
       <div className="lx-dialog" role="dialog" aria-modal="true" aria-label="Transfer history" onKeyDown={e => { if (e.key === 'Escape') setAll(false); }}>
