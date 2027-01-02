@@ -29,38 +29,56 @@ export function useLbptsTransfers(userId: string, onChanged: () => unknown) {
   const [notes, setNotes] = useState<LbptsTransferNotification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const running = useRef<Promise<void> | null>(null);
-  const again = useRef(false);
+  const running = useRef<{ userId: string; again: boolean; promise: Promise<void> } | null>(null);
   const signature = useRef<string | null>(null);
   const changed = useRef(onChanged);
   changed.current = onChanged;
 
   // One request at a time. Events arriving meanwhile cause exactly one more pass.
   const refresh = useCallback((): Promise<void> => {
-    if (running.current) { again.current = true; return running.current; }
-    running.current = (async () => {
+    const existing = running.current;
+    if (existing?.userId === userId) {
+      existing.again = true;
+      return existing.promise;
+    }
+
+    const task = { userId, again: false, promise: Promise.resolve() };
+    running.current = task;
+    task.promise = (async () => {
       do {
-        again.current = false;
+        task.again = false;
         try {
           const [rows, nextNotes] = await Promise.all([fetchHistory(userId), fetchLbptsTransferNotifications()]);
-          setTransfers(rows); setNotes(nextNotes); setError('');
+          // Ignore results from an account that has since signed out or changed.
+          if (running.current !== task) break;
+          setTransfers(rows);
+          setNotes(nextNotes);
+          setError('');
           const next = rows.map(r => r.id + r.status).join();
           // Someone else's action or an expiry also changes balances on the leaderboard.
           if (signature.current !== null && signature.current !== next) void changed.current();
           signature.current = next;
         } catch (reason) {
+          if (running.current !== task) break;
           console.warn('LBPTS activity unavailable:', reason);
           setError('Could not load transfer activity. It will retry automatically.');
         }
-      } while (again.current);
-      setLoading(false);
-      running.current = null;
+      } while (task.again && running.current === task);
+
+      if (running.current === task) {
+        setLoading(false);
+        running.current = null;
+      }
     })();
-    return running.current;
+    return task.promise;
   }, [userId]);
 
   useEffect(() => {
     signature.current = null;
+    setTransfers([]);
+    setNotes([]);
+    setLoading(true);
+    setError('');
     void refresh();
     const visible = () => { if (document.visibilityState === 'visible') void refresh(); };
     const timer = window.setInterval(visible, 60_000);
