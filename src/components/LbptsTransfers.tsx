@@ -89,7 +89,7 @@ export default function LbptsTransfers({ userId, onChanged, openTransferId, onTr
     setBusy(true); setFeedback(null);
     try { await work(); setFeedback({ text: done }); }
     catch (reason) { setFeedback({ bad: true, text: message(reason) }); }
-    await Promise.all([refresh(), Promise.resolve(onChanged())]).catch(() => {});
+    await refresh().catch(() => {});
     setBusy(false);
   };
   const send = () => {
