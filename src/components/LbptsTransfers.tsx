@@ -10,10 +10,10 @@ const nameOf = (p: LbptsRecipient) => p.display_name || p.username || 'Liba Bila
 const message = (reason: unknown) => (reason as { message?: string })?.message || 'Something went wrong. Please try again.';
 type Act = (kind: 'accept' | 'decline' | 'cancel', id: string) => void;
 
-function Row({ item, userId, busy, act }: { item: LbptsTransfer; userId: string; busy: boolean; act: Act }) {
+function Row({ item, userId, busy, act, highlighted }: { item: LbptsTransfer; userId: string; busy: boolean; act: Act; highlighted?: boolean }) {
   const incoming = item.recipient_id === userId;
   const who = incoming ? item.sender_name : item.recipient_name;
-  return <li className={`lx-row ${incoming ? 'is-in' : 'is-out'}`}>
+  return <li id={`lx-transfer-${item.id}`} className={`lx-row ${incoming ? 'is-in' : 'is-out'} ${highlighted ? 'is-highlighted' : ''}`}>
     <span className="lx-arrow" aria-hidden="true">{incoming ? '↓' : '↑'}</span>
     <div className="lx-who"><strong>{incoming ? 'From' : 'To'} {who}</strong>
       <small>{when(item.created_at)}{item.status === 'pending' ? ` · expires ${when(item.expires_at)}` : ''}</small></div>
@@ -29,7 +29,7 @@ function Row({ item, userId, busy, act }: { item: LbptsTransfer; userId: string;
   </li>;
 }
 
-export default function LbptsTransfers({ userId, onChanged }: { userId: string; onChanged: () => unknown }) {
+export default function LbptsTransfers({ userId, onChanged, openTransferId, onTransferOpened }: { userId: string; onChanged: () => unknown; openTransferId: string | null; onTransferOpened: () => void }) {
   const { transfers, notes, loading, error, refresh } = useLbptsTransfers(userId, onChanged);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<LbptsRecipient[] | null>(null);
@@ -40,6 +40,24 @@ export default function LbptsTransfers({ userId, onChanged }: { userId: string; 
   const [all, setAll] = useState(false);
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<(typeof STATUSES)[number]>('all');
+  const [highlightTransferId, setHighlightTransferId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!openTransferId) return;
+    setAll(true);
+    setStatus('all');
+    setSearch('');
+    setHighlightTransferId(openTransferId);
+    onTransferOpened();
+  }, [openTransferId]);
+
+  useEffect(() => {
+    if (!all || !highlightTransferId) return;
+    const timer = window.setTimeout(() => {
+      document.getElementById(`lx-transfer-${highlightTransferId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [all, highlightTransferId, transfers]);
 
   useEffect(() => {
     const text = query.trim();
@@ -84,7 +102,7 @@ export default function LbptsTransfers({ userId, onChanged }: { userId: string; 
   const needle = search.trim().toLowerCase();
   const shown = transfers.filter(t => (status === 'all' || t.status === status)
     && (!needle || `${t.sender_id === userId ? t.recipient_name : t.sender_name} ${t.amount} ${t.status} ${when(t.created_at)}`.toLowerCase().includes(needle)));
-  const list = (items: LbptsTransfer[]) => <ul className="lx-list">{items.map(t => <Row key={t.id} item={t} userId={userId} busy={busy} act={act} />)}</ul>;
+  const list = (items: LbptsTransfer[]) => <ul className="lx-list">{items.map(t => <Row key={t.id} item={t} userId={userId} busy={busy} act={act} highlighted={t.id === highlightTransferId} />)}</ul>;
   const feedbackLine = <>
     {feedback && <p className={feedback.bad ? 'lx-note is-bad' : 'lx-note'} role={feedback.bad ? 'alert' : 'status'}>{feedback.text}</p>}
     {error && <p className="lx-note is-bad" role="alert">{error}</p>}
